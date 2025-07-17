@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Maze of Echoes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .font-vt323 {
+      font-family: 'VT323', monospace;
+    }
+    @keyframes flash-animation {
+      from {
+        transform: scale(0);
+        opacity: 0.8;
+      }
+      to {
+        transform: scale(1);
+        opacity: 0;
+      }
+    }
+    .flash-effect {
+      animation: flash-animation 0.5s ease-out forwards;
+    }
+    @keyframes screen-flash-red {
+      from { opacity: 0.6; }
+      to { opacity: 0; }
+    }
+    .screen-flash-red-effect {
+      animation: screen-flash-red 0.4s ease-out forwards;
+    }
+    @keyframes fade-in-out {
+      0% { opacity: 0; transform: translateY(-20px); }
+      15% { opacity: 1; transform: translateY(0); }
+      85% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-20px); }
+    }
+    .notification-fade {
+      animation: fade-in-out 4s ease-in-out forwards;
+    }
+    .game-paused .animate-pulse,
+    .game-paused .animate-spin,
+    .game-paused .animate-subtle-pulse {
+        animation-play-state: paused;
+    }
+    @keyframes subtle-pulse {
+      50% { opacity: 0.6; }
+    }
+    .animate-subtle-pulse {
+        animation: subtle-pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    .map-inverted {
+        transform: scaleX(-1);
+        transition: transform 0.5s ease-in-out;
+    }
+    /* Un-flip direct children of the grid container to orient them correctly */
+    .map-inverted > div {
+        transform: scaleX(-1);
+    }
+  </style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^19.1.0",
+    "react-dom/": "https://esm.sh/react-dom@^19.1.0/",
+    "react/": "https://esm.sh/react@^19.1.0/",
+    "@google/genai": "https://esm.sh/@google/genai@^1.9.0"
+  }
+}
+</script>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="bg-gray-900 text-white">
+  <div id="root"></div>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
