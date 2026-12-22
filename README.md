@@ -40,7 +40,7 @@ halo means it can be hit again. Only the small glowing core of your ship can be 
 | Blue | Speed, up to 3 |
 | White | Twin, then spread shot |
 | Green | Wingman, up to 2 |
-| Red | Barrier that absorbs 3 hits |
+| Red | Shield that absorbs 3 hits |
 
 ## Code map
 
@@ -57,6 +57,13 @@ halo means it can be hit again. Only the small glowing core of your ship can be 
 | `src/draw.ts`, `src/font.ts` | Palettes, glow drawing, the vector font |
 | `src/storage.ts` | High score, unlocked stages, settings |
 | `sw.js`, `manifest.json` | PWA files; `vite.config.ts` fills in the precache list |
+
+### Visual rules
+
+- **Hot rim, bright core means danger.** The `THREAT` colours in `src/draw.ts` are reserved for enemy fire, lasers and attack warnings.
+- **Shape backs up colour.** Enemy fire is round, player fire is a thin streak or chevron, your hitbox is a cyan diamond, and ground targets sit on square pads.
+- **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
+- **The HUD stays in the top band**, where the ship can't fly.
 
 ### Tuning
 

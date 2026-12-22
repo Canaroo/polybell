@@ -1,6 +1,6 @@
 import { audio } from './audio';
-import { C, CONFETTI, TAU, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, type G } from './draw';
-import { W, type World } from './entities';
+import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, type G } from './draw';
+import { W, chargeRing, type World } from './entities';
 
 /** 0 = missed, 1 = hurt it, 2 = bounced off. */
 export type Hit = 0 | 1 | 2;
@@ -20,6 +20,9 @@ export abstract class Boss {
   protected home = 175;
   private cloudIn = 5;
   private boomIn = 0;
+  /** Seconds left on the "new phase" flare. */
+  private flare = 0;
+  private enraged = false;
 
   constructor(hp: number, protected loop: number) {
     this.hp = this.max = Math.round(hp * (1 + loop * 0.35));
@@ -30,6 +33,35 @@ export abstract class Boss {
   /** Extra body parts that hurt to touch. */
   protected touches(_x: number, _y: number, _r: number): boolean {
     return false;
+  }
+
+  /** Health fraction lost at which the boss visibly loses its temper. */
+  protected angerAt = 0.5;
+  /** Announces a change of behaviour. Looks only: it changes no timing. */
+  protected alarm(w: World, message: string) {
+    this.flare = 1.4;
+    w.pop(this.x, this.y + 104, message, C.lemon, 20);
+  }
+  /** Muzzles about to fire: position, size and seconds left. */
+  protected charging(): { x: number; y: number; r: number; left: number }[] {
+    return [];
+  }
+  drawTells(g: G, _w: World) {
+    for (const c of this.charging()) if (c.left > 0 && c.left < 0.5) chargeRing(g, c.x, c.y, c.r, c.left / 0.5);
+    if (this.flare > 0) {
+      const k = this.flare / 1.4;
+      g.save();
+      g.translate(this.x, this.y);
+      g.rotate(k * 2);
+      g.strokeStyle = THREAT.rim;
+      g.lineWidth = 4;
+      g.setLineDash([16, 12]);
+      g.globalAlpha = Math.sin(k * Math.PI) * (0.65 + 0.35 * Math.sin(this.t * 30));
+      g.beginPath();
+      g.arc(0, 0, 128, 0, TAU);
+      g.stroke();
+      g.restore();
+    }
   }
 
   get fighting() {
@@ -73,6 +105,11 @@ export abstract class Boss {
       return;
     }
     this.fight(dt, w);
+    this.flare -= dt;
+    if (!this.enraged && this.rage > this.angerAt) {
+      this.enraged = true;
+      this.alarm(w, 'LOOK OUT!');
+    }
     // Clouds keep drifting through, so a lost power-up can be won back.
     this.cloudIn -= dt;
     if (this.cloudIn <= 0) {
@@ -197,6 +234,11 @@ export class DiscoTeapot extends Boss {
       } else w.aim({ x: this.x, y: this.y + 30 }, angry ? 3 : 1, 0.25);
     }
   }
+  protected charging() {
+    if (this.act === 0) return [{ x: this.x, y: this.y, r: 84, left: this.cd }];
+    if (this.act === 1) return this.n ? [] : [{ x: this.x + 116, y: this.y - 44, r: 14, left: this.cd }];
+    return this.n < (this.rage > 0.5 ? 5 : 4) ? [] : [{ x: this.x, y: this.y + 30, r: 26, left: this.cd }];
+  }
   protected shape(x: number, y: number): Hit {
     const dx = (x - this.x) / 78, dy = (y - this.y) / 56;
     return dx * dx + dy * dy < 1 ? 1 : 0;
@@ -266,14 +308,19 @@ export class ClockworkPinwheel extends Boss {
   private static readonly CLOSED = 3;
   private static readonly CYCLE = 8;
 
-  /** Position of petal i; `out` is how far into its boomerang flight it is. */
-  private petal(i: number) {
-    const start = ClockworkPinwheel.CLOSED + 0.45 + (i % 2) * (this.rage > 0.5 ? 0.35 : 0.9);
-    const u = clamp((this.cyc - start) / 3, 0, 1);
+  /** When (in the cycle) a set of four petals leaves the wheel. */
+  private launch(set: number) {
+    return ClockworkPinwheel.CLOSED + 0.45 + set * (this.rage > 0.5 ? 0.35 : 0.9);
+  }
+  /** Position of petal i at `u` (0-1) through its boomerang flight. */
+  private flight(i: number, u: number, spin: number, rest: number) {
     const out = Math.sin(u * Math.PI);
-    const a = this.spin + (i / 8) * TAU + out * 1.7 * (i % 2 ? 1 : -1);
-    const r = lerp(44, 82, this.open) + out * this.reach;
+    const a = spin + (i / 8) * TAU + out * 1.7 * (i % 2 ? 1 : -1);
+    const r = rest + out * this.reach;
     return { x: this.x + Math.cos(a) * r, y: this.y + Math.sin(a) * r, a, out };
+  }
+  private petal(i: number) {
+    return this.flight(i, clamp((this.cyc - this.launch(i % 2)) / 3, 0, 1), this.spin, lerp(44, 82, this.open));
   }
   protected fight(dt: number, w: World) {
     const { CLOSED, CYCLE } = ClockworkPinwheel;
@@ -313,6 +360,37 @@ export class ClockworkPinwheel extends Boss {
     const d = Math.hypot(x - this.x, y - this.y);
     if (this.open > 0.6) return d < 48 ? 1 : 0;
     return d < 78 ? 2 : 0;
+  }
+  protected charging() {
+    const opening = this.cyc > ClockworkPinwheel.CLOSED && this.cyc < ClockworkPinwheel.CYCLE - 0.5;
+    if (opening) return [{ x: this.x, y: this.y, r: 40, left: this.cd }];
+    return this.n % 2 ? [] : [{ x: this.x, y: this.y, r: 82, left: this.cd }];
+  }
+  /** Dashed outbound paths, shown only in the last moment before each set of petals launches. */
+  drawTells(g: G, w: World) {
+    super.drawTells(g, w);
+    const now = this.cyc;
+    for (const set of [0, 1]) {
+      const launch = this.launch(set);
+      if (now < launch - 0.45 || now >= launch) continue;
+      g.save();
+      g.strokeStyle = THREAT.rim;
+      g.lineWidth = 2;
+      g.lineCap = 'round';
+      g.setLineDash([4, 11]);
+      g.lineDashOffset = -this.t * 60;
+      g.globalAlpha = 0.55;
+      g.beginPath();
+      for (let i = set; i < 8; i += 2) {
+        for (let u = 0; u <= 0.501; u += 0.05) {
+          const p = this.flight(i, u, this.spin + (launch - now + u * 3) * 0.5, 82);
+          if (u) g.lineTo(p.x, p.y);
+          else g.moveTo(p.x, p.y);
+        }
+      }
+      g.stroke();
+      g.restore();
+    }
   }
   protected touches(x: number, y: number, r: number) {
     for (let i = 0; i < 8; i++) {
@@ -366,6 +444,8 @@ export class PolyChandelier extends Boss {
   private cd2 = 3;
   private n = 0;
   private turn = 0;
+  /** Shot count when the current phase began. */
+  private phaseStart = 0;
 
   protected fight(dt: number, w: World) {
     this.pt += dt;
@@ -378,6 +458,8 @@ export class PolyChandelier extends Boss {
     if (next > this.phase) {
       this.phase = next;
       this.pt = 0;
+      this.phaseStart = this.n;
+      this.alarm(w, `PHASE ${next + 1}`);
       this.cd = 1.7;
       this.cd2 = 3;
       w.lasers = [];
@@ -396,13 +478,19 @@ export class PolyChandelier extends Boss {
       this.beams(w, 2, 5);
     }
   }
+  protected angerAt = 9; // it announces its own phases
+  protected charging() {
+    const at = { x: this.x, y: this.y + 40, r: 40, left: this.cd };
+    if (this.phase === 0) return [at];
+    return this.n === this.phaseStart ? [at] : [];
+  }
   /** Columns of light; at least half the floor always stays safe. */
   private beams(w: World, count: number, every: number) {
     if (this.cd2 <= 0) {
       this.cd2 = every;
       const cols = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, count);
       for (const c of cols) {
-        w.lasers.push({ x: (c + 0.5) * (W / 6), y: this.y - 60, ang: Math.PI / 2, w: 58, warn: 1.05, dur: 0.8, t: 0, color: pick([C.cyan, C.lime, C.magenta]) });
+        w.lasers.push({ x: (c + 0.5) * (W / 6), y: this.y - 60, ang: Math.PI / 2, w: 58, warn: 1.05, dur: 0.8, t: 0, color: pick([THREAT.rim, THREAT.rim, '#ff4d3d']) });
       }
       audio.charge();
     }

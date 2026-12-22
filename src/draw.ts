@@ -11,6 +11,11 @@ export const C = {
   white: '#fff8ee', red: '#ff6478', violet: '#b9a0ff', peach: '#ffc09a', coral: '#ff8f7d',
   lime: '#c6ff5e', blue: '#5aa8ff', ink: '#1a1338',
 } as const;
+/**
+ * Colour of anything that can hurt you. Reserved: only enemy fire, lasers and
+ * attack warnings use these, so "hot rim, bright core" always means danger.
+ */
+export const THREAT = { rim: '#ff2a63', alt: '#ff6a1f', core: '#ffffff', coreAlt: '#fff27a' } as const;
 export const CONFETTI = [C.cyan, C.magenta, C.tangerine, C.lemon, C.mint, C.white];
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -120,11 +125,11 @@ export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null
     g.fill(p);
   }
   g.strokeStyle = flash ? mix(color, C.white, flash) : color;
-  g.globalAlpha = a * 0.16;
-  g.lineWidth = lw * 4.2;
+  g.globalAlpha = a * 0.1;
+  g.lineWidth = lw * 3.6;
   g.stroke(p);
-  g.globalAlpha = a * 0.26;
-  g.lineWidth = lw * 2.3;
+  g.globalAlpha = a * 0.24;
+  g.lineWidth = lw * 2.1;
   g.stroke(p);
   g.globalAlpha = a;
   g.lineWidth = lw;
@@ -207,7 +212,7 @@ export function face(g: G, s: number, mood: Mood, t: number, lookX = 0) {
 /** Glow-baked sprites for things drawn by the hundred. */
 export interface Sprite { img: HTMLCanvasElement; w: number; h: number }
 function sprite(w: number, h: number, fn: (g: G) => void): Sprite {
-  const S = 3;
+  const S = 3; // the densest target screen shows about 2.6 pixels per unit
   const img = document.createElement('canvas');
   img.width = w * S;
   img.height = h * S;
@@ -221,43 +226,50 @@ function sprite(w: number, h: number, fn: (g: G) => void): Sprite {
 export const stamp = (g: G, s: Sprite, x: number, y: number, k = 1) =>
   g.drawImage(s.img, x - (s.w * k) / 2, y - (s.h * k) / 2, s.w * k, s.h * k);
 
-/** Enemy fire is always this: dark halo, hot ring, white heart. Nothing else looks like it. */
-const orb = (ring: string) =>
-  sprite(44, 44, (g) => {
-    g.fillStyle = 'rgba(24,8,40,0.85)';
-    g.beginPath();
-    g.arc(0, 0, 12.5, 0, TAU);
-    g.fill();
-    g.shadowColor = ring;
-    g.shadowBlur = 20;
-    g.strokeStyle = ring;
-    g.lineWidth = 3.4;
-    g.beginPath();
-    g.arc(0, 0, 8.6, 0, TAU);
-    g.stroke();
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.arc(0, 0, 4.2, 0, TAU);
-    g.fill();
-  });
-const shard = (col: string, w: number, h: number) =>
-  sprite(w + 22, h + 22, (g) => {
-    g.shadowColor = col;
-    g.shadowBlur = 22;
-    g.fillStyle = col;
-    g.strokeStyle = col;
-    g.lineWidth = 2;
-    const p = poly(0, -h / 2, w / 2, h / 2, 0, h / 3, -w / 2, h / 2);
-    g.fill(p);
-    g.stroke(p);
+/** Enemy fire: dark moat, saturated rim, solid bright core. Always round, always opaque. */
+const orb = (rim: string, core: string) =>
+  sprite(48, 48, (g) => {
+    const disc = (r: number, fill: string) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.arc(0, 0, r, 0, TAU);
+      g.fill();
+    };
+    g.shadowColor = rim;
+    g.shadowBlur = 26;
+    disc(11, rim);
     g.shadowBlur = 0;
-    g.fillStyle = '#ffffff';
-    g.fill(poly(0, -h / 2 + 2, w / 4, h / 3, -w / 4, h / 3));
+    disc(13, '#1c0626');
+    disc(11, rim);
+    disc(5.6, core);
+  });
+/** Player fire: a thin, cool, see-through streak that fades toward its tail. */
+const streak = (col: string, w: number, h: number) =>
+  sprite(w + 14, h + 14, (g) => {
+    const fade = g.createLinearGradient(0, -h / 2, 0, h / 2);
+    fade.addColorStop(0, '#e8fcff');
+    fade.addColorStop(0.55, col);
+    fade.addColorStop(1, col + '00');
+    g.shadowColor = col;
+    g.shadowBlur = 10;
+    g.fillStyle = fade;
+    g.fill(poly(0, -h / 2, w / 2, -h / 4, w / 5, h / 2, -w / 5, h / 2, -w / 2, -h / 4));
+  });
+/** Side shots are open chevrons: same cool family, different shape. */
+const chevron = (col: string, w: number, h: number) =>
+  sprite(w + 14, h + 14, (g) => {
+    g.shadowColor = g.strokeStyle = col;
+    g.shadowBlur = 8;
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.moveTo(-w / 2, h / 2);
+    g.lineTo(0, -h / 2);
+    g.lineTo(w / 2, h / 2);
+    g.stroke();
   });
 export const SPR = {
-  orb: [orb('#ff3f9f'), orb('#ff7a1f')],
-  shot: shard('#46dcff', 10, 26),
-  wing: shard('#e6f6ff', 12, 20),
-  mini: shard('#6dffb8', 8, 16),
+  orb: [orb(THREAT.rim, THREAT.core), orb(THREAT.alt, THREAT.coreAlt)],
+  shot: streak('#6fe6ff', 8, 34),
+  wing: chevron('#a9c8ff', 9, 11),
+  mini: streak('#8dffd0', 5, 22),
 };

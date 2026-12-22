@@ -1,10 +1,10 @@
 import { audio } from './audio';
 import type { Boss } from './bosses';
 import {
-  C, CONFETTI, SPR, TAU, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, stamp,
+  C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, stamp,
   type G, type Palette,
 } from './draw';
-import { text } from './font';
+import { text, textWidth } from './font';
 import { Grid } from './grid';
 import type { Input } from './input';
 
@@ -39,7 +39,7 @@ export const BELLS = [
   { name: 'BLUE', color: C.blue, effect: 'SPEED' },
   { name: 'WHITE', color: C.white, effect: 'SPREAD' },
   { name: 'GREEN', color: C.mint, effect: 'WINGMAN' },
-  { name: 'RED', color: C.red, effect: 'BARRIER' },
+  { name: 'RED', color: C.red, effect: 'SHIELD' },
 ] as const;
 const BONUS = [500, 1000, 2500, 5000, 10000];
 
@@ -83,11 +83,24 @@ export function drawBell(g: G, kind: number, spin: number) {
   const sx = lerp(0.55, 1, Math.abs(Math.cos(spin)));
   g.save();
   g.scale(sx, 1);
+  // A dark edge all the way round keeps the silhouette clean on any backdrop.
+  g.lineJoin = 'round';
+  g.strokeStyle = g.fillStyle = '#140c30';
+  g.lineWidth = 9;
+  g.stroke(BELL_BODY);
+  g.beginPath();
+  g.arc(Math.sin(spin * 2) * 5, 16, 7.5, 0, TAU);
+  g.arc(0, -21, 7, 0, TAU);
+  g.fill();
   g.fillStyle = color;
   g.beginPath();
   g.arc(Math.sin(spin * 2) * 5, 16, 5, 0, TAU);
   g.fill();
-  neon(g, BELL_BODY, color, 3, mix(color, C.ink, 0.28));
+  g.fillStyle = mix(color, C.ink, 0.12);
+  g.fill(BELL_BODY);
+  g.strokeStyle = color;
+  g.lineWidth = 3;
+  g.stroke(BELL_BODY);
   g.strokeStyle = color;
   g.lineWidth = 3;
   g.beginPath();
@@ -134,6 +147,29 @@ interface Def {
   update(e: Enemy, dt: number, w: World): void;
   draw(g: G, e: Enemy, w: World): void;
   onDeath?(e: Enemy, w: World): void;
+  /** Seconds until the next aimed shot, for the warning ring. */
+  tell?(e: Enemy): number;
+}
+
+/** `k` runs from 1 (charging) to 0 (fires now). */
+export function chargeRing(g: G, x: number, y: number, r: number, k: number) {
+  g.save();
+  g.translate(x, y);
+  g.lineCap = 'round';
+  const R = r + 4 + k * 26;
+  for (const [col, lw, a] of [['#1c0626', 6, 0.55], [THREAT.rim, 3, 1]] as const) {
+    g.strokeStyle = col;
+    g.lineWidth = lw;
+    g.globalAlpha = a * (1 - k * 0.7);
+    g.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 6) * TAU + k * 1.2;
+      g.moveTo(Math.cos(t) * R, Math.sin(t) * R);
+      g.arc(0, 0, R, t, t + 0.62);
+    }
+    g.stroke();
+  }
+  g.restore();
 }
 
 const PATHS = {
@@ -170,6 +206,7 @@ const DEFS: Record<Kind, Def> = {
   // -- air --
   dart: {
     r: 17, hp: 1, score: 100, color: C.tangerine,
+    tell: (e) => e.a ? e.cd - e.t : 9,
     update(e, dt, w) {
       e.x += e.vx * dt;
       e.y += (e.vy + Math.sin(e.t * 6) * 70) * dt;
@@ -192,6 +229,7 @@ const DEFS: Record<Kind, Def> = {
   },
   puff: {
     r: 25, hp: 5, score: 300, color: C.peach,
+    tell: (e) => e.t > 9 ? 9 : e.cd - e.t,
     update(e, dt, w) {
       const leaving = e.t > 9;
       e.y += (leaving ? -90 : (e.a - e.y) * 1.4) * dt;
@@ -210,6 +248,7 @@ const DEFS: Record<Kind, Def> = {
   },
   cube: {
     r: 16, hp: 2, score: 150, color: C.white,
+    tell: (e) => e.cd - e.t,
     update(e, dt, w) {
       e.y += e.vy * dt;
       e.x = clamp(e.x + (e.vx + Math.cos(e.t * 2.4 + e.a) * 90) * dt, 18, W - 18);
@@ -227,6 +266,7 @@ const DEFS: Record<Kind, Def> = {
   },
   plane: {
     r: 18, hp: 1, score: 150, color: C.coral,
+    tell: (e) => e.cd - e.t,
     update(e, dt, w) {
       // a: which way it banks; vx holds the current heading.
       if (e.t > 0.7 && Math.abs(e.vx - Math.PI / 2) < 2.5) e.vx += e.a * 1.15 * dt;
@@ -309,6 +349,7 @@ const DEFS: Record<Kind, Def> = {
   },
   cater: {
     r: 16, hp: 2, score: 120, color: C.lime,
+    tell: (e) => e.a ? 9 : e.cd - e.t,
     update(e, dt, w) {
       // Every segment runs the same path, a beat behind the one in front.
       const t = e.t - e.a * 0.19;
@@ -322,7 +363,7 @@ const DEFS: Record<Kind, Def> = {
       void dt;
     },
     draw(g, e) {
-      const head = e.a === 0, col = e.a % 2 ? C.cyan : C.lime;
+      const head = e.a === 0, col = e.a % 2 ? C.lemon : C.lime;
       neon(g, reg(8, head ? 18 : 15, Math.PI / 8), col);
       if (head) {
         g.strokeStyle = C.lemon;
@@ -338,7 +379,8 @@ const DEFS: Record<Kind, Def> = {
     },
   },
   guard: {
-    r: 24, hp: 8, score: 500, color: C.cyan,
+    r: 24, hp: 8, score: 500, color: C.violet,
+    tell: (e) => e.t > 12 ? 9 : Math.max(e.cd - e.t, 2.45 - (e.t % 3.6)),
     update(e, dt, w) {
       const leaving = e.t > 12;
       e.y += (leaving ? -80 : (e.b - e.y) * 1.2) * dt;
@@ -352,7 +394,7 @@ const DEFS: Record<Kind, Def> = {
       }
     },
     draw(g, e) {
-      neon(g, reg(4, 30, Math.PI / 4), C.cyan);
+      neon(g, reg(4, 30, Math.PI / 4), C.violet);
       inner(g, reg(4, 18), C.magenta, 0.6);
       face(g, 16, e.a > 0.5 ? 'cross' : 'wow', e.t);
       g.translate(0, 26 + e.a * 8);
@@ -363,6 +405,7 @@ const DEFS: Record<Kind, Def> = {
   // -- ground --
   tank: {
     r: 24, hp: 2, score: 250, color: C.mint, ground: true,
+    tell: (e) => e.cd - e.t,
     update(e, dt, w) {
       e.x += e.vx * dt;
       if ((e.x < 40 && e.vx < 0) || (e.x > W - 40 && e.vx > 0)) e.vx *= -1;
@@ -510,6 +553,8 @@ export class Player {
   private cd = 0;
   private bombCd = 0;
   private alt = 0;
+  /** Seconds since the bomb sight last changed target (drives its lock-on snap). */
+  lockT = 9;
   /** Where the next bomb lands, and what it has locked on to. */
   aimX = 0; aimY = 0; lock: Enemy | null = null;
   readonly core = 5;
@@ -559,6 +604,7 @@ export class Player {
     // Bomb sight: a generous magnet pulls it to nearby ground targets.
     const rx = this.x, ry = Math.max(40, this.y - BOMB_REACH);
     let best = 95;
+    const held = this.lock;
     this.lock = null;
     for (const e of w.enemies) {
       if (!DEFS[e.kind].ground || e.hp <= 0 || e.y < 10) continue;
@@ -568,6 +614,7 @@ export class Player {
         this.lock = e;
       }
     }
+    this.lockT = this.lock && this.lock !== held ? 0 : this.lockT + dt;
     const s = Math.min(1, dt * 16);
     this.aimX += ((this.lock?.x ?? rx) - this.aimX) * s;
     this.aimY += ((this.lock?.y ?? ry) - this.aimY) * s;
@@ -609,29 +656,62 @@ export class Player {
     audio.shot();
   }
 
-  draw(g: G, w: World) {
+  /** Bomb sight, lying on the ground plane ahead of the ship. */
+  drawReticle(g: G, w: World) {
     if (this.dead > 0) return;
-    // Bomb reticle, on the ground ahead of the ship.
-    const pulse = 1 + Math.sin(w.time * 7) * 0.1;
+    const lock = this.lock !== null, snap = lock ? Math.max(0, 1 - this.lockT * 5) : 0;
+    const r = (lock ? 31 : 19) * (1 + Math.sin(w.time * (lock ? 12 : 5)) * 0.07 + snap * 0.7);
+    const p = new Path2D();
+    if (lock) {
+      // Locked: four corner brackets, square like the targets they frame.
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        p.moveTo(x * r, y * r * 0.5);
+        p.lineTo(x * r, y * r);
+        p.lineTo(x * r * 0.5, y * r);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + w.time * 0.6;
+        p.moveTo(Math.cos(a - 0.5) * r, Math.sin(a - 0.5) * r);
+        p.arc(0, 0, r, a - 0.5, a + 0.5);
+      }
+      p.moveTo(2, 0);
+      p.arc(0, 0, 2, 0, TAU);
+    }
     g.save();
     g.translate(this.aimX, this.aimY);
-    const col = this.lock ? C.lemon : C.mint, r = (this.lock ? 30 : 20) * pulse;
-    g.rotate(w.time * (this.lock ? 2 : 0.6));
-    g.globalAlpha = this.lock ? 0.95 : 0.55;
-    g.strokeStyle = col;
-    g.lineWidth = 2.6;
-    g.lineCap = 'round';
-    g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * TAU;
-      g.moveTo(Math.cos(a - 0.45) * r, Math.sin(a - 0.45) * r);
-      g.arc(0, 0, r, a - 0.45, a + 0.45);
-      g.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45);
-      g.lineTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7);
-    }
-    g.stroke();
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = '#140c30';
+    g.globalAlpha = lock ? 0.8 : 0.5;
+    g.lineWidth = 6.5;
+    g.stroke(p);
+    g.strokeStyle = lock ? C.lemon : C.mint;
+    g.globalAlpha = lock ? 1 : 0.8;
+    g.lineWidth = lock ? 3.4 : 2.4;
+    g.stroke(p);
     g.restore();
+  }
+  /**
+   * The true hitbox, drawn above everything else in the game. A cyan diamond:
+   * enemy fire is round and hot, so the two can't be confused.
+   */
+  drawCore(g: G, w: World) {
+    if (this.dead > 0) return;
+    const s = 7 + Math.sin(w.time * 9) * 0.6;
+    g.save();
+    g.translate(this.x, this.y + 9);
+    g.fillStyle = '#0d0726';
+    g.fill(reg(4, 11));
+    g.scale(s / 7, s / 7);
+    g.fillStyle = '#35e6ff';
+    g.fill(reg(4, 7.5));
+    g.fillStyle = '#ffffff';
+    g.fill(reg(4, 4));
+    g.restore();
+  }
 
+  draw(g: G, w: World) {
+    if (this.dead > 0) return;
     for (let i = 0; i < this.options; i++) {
       const [x, y] = this.optionPos(i, w.time);
       g.save();
@@ -644,16 +724,6 @@ export class Player {
     if (this.inv > 0 && Math.sin(w.time * 34) > 0.1) g.globalAlpha = 0.35;
     drawShip(g, w.time, this.tilt, this.sq, this.speed);
     g.globalAlpha = 1;
-    // The true hitbox: only this little core can be hurt.
-    const c = 1 + Math.sin(w.time * 10) * 0.18;
-    g.fillStyle = 'rgba(255,63,159,0.45)';
-    g.beginPath();
-    g.arc(0, 9, 8.5 * c, 0, TAU);
-    g.fill();
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.arc(0, 9, 4.2, 0, TAU);
-    g.fill();
     if (this.shield > 0) {
       g.rotate(w.time * 0.8);
       for (let i = 0; i < this.shield; i++) {
@@ -700,6 +770,8 @@ export class World {
   multTimer = 0;
   /** Bells juggled or caught since one was last dropped. */
   chain = 0;
+  /** Label for the last bell caught. */
+  tag: { s: string; kind: number; t: number } | null = null;
   yellows = 0;
   nextLife = 0;
   private lifeStep = 0;
@@ -755,6 +827,7 @@ export class World {
     this.lasers = [];
     this.popups = [];
     this.waves = [];
+    this.tag = null;
     this.boss = null;
     this.chain = this.yellows = 0;
     this.shake = this.freeze = this.slow = 0;
@@ -816,15 +889,22 @@ export class World {
   // --- juice ---
   bit(x: number, y: number, vx: number, vy: number, color: string, life: number, size: number, shape: Bit['shape']) {
     const b = this.bits.add();
+    if (!this.quiet && shape !== 3) life = Math.min(life, 0.7) * 0.7;
     if (b) Object.assign(b, { x, y, vx, vy, color, life, max: life, size, shape, rot: rand(TAU), vr: rand(12, -12) });
   }
+  /** Fewer bits while bullets are about; the full party once it's safe. */
+  private thin(n: number) {
+    return this.quiet ? n : Math.ceil(n * (0.65 - 0.35 * this.busy));
+  }
   burst(x: number, y: number, color: string, n: number, v: number) {
+    n = this.thin(n);
     for (let i = 0; i < n; i++) {
       const a = rand(TAU), s = rand(v, v * 0.25);
       this.bit(x, y, Math.cos(a) * s, Math.sin(a) * s, Math.random() < 0.7 ? color : C.white, rand(0.75, 0.3), rand(9, 3), pick([0, 1, 2, 2] as const));
     }
   }
   confetti(x: number, y: number, n: number, v: number) {
+    n = this.thin(n);
     for (let i = 0; i < n; i++) {
       const a = rand(TAU), s = rand(v, v * 0.15);
       this.bit(x, y, Math.cos(a) * s, Math.sin(a) * s, pick(CONFETTI), rand(1.6, 0.6), rand(11, 5), pick([0, 1, 4] as const));
@@ -840,7 +920,8 @@ export class World {
     this.grid.blast(x, y, 26, Math.min(max, 340));
   }
   jolt(n: number) {
-    if (!this.calm.matches) this.shake = Math.max(this.shake, n);
+    // Gentle in a fight, where it would smear bullets; bigger for a boss's farewell.
+    if (!this.calm.matches) this.shake = Math.max(this.shake, this.quiet ? n * 0.7 : Math.min(5, n * 0.45));
   }
 
   addScore(n: number) {
@@ -887,7 +968,7 @@ export class World {
       this.burst(p.x, p.y, C.red, 16, 280);
       this.jolt(5);
       audio.shield();
-      if (!p.shield) this.pop(p.x, p.y - 50, 'BARRIER DOWN', C.red);
+      if (!p.shield) this.pop(p.x, p.y - 50, 'SHIELD DOWN', C.red);
       return;
     }
     this.lives--;
@@ -916,19 +997,20 @@ export class World {
     this.bit(b.x, b.y, 0, 0, B.color, 0.4, 40, 3);
     this.burst(b.x, b.y, B.color, 14, 240);
     this.grid.blast(b.x, b.y, 10, 130);
+    const tag = (s: string) => (this.tag = { s, kind: b.kind, t: this.time });
     const bonus = (label: string, n: number) => {
       this.addScore(n);
-      this.pop(b.x, b.y - 30, label + n, B.color, 17);
+      tag(label + n);
     };
     if (b.kind === 0) bonus('+', BONUS[Math.min(this.yellows++, 4)]);
-    else if (b.kind === 1 && p.speed < 3) this.pop(b.x, b.y - 30, `SPEED ${++p.speed}`, B.color, 17);
-    else if (b.kind === 2 && p.spread < 3) this.pop(b.x, b.y - 30, ++p.spread === 1 ? 'TWIN SHOT' : 'SPREAD SHOT', B.color, 17);
+    else if (b.kind === 1 && p.speed < 3) tag(++p.speed < 3 ? 'SPEED' : 'SPEED MAX');
+    else if (b.kind === 2 && p.spread < 3) tag(++p.spread === 1 ? 'TWIN' : 'SPREAD');
     else if (b.kind === 3 && p.options < 2) {
       p.options++;
-      this.pop(b.x, b.y - 30, 'WINGMAN', B.color, 17);
+      tag('WINGMAN');
     } else if (b.kind === 4 && p.shield < 3) {
       p.shield = 3;
-      this.pop(b.x, b.y - 30, 'BARRIER', B.color, 17);
+      tag('SHIELD');
     } else bonus('MAX +', 3000);
   }
 
@@ -1201,16 +1283,55 @@ export class World {
     g.save();
     if (this.shake > 0) g.translate(rand(this.shake, -this.shake) * 0.6, rand(this.shake, -this.shake) * 0.6);
     g.drawImage(this.bg, -12, -12, W + 24, this.H + 24);
+    // Strict layers, back to front. Danger is always nearer than decoration.
+    // 1. Backdrop
     this.drawDecor(g);
-    this.grid.draw(g, this.pal);
-
+    this.grid.draw(g, this.pal, this.busy);
+    // 2. The ground plane and the bomb sight
+    for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawPad(g, e);
     for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawEnemy(g, e);
+    if (!this.quiet) this.player.drawReticle(g, this);
     this.drawShadows(g);
-    for (const c of this.clouds) this.drawCloud(g, c);
+    // 3. Effects and the player's own fire: see-through, never in the way
+    this.drawWaves(g);
+    this.drawBits(g);
+    this.drawPopups(g);
+    this.drawShots(g);
+    this.drawBombs(g);
+    //    ...then the flying enemies those effects must not cover
     this.boss?.draw(g, this);
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
-    this.drawBombs(g);
+    // 4. Clouds and bells
+    for (const c of this.clouds) this.drawCloud(g, c);
+    for (const b of this.bells) this.drawBellEntity(g, b);
+    // 5. The player
+    this.player.draw(g, this);
+    this.drawTag(g);
+    // 6. Everything lethal, then the one point it can hit
+    this.drawTells(g);
+    this.drawLasers(g);
+    this.drawOrbs(g);
+    this.player.drawCore(g, this);
+    g.restore();
+  }
 
+  /** 0-1: how thick the enemy fire is. Decoration steps back as this rises. */
+  private get busy() {
+    return clamp(this.orbs.n / 40, 0, 1);
+  }
+  private drawWaves(g: G) {
+    for (const s of this.waves) {
+      g.strokeStyle = s.color;
+      g.lineWidth = 3;
+      g.globalAlpha = clamp((1 - s.r / s.max) * 1.2, 0, 0.8);
+      g.beginPath();
+      g.arc(s.x, s.y, s.r, 0, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  private drawShots(g: G) {
+    g.globalAlpha = 0.88 - 0.28 * this.busy;
     for (let i = 0; i < this.shots.n; i++) {
       const s = this.shots.items[i];
       const spr = s.kind === 0 ? SPR.shot : s.kind === 1 ? SPR.wing : SPR.mini;
@@ -1222,43 +1343,64 @@ export class World {
         g.restore();
       } else stamp(g, spr, s.x, s.y);
     }
-    for (const b of this.bells) this.drawBellEntity(g, b);
-    this.player.draw(g, this);
-    this.drawBits(g);
-    this.drawLasers(g);
-    for (const s of this.waves) {
-      g.globalAlpha = clamp((1 - s.r / s.max) * 1.4, 0, 1);
-      g.strokeStyle = s.color;
-      for (const [lw, a] of [[16, 0.2], [5, 1]]) {
-        g.globalAlpha *= a;
-        g.lineWidth = lw;
-        g.beginPath();
-        g.arc(s.x, s.y, s.r, 0, TAU);
-        g.stroke();
-        g.globalAlpha /= a;
-      }
-      g.globalAlpha = 1;
-    }
-    // Enemy fire goes on top of everything: it must never be hidden.
+    g.globalAlpha = 1;
+  }
+  private drawOrbs(g: G) {
     for (let i = 0; i < this.orbs.n; i++) {
       const o = this.orbs.items[i];
-      const k = (1 + Math.sin(o.t * 13) * 0.12) * Math.min(1, 0.4 + o.t * 5);
+      const k = (1 + Math.sin(o.t * 13) * 0.09) * Math.min(1, 0.5 + o.t * 5);
       if (o.style) {
+        // Lethal confetti keeps its spinning square, but in threat colours.
         g.save();
         g.translate(o.x, o.y);
         g.rotate(o.t * 3 + o.sway);
-        g.strokeStyle = CONFETTI[(o.sway * 10) % 6 | 0];
+        g.strokeStyle = THREAT.alt;
         g.lineWidth = 2.4;
-        g.stroke(reg(4, 17));
+        g.stroke(reg(4, 18));
         g.restore();
       }
       stamp(g, SPR.orb[o.style], o.x, o.y, k);
     }
+  }
+  private drawPopups(g: G) {
     for (const q of this.popups) {
-      const s = q.size * (q.t < 0.12 ? 0.5 + q.t * 5 : 1.1 - Math.min(0.1, (q.t - 0.12)));
-      text(g, q.s, q.x, q.y - q.t * 34 - s / 2, s, q.color, { align: 'center', alpha: clamp((0.95 - q.t) * 4, 0, 1), weight: 1.2 });
+      const s = q.size * (q.t < 0.12 ? 0.5 + q.t * 5 : 1);
+      text(g, q.s, q.x, q.y - q.t * 34 - s / 2, s, q.color, { align: 'center', alpha: clamp((0.75 - q.t) * 4, 0, 0.8) });
     }
+  }
+  /** The name of the bell just caught, riding along with the ship. */
+  private drawTag(g: G) {
+    const { tag, player: p } = this;
+    if (!tag || p.dead > 0) return;
+    const age = this.time - tag.t;
+    if (age > 1) return;
+    const { color } = BELLS[tag.kind], size = 14, w = textWidth(tag.s, size) + 52;
+    const x = clamp(p.x, w / 2 + 8, W - w / 2 - 8), y = p.y - 62 < 90 + this.safeTop ? p.y + 58 : p.y - 62;
+    g.save();
+    g.translate(x, y);
+    const k = age < 0.1 ? 0.6 + age * 4 : 1;
+    g.scale(k, k);
+    g.globalAlpha = clamp((1 - age) * 5, 0, 1);
+    g.fillStyle = 'rgba(16,9,40,0.82)';
+    g.strokeStyle = color;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.roundRect(-w / 2, -15, w, 30, 15);
+    g.fill();
+    g.stroke();
+    g.translate(-w / 2 + 19, 0);
+    bellIcon(g, tag.kind, 7, color, 2.2);
+    text(g, tag.s, 17, -size / 2, size, C.white, { edge: 'none', weight: 1.15 });
     g.restore();
+  }
+  /** Rings that close in on a muzzle just before it fires. */
+  private drawTells(g: G) {
+    for (const e of this.enemies) {
+      const left = this.canFire(e) ? DEFS[e.kind].tell?.(e) ?? 9 : 9;
+      if (left > 0 && left < 0.45) chargeRing(g, e.x, e.y, DEFS[e.kind].r, left / 0.45);
+    }
+    const b = this.boss;
+    if (b?.fighting) b.drawTells(g, this);
   }
 
   private drawDecor(g: G) {
@@ -1273,11 +1415,11 @@ export class World {
       else if (this.stage === 1) [p, q] = [poly(-s, s * 0.6, 0, -s * 0.8, s, s * 0.6, 0, s * 0.25), poly(0, -s * 0.8, 0, s * 0.25, 0.1, s * 0.25)];
       else [p, q] = d.v % 2 ? [reg(20, s * 0.8), reg(3, s * 0.7, 0, 0.35)] : [poly(-s, -s * 0.4, -s * 0.5, 0, -s, s * 0.4), poly(s, -s * 0.4, s * 0.5, 0, s, s * 0.4)];
       g.fillStyle = g.strokeStyle = col;
-      g.lineWidth = 2;
-      g.globalAlpha = 0.1;
+      g.lineWidth = 1.4;
+      g.globalAlpha = 0.05;
       g.fill(p);
       if (this.stage === 2 && !(d.v % 2)) g.fill(reg(20, s * 0.55));
-      g.globalAlpha = 0.24;
+      g.globalAlpha = 0.11;
       g.stroke(p);
       g.stroke(q);
       if (this.stage === 2 && !(d.v % 2)) g.stroke(reg(20, s * 0.55));
@@ -1298,12 +1440,26 @@ export class World {
     if (this.boss && this.boss.dying < 1.8) add(this.boss.x, this.boss.y + 50, 80);
     g.fill();
   }
+  /** A dark, bolted-down pad under each ground target: square corners mean "bomb me". */
+  private drawPad(g: G, e: Enemy) {
+    const r = DEFS[e.kind].r + 13, c = r * 0.32;
+    const p = poly(-r + c, -r, r - c, -r, r, -r + c, r, r - c, r - c, r, -r + c, r, -r, r - c, -r, -r + c);
+    g.save();
+    g.translate(e.x, e.y);
+    g.fillStyle = 'rgba(16,9,40,0.62)';
+    g.fill(p);
+    g.strokeStyle = DEFS[e.kind].color;
+    g.globalAlpha = 0.5;
+    g.lineWidth = 1.6;
+    g.stroke(p);
+    g.restore();
+  }
   private drawEnemy(g: G, e: Enemy) {
     g.save();
     g.translate(e.x, e.y);
     const s = Math.sin(e.sq * Math.PI) * 0.2, idle = Math.sin(e.t * 7) * 0.035;
     g.scale(1 + s + idle, 1 - s - idle);
-    setFlash(e.flash > 0 ? 0.75 : 0);
+    setFlash(e.flash > 0 ? 0.5 : 0);
     DEFS[e.kind].draw(g, e, this);
     setFlash(0);
     g.restore();
@@ -1353,26 +1509,27 @@ export class World {
     }
   }
   private drawBits(g: G) {
+    const cap = this.quiet ? 1 : 0.75 - 0.25 * this.busy;
     g.lineCap = 'round';
     g.lineJoin = 'round';
     for (let i = 0; i < this.bits.n; i++) {
       const b = this.bits.items[i], k = b.life / b.max;
       g.strokeStyle = g.fillStyle = b.color;
       if (b.shape === 3) {
-        g.globalAlpha = k;
-        g.lineWidth = 2 + 7 * k;
+        g.globalAlpha = k * 0.6 * cap;
+        g.lineWidth = 1.5 + 3 * k;
         g.beginPath();
         g.arc(b.x, b.y, b.size * (1.35 - k), 0, TAU);
         g.stroke();
       } else if (b.shape === 2) {
-        g.globalAlpha = Math.min(1, k * 2);
+        g.globalAlpha = Math.min(1, k * 2) * cap;
         g.lineWidth = 2.4;
         g.beginPath();
         g.moveTo(b.x, b.y);
         g.lineTo(b.x - b.vx * 0.05, b.y - b.vy * 0.05);
         g.stroke();
       } else {
-        g.globalAlpha = Math.min(1, k * 2.4);
+        g.globalAlpha = Math.min(1, k * 2.4) * cap;
         const s = b.size * (0.5 + k * 0.5), n = b.shape === 0 ? 3 : 4;
         g.beginPath();
         for (let j = 0; j < n; j++) {
@@ -1397,8 +1554,10 @@ export class World {
       if (l.t < l.warn) {
         const k = l.t / l.warn;
         g.fillStyle = l.color;
-        g.globalAlpha = 0.08 + 0.12 * k;
+        g.globalAlpha = 0.08 + 0.14 * k;
         g.fillRect(0, -l.w / 2, len, l.w);
+        // A bar that widens to the beam's true width: when it is full, the beam fires.
+        g.fillRect(0, (-l.w / 2) * k, len, l.w * k);
         g.globalAlpha = 0.5 + 0.5 * Math.sin(l.t * 30);
         g.strokeStyle = l.color;
         g.lineWidth = 2;
@@ -1412,7 +1571,7 @@ export class World {
         g.stroke();
       } else {
         const q = l.t - l.warn, k = Math.min(1, q * 14, (l.dur - q) * 9);
-        for (const [f, a, c] of [[1.5, 0.2, l.color], [1, 0.75, l.color], [0.5, 1, '#ffffff']] as const) {
+        for (const [f, a, c] of [[1.18, 0.35, '#1c0626'], [1, 0.9, l.color], [0.34, 1, '#ffffff']] as const) {
           g.globalAlpha = a;
           g.fillStyle = c;
           const h = l.w * f * k * (1 + Math.sin(q * 60) * 0.05);

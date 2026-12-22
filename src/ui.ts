@@ -54,7 +54,8 @@ export class UI {
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
   /** Shows the in-game buttons that make sense right now. */
-  hud(playing: boolean, touch: boolean) {
+  hud(playing: boolean, touch: boolean, shipBehindBomb: boolean) {
+    this.bomb.classList.toggle('dim', shipBehindBomb);
     this.pauseBtn.hidden = !playing;
     this.bomb.hidden = !playing || !touch;
   }

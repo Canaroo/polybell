@@ -52,7 +52,8 @@ export const textWidth = (s: string, size: number) => (s.length * ADVANCE - (ADV
 export interface TextStyle {
   align?: 'left' | 'center' | 'right';
   weight?: number;
-  glow?: boolean;
+  /** Behind the letters: a dark contrast edge (default), a neon glow, or nothing. */
+  edge?: 'dark' | 'glow' | 'none';
   alpha?: number;
 }
 
@@ -72,10 +73,13 @@ export function text(g: CanvasRenderingContext2D, s: string, x: number, y: numbe
   for (const ch of s) {
     const p = glyph(ch);
     if (p) {
-      if (o.glow !== false) {
-        g.globalAlpha = alpha * 0.2;
+      if (o.edge !== 'none') {
+        const glow = o.edge === 'glow';
+        g.strokeStyle = glow ? color : '#140c30';
+        g.globalAlpha = alpha * (glow ? 0.2 : 0.62);
         g.lineWidth = weight * 2.6;
         g.stroke(p);
+        g.strokeStyle = color;
       }
       g.globalAlpha = alpha;
       g.lineWidth = weight;

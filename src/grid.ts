@@ -94,7 +94,8 @@ export class Grid {
     });
   }
 
-  draw(g: G, p: Palette) {
+  /** `calm` (0-1) quiets the ripple highlights while bullets need the attention. */
+  draw(g: G, p: Palette, calm = 0) {
     const { cols, rows, sp, dx, dy } = this;
     const top = -2 * sp + this.scroll;
     const minor = new Path2D(), major = new Path2D(), hot = new Path2D();
@@ -125,18 +126,15 @@ export class Grid {
     g.save();
     g.lineJoin = 'round';
     g.strokeStyle = p.grid;
-    g.lineWidth = 1;
-    g.globalAlpha = 0.2;
+    g.lineWidth = 0.8;
+    g.globalAlpha = 0.14;
     g.stroke(minor);
-    g.lineWidth = 1.6;
-    g.globalAlpha = 0.36;
+    g.lineWidth = 1.1;
+    g.globalAlpha = 0.26;
     g.stroke(major);
     g.strokeStyle = p.hot;
-    g.lineWidth = 4;
-    g.globalAlpha = 0.09;
-    g.stroke(hot);
-    g.lineWidth = 1.4;
-    g.globalAlpha = 0.45;
+    g.lineWidth = 1.1;
+    g.globalAlpha = 0.28 - 0.14 * calm;
     g.stroke(hot);
     g.restore();
   }

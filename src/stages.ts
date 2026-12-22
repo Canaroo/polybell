@@ -2,7 +2,10 @@ import { audio } from './audio';
 import { BOSSES, BOSS_HP } from './bosses';
 import { W, type Enemy, type Kind, type World } from './entities';
 
-interface Cue { t: number; run(w: World): void }
+interface Cue { t: number; run(w: World): void; heavy?: { x: number; ground: boolean } }
+/** Enemies dangerous enough to be announced before they arrive. */
+const HEAVY = new Set<Kind>(['factory', 'guard', 'cater', 'heart']);
+const NOTICE = 1.2;
 type Tweak = (e: Enemy, i: number) => void;
 
 /** A tiny scheduling language: each call adds spawns to the stage's timeline. */
@@ -14,6 +17,7 @@ class Timeline {
       const x = (n > 1 ? x0 + ((x1 - x0) * i) / (n - 1) : x0) * W;
       this.cues.push({
         t: t + i * gap,
+        heavy: HEAVY.has(kind) && (i === 0 || gap > 0) ? { x, ground: kind === 'factory' } : undefined,
         run: (w) => {
           const e = w.spawn(kind, x);
           tweak?.(e, i);
@@ -174,6 +178,15 @@ export class StageRunner {
 
   constructor(private stage: number, private loop: number) {
     this.cues = STAGES[stage].build();
+  }
+  /** Heavy arrivals in the next moment: where, and how close (1 = far off, 0 = now). */
+  incoming(): { x: number; ground: boolean; k: number }[] {
+    const out = [];
+    for (let i = this.i; i < this.cues.length && this.cues[i].t < this.t + NOTICE; i++) {
+      const { heavy, t } = this.cues[i];
+      if (heavy) out.push({ ...heavy, k: (t - this.t) / NOTICE });
+    }
+    return out;
   }
   /** Returns true on the step the boss arrives. */
   update(dt: number, w: World): boolean {
