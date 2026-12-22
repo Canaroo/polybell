@@ -29,6 +29,7 @@ export class Input {
   private bombTaps = 0;
   private shotTap = false;
   private bombHeld = false;
+  private burstTap = false;
 
   constructor(private hooks: InputHooks) {
     addEventListener('keydown', (e) => this.key(e));
@@ -56,7 +57,8 @@ export class Input {
       // Queue the press itself, so a tap shorter than a frame still counts.
       if (!e.repeat && BOMB.has(e.code)) this.bombTaps++;
       if (!e.repeat && FIRE.has(e.code)) this.shotTap = true;
-    } else if (e.code === 'KeyC' && !e.repeat) {
+    } else if (e.code === 'KeyV') this.burstTap = true;
+    else if (e.code === 'KeyC' && !e.repeat) {
       const on = !(this.autoShot && save.autoBomb);
       save.autoShot = save.autoBomb = on;
       persist();
@@ -94,7 +96,7 @@ export class Input {
     this.keys.clear();
     this.endDrag();
     this.mx = this.my = this.bombTaps = 0;
-    this.bombHeld = this.shotTap = false;
+    this.bombHeld = this.shotTap = this.burstTap = false;
   }
 
   /** The on-screen bomb button: tap for one, hold to keep lobbing. */
@@ -105,6 +107,19 @@ export class Input {
       this.bombHeld = true;
     });
     for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) el.addEventListener(type, () => (this.bombHeld = false));
+  }
+
+  bindBurst(el: HTMLElement) {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.burstTap = true;
+    });
+  }
+  /** True once per Star Burst press. */
+  takeBurst() {
+    const tap = this.burstTap;
+    this.burstTap = false;
+    return tap;
   }
 
   get autoShot() {

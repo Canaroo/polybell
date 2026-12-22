@@ -116,9 +116,22 @@ export function poly(...pts: number[]): Path2D {
 let flash = 0;
 export const setFlash = (amount: number) => (flash = amount);
 
+/** A second wash over every colour: slate for the ground plane, heat for the wounded. */
+let tint = '', tintBy = 0, thin = 1;
+export function setTint(color: string, amount: number, lineScale = 1) {
+  tint = color;
+  tintBy = amount;
+  thin = lineScale;
+}
+
 /** A glowing outlined shape: tinted fill, soft halo, crisp line. */
 export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null = mix(color, C.ink, 0.45)) {
   const a = g.globalAlpha;
+  if (tintBy) {
+    color = mix(color, tint, tintBy);
+    if (fill && fill[0] === '#') fill = mix(fill, tint, tintBy);
+  }
+  lw *= thin;
   g.lineJoin = g.lineCap = 'round';
   if (fill) {
     g.fillStyle = flash && fill[0] === '#' ? mix(fill, C.white, flash) : fill;
@@ -211,8 +224,8 @@ export function face(g: G, s: number, mood: Mood, t: number, lookX = 0) {
 
 /** Glow-baked sprites for things drawn by the hundred. */
 export interface Sprite { img: HTMLCanvasElement; w: number; h: number }
-function sprite(w: number, h: number, fn: (g: G) => void): Sprite {
-  const S = 3; // the densest target screen shows about 2.6 pixels per unit
+function sprite(w: number, h: number, fn: (g: G) => void, S = 3): Sprite {
+  // 3 is enough: the densest target screen shows about 2.6 pixels per unit.
   const img = document.createElement('canvas');
   img.width = w * S;
   img.height = h * S;
@@ -225,6 +238,25 @@ function sprite(w: number, h: number, fn: (g: G) => void): Sprite {
 }
 export const stamp = (g: G, s: Sprite, x: number, y: number, k = 1) =>
   g.drawImage(s.img, x - (s.w * k) / 2, y - (s.h * k) / 2, s.w * k, s.h * k);
+
+const shades = new Map<Path2D, Sprite>();
+/** A soft-edged dark copy of any outline, baked on first use. `r` is its reach from the centre. */
+export function shade(p: Path2D, r: number): Sprite {
+  let s = shades.get(p);
+  if (!s) {
+    const size = r * 2 + 12;
+    s = sprite(size, size, (g) => {
+      // Draw off-canvas and keep only the blurred shadow, for an even soft edge.
+      g.shadowColor = '#0a0420';
+      g.shadowBlur = 5;
+      g.shadowOffsetX = 9999;
+      g.translate(-3333, 0);
+      g.fill(p);
+    }, 1); // blurry anyway, so a small copy is enough
+    shades.set(p, s);
+  }
+  return s;
+}
 
 /** Enemy fire: dark moat, saturated rim, solid bright core. Always round, always opaque. */
 const orb = (rim: string, core: string) =>

@@ -1,6 +1,8 @@
 import { audio } from './audio';
-import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, type G } from './draw';
-import { W, chargeRing, type World } from './entities';
+import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, setTint, type G } from './draw';
+import { TUNING } from './config';
+import { W, chargeRing, drawCracks, heat, woundOf, woundTint, type World } from './entities';
+import { buzz } from './haptics';
 
 /** 0 = missed, 1 = hurt it, 2 = bounced off. */
 export type Hit = 0 | 1 | 2;
@@ -18,14 +20,18 @@ export abstract class Boss {
   dying = 0;
   protected flash = 0;
   protected home = 175;
+  /** Mid-bosses arrive and leave quickly, and the stage carries on after them. */
+  readonly mini: boolean = false;
+  /** Seconds spent gliding in. */
+  protected intro = 1.8;
   private cloudIn = 5;
   private boomIn = 0;
   /** Seconds left on the "new phase" flare. */
   private flare = 0;
   private enraged = false;
 
-  constructor(hp: number, protected loop: number) {
-    this.hp = this.max = Math.round(hp * (1 + loop * 0.35));
+  constructor(hp: number, protected loop: number, growth = 0.35) {
+    this.hp = this.max = Math.round(hp * (1 + loop * growth));
   }
   protected abstract fight(dt: number, w: World): void;
   protected abstract paint(g: G, w: World): void;
@@ -41,6 +47,7 @@ export abstract class Boss {
   protected alarm(w: World, message: string) {
     this.flare = 1.4;
     w.pop(this.x, this.y + 104, message, C.lemon, 20);
+    buzz(TUNING.haptics.phase);
   }
   /** Muzzles about to fire: position, size and seconds left. */
   protected charging(): { x: number; y: number; r: number; left: number }[] {
@@ -65,7 +72,7 @@ export abstract class Boss {
   }
 
   get fighting() {
-    return this.t > 1.8 && !this.dying;
+    return this.t > this.intro && !this.dying;
   }
   hitTest(x: number, y: number): Hit {
     return this.dying || this.y < 0 ? 0 : this.shape(x, y);
@@ -78,6 +85,7 @@ export abstract class Boss {
     if (this.hp > 0) return;
     this.hp = 0;
     this.dying = 0.001;
+    if (this.mini) return this.finish(w);
     w.freeze = 0.16;
     w.slow = 1;
     w.quiet = true;
@@ -90,7 +98,8 @@ export abstract class Boss {
     }
     w.addScore(w.orbs.n * 50);
     w.orbs.clear();
-    for (const e of [...w.enemies]) w.damage(e, 999);
+    for (const e of [...w.enemies]) w.damage(e, 999, true);
+    for (let i = 0; i < 12; i++) w.dropMedal(this.x, this.y, true, 2.4);
     audio.bossDown();
   }
 
@@ -99,9 +108,14 @@ export abstract class Boss {
     this.flash -= dt;
     if (this.dying) return this.die(dt, w);
     const home = this.home + w.safeTop;
-    if (this.t < 1.8) {
-      this.y = lerp(-150, home, 1 - (1 - Math.min(1, this.t / 1.6)) ** 3);
+    if (this.t < this.intro) {
+      this.y = lerp(-150, home, 1 - (1 - Math.min(1, this.t / (this.intro - 0.2))) ** 3);
       if (Math.random() < dt * 9) w.grid.blast(this.x, this.y, 12, 240);
+      return;
+    }
+    if (this.mini && this.t > this.intro + TUNING.midBoss.leavesAfter) {
+      this.y -= 190 * dt;
+      if (this.y < -140) this.gone = true;
       return;
     }
     this.fight(dt, w);
@@ -118,6 +132,24 @@ export abstract class Boss {
     }
     const p = w.player;
     if (p.dead <= 0 && p.inv <= 0 && (this.shape(p.x, p.y + 9) !== 0 || this.touches(p.x, p.y + 9, p.core))) w.hurt();
+  }
+  /** A mid-boss goes out in a single bang, with no pause in the action. */
+  private finish(w: World) {
+    w.freeze = 0.08;
+    w.orbs.clear();
+    w.shock(this.x, this.y, 520, C.white);
+    w.confetti(this.x, this.y, 90, 560);
+    w.burst(this.x, this.y, C.white, 40, 480);
+    w.jolt(9);
+    w.addScore(this.bonus);
+    w.pop(this.x, this.y, String(this.bonus), C.lemon, 24);
+    for (let i = 0; i < 6; i++) w.dropMedal(this.x, this.y, true, 1.8);
+    w.addCloud(this.x, this.y);
+    audio.shatter(5);
+    audio.bomb();
+    buzz(TUNING.haptics.phase);
+    this.dying = 1.9; // past the drawn part of the death
+    this.gone = true;
   }
   private die(dt: number, w: World) {
     const last = this.dying;
@@ -152,8 +184,14 @@ export abstract class Boss {
     g.translate(this.x, this.y);
     setFlash(this.dying ? (Math.sin(this.dying * 40) > 0.4 ? 0.8 : 0) : this.flash > 0 ? 0.3 : 0);
     if (this.dying) g.scale(1 + this.dying * 0.12, 1 + this.dying * 0.12);
+    const wound = this.dying ? 0 : woundOf(this.hp / this.max);
+    if (wound) heat(woundTint(wound, this.t) * 0.7);
+    g.save();
     this.paint(g, w);
+    g.restore();
+    setTint('', 0);
     setFlash(0);
+    if (wound) drawCracks(g, 50, wound);
     g.restore();
   }
   protected get rage() {

@@ -1,12 +1,16 @@
 import { audio } from './audio';
 import type { Boss } from './bosses';
+import { TUNING } from './config';
+import { drawShip, drawTrail, drawWingman, shipShade, wingSlot } from './cosmetics';
 import {
-  C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, stamp,
+  C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, setTint, shade, stamp,
   type G, type Palette,
 } from './draw';
 import { text, textWidth } from './font';
 import { Grid } from './grid';
+import { buzz } from './haptics';
 import type { Input } from './input';
+import { Scenery } from './scenery';
 
 export const W = 600;
 /** Speed of the ground plane; ground targets and scenery ride on it. */
@@ -123,15 +127,17 @@ export function drawBell(g: G, kind: number, spin: number) {
 
 // --- records -----------------------------------------------------------------
 interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; kind: 0 | 1 | 2 }
-interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number }
+interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number; grazed: boolean }
 interface Bomb { x0: number; y0: number; x: number; y: number; t: number; target: Enemy | null }
-interface Bell { x: number; y: number; vx: number; vy: number; kind: number; hits: number; safe: number; floor: number; sq: number; t: number }
+interface Bell { x: number; y: number; vx: number; vy: number; kind: number; hits: number; safe: number; floor: number; sq: number; t: number; gift: number }
+/** Score medals: `big` ones come from close-range kills. */
+interface Medal { x: number; y: number; vx: number; vy: number; t: number; big: boolean }
+interface Scar { x: number; y: number; t: number; rot: number }
 interface Cloud { x: number; y: number; vx: number; vy: number; t: number; s: number }
 interface Bit { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; max: number; size: number; color: string; shape: 0 | 1 | 2 | 3 | 4 }
 interface Popup { x: number; y: number; t: number; s: string; color: string; size: number }
 interface Wave { x: number; y: number; r: number; max: number; color: string }
 export interface Laser { x: number; y: number; ang: number; w: number; warn: number; dur: number; t: number; color: string }
-interface Decor { x: number; y: number; s: number; rot: number; v: number }
 
 export type Kind =
   | 'dart' | 'puff' | 'cube' | 'plane' | 'star' | 'mini' | 'heart' | 'cater' | 'guard'
@@ -147,8 +153,40 @@ interface Def {
   update(e: Enemy, dt: number, w: World): void;
   draw(g: G, e: Enemy, w: World): void;
   onDeath?(e: Enemy, w: World): void;
+  /** Outline and angle for the shadow of anything that flies. */
+  shade?: Path2D;
+  spin?(e: Enemy): number;
   /** Seconds until the next aimed shot, for the warning ring. */
   tell?(e: Enemy): number;
+}
+
+const SLATE = '#5668a0', HEAT = '#ffd9a0';
+/** 0 = healthy, 1 = below half, 2 = nearly gone. */
+export const woundOf = (left: number) => (left <= 0.2 ? 2 : left <= 0.5 ? 1 : 0);
+/** Damaged things run pale and hot; the last fifth flickers. */
+export const woundTint = (wound: number, t: number) => (wound === 2 ? 0.34 + (Math.sin(t * 22) > 0 ? 0.2 : 0) : 0.2);
+export const heat = (amount: number) => setTint(HEAT, amount);
+/** Splits running in from the edge, instead of a floating health bar. */
+export function drawCracks(g: G, r: number, wound: number) {
+  g.save();
+  g.lineJoin = 'miter';
+  g.lineCap = 'butt';
+  const p = new Path2D();
+  for (let i = 0; i < (wound === 2 ? 5 : 2); i++) {
+    const a = 0.7 + i * 2.3;
+    [1, 0.72, 0.55, 0.28].forEach((k, j) => {
+      const b = a + (j % 2 ? 0.28 : -0.1);
+      if (j) p.lineTo(Math.cos(b) * r * k, Math.sin(b) * r * k);
+      else p.moveTo(Math.cos(b) * r * k, Math.sin(b) * r * k);
+    });
+  }
+  g.strokeStyle = '#140c30';
+  g.lineWidth = 1.5 + r * 0.07;
+  g.stroke(p);
+  g.strokeStyle = C.white;
+  g.lineWidth = 0.6 + r * 0.02;
+  g.stroke(p);
+  g.restore();
 }
 
 /** `k` runs from 1 (charging) to 0 (fires now). */
@@ -198,6 +236,8 @@ function puffPath(r: number): Path2D {
   p.closePath();
   return p;
 }
+const BOMB = reg(5, 11), BOSS_SHADE = poly(-46, -44, 46, -44, 76, 0, 50, 46, -50, 46, -76, 0);
+const GEM = poly(0, -11, 7, -4, 7, 4, 0, 11, -7, 4, -7, -4), GEM_FACE = poly(0, -11, 7, -4, 0, 0, -7, -4);
 const PUFF = puffPath(25), CLOUD = puffPath(34);
 
 const tri = (t: number) => 4 * Math.abs((((t % 1) + 1) % 1) - 0.5) - 1;
@@ -206,6 +246,8 @@ const DEFS: Record<Kind, Def> = {
   // -- air --
   dart: {
     r: 17, hp: 1, score: 100, color: C.tangerine,
+    shade: PATHS.dart,
+    spin: (e) => -e.vx * 0.0016,
     tell: (e) => e.a ? e.cd - e.t : 9,
     update(e, dt, w) {
       e.x += e.vx * dt;
@@ -229,6 +271,7 @@ const DEFS: Record<Kind, Def> = {
   },
   puff: {
     r: 25, hp: 5, score: 300, color: C.peach,
+    shade: PUFF,
     tell: (e) => e.t > 9 ? 9 : e.cd - e.t,
     update(e, dt, w) {
       const leaving = e.t > 9;
@@ -248,6 +291,7 @@ const DEFS: Record<Kind, Def> = {
   },
   cube: {
     r: 16, hp: 2, score: 150, color: C.white,
+    shade: PATHS.cube,
     tell: (e) => e.cd - e.t,
     update(e, dt, w) {
       e.y += e.vy * dt;
@@ -266,6 +310,8 @@ const DEFS: Record<Kind, Def> = {
   },
   plane: {
     r: 18, hp: 1, score: 150, color: C.coral,
+    shade: PATHS.plane,
+    spin: (e) => e.vx - Math.PI / 2,
     tell: (e) => e.cd - e.t,
     update(e, dt, w) {
       // a: which way it banks; vx holds the current heading.
@@ -294,6 +340,8 @@ const DEFS: Record<Kind, Def> = {
   },
   star: {
     r: 23, hp: 4, score: 300, color: C.lemon,
+    shade: reg(5, 27, 0, 0.55),
+    spin: (e) => e.t * 1.2,
     update(e, dt) {
       e.y += e.vy * dt;
       e.x = clamp(e.x + Math.sin(e.t * 1.3 + e.a) * 45 * dt, 24, W - 24);
@@ -316,6 +364,8 @@ const DEFS: Record<Kind, Def> = {
   },
   mini: {
     r: 11, hp: 1, score: 50, color: C.lemon,
+    shade: reg(5, 12, 0, 0.5),
+    spin: (e) => e.t * 6,
     update(e, dt) {
       e.x += e.vx * dt;
       e.y += (e.vy + 30) * dt;
@@ -327,6 +377,8 @@ const DEFS: Record<Kind, Def> = {
   },
   heart: {
     r: 16, hp: 2, score: 200, color: C.red,
+    shade: PATHS.heart,
+    spin: (e) => e.a - Math.PI / 2,
     update(e, dt, w) {
       if (e.t < 4.5 && w.player.dead <= 0) {
         const want = Math.atan2(w.player.y - e.y, w.player.x - e.x);
@@ -349,6 +401,7 @@ const DEFS: Record<Kind, Def> = {
   },
   cater: {
     r: 16, hp: 2, score: 120, color: C.lime,
+    shade: reg(8, 18, Math.PI / 8),
     tell: (e) => e.a ? 9 : e.cd - e.t,
     update(e, dt, w) {
       // Every segment runs the same path, a beat behind the one in front.
@@ -380,6 +433,7 @@ const DEFS: Record<Kind, Def> = {
   },
   guard: {
     r: 24, hp: 8, score: 500, color: C.violet,
+    shade: reg(4, 30, Math.PI / 4),
     tell: (e) => e.t > 12 ? 9 : Math.max(e.cd - e.t, 2.45 - (e.t % 3.6)),
     update(e, dt, w) {
       const leaving = e.t > 12;
@@ -515,35 +569,6 @@ const DEFS: Record<Kind, Def> = {
 };
 
 // --- player ------------------------------------------------------------------
-const SHIP = {
-  hull: poly(0, -27, 12, -12, 15, 12, 8, 22, -8, 22, -15, 12, -12, -12),
-  wingL: poly(-13, -4, -31, 9, -30, 21, -13, 15), wingR: poly(13, -4, 31, 9, 30, 21, 13, 15),
-  dome: (() => {
-    const p = new Path2D();
-    p.ellipse(0, -5, 9.5, 11, 0, 0, TAU);
-    return p;
-  })(),
-  mini: poly(0, -9, 9, 7, 0, 3, -9, 7),
-};
-export function drawShip(g: G, t: number, tilt: number, sq: number, speed: number) {
-  g.save();
-  g.transform(1, tilt * 0.12, 0, 1, 0, 0);
-  g.scale((1 - Math.abs(tilt) * 0.22) * (1 + sq * 0.18), 1 - sq * 0.15);
-  for (const k of [-1, 1]) {
-    const len = 13 + speed * 6 + Math.sin(t * 50 + k) * 4;
-    g.globalAlpha *= 0.85;
-    neon(g, poly(k * 8 - 4.5, 21, k * 8 + 4.5, 21, k * 8, 21 + len), speed ? C.blue : C.tangerine, 2, C.white);
-    g.globalAlpha /= 0.85;
-  }
-  neon(g, SHIP.wingL, C.magenta, 2.8);
-  neon(g, SHIP.wingR, C.magenta, 2.8);
-  neon(g, SHIP.hull, C.cyan, 3, mix(C.cyan, '#4a4ab0', 0.45));
-  neon(g, SHIP.dome, C.white, 2, '#33306f');
-  g.translate(tilt * 2, -7);
-  face(g, 8, 'smile', t, tilt);
-  g.restore();
-}
-
 export class Player {
   x = W / 2; y = 0; tx = W / 2; ty = 0; tilt = 0; sq = 0;
   speed = 0; spread = 0; options = 0; shield = 0;
@@ -558,13 +583,11 @@ export class Player {
   /** Where the next bomb lands, and what it has locked on to. */
   aimX = 0; aimY = 0; lock: Enemy | null = null;
   readonly core = 5;
+  /** Recent positions, newest first, for the cosmetic trail. */
+  readonly wake: { x: number; y: number }[] = [];
 
   reset(H: number) {
     Object.assign(this, { x: W / 2, y: H + 50, tx: W / 2, ty: H - 130, tilt: 0, sq: 0, inv: 2.6, dead: 0, cd: 0.4, bombCd: 0.4 });
-  }
-  optionPos(i: number, t: number): [number, number] {
-    const a = t * 2.6 + i * Math.PI;
-    return [this.x + Math.cos(a) * 48, this.y + 4 + Math.sin(a) * 20];
   }
 
   update(dt: number, w: World, input: Input) {
@@ -622,6 +645,7 @@ export class Player {
     this.cd -= dt;
     this.bombCd -= dt;
     if (w.quiet) return;
+    if (input.takeBurst()) w.starBurst();
     if (input.fire && this.cd <= 0) {
       input.shotFired();
       this.shoot(w);
@@ -649,8 +673,8 @@ export class Player {
     }
     this.alt ^= 1;
     for (let i = 0; i < this.options; i++) {
-      const [ox, oy] = this.optionPos(i, w.time);
-      w.shoot(ox, oy - 10, 0, V, 0.45, 2);
+      const [ox, oy, angle] = wingSlot(i, w.time);
+      w.shoot(x + ox, y + oy - 10, angle, V, 0.45, 2);
     }
     if (this.alt) w.grid.push(x, y - 60, 0, -3.2, 60);
     audio.shot();
@@ -713,10 +737,10 @@ export class Player {
   draw(g: G, w: World) {
     if (this.dead > 0) return;
     for (let i = 0; i < this.options; i++) {
-      const [x, y] = this.optionPos(i, w.time);
+      const [x, y] = wingSlot(i, w.time);
       g.save();
-      g.translate(x, y);
-      neon(g, SHIP.mini, C.mint, 2.4);
+      g.translate(this.x + x, this.y + y);
+      drawWingman(g);
       g.restore();
     }
     g.save();
@@ -754,7 +778,7 @@ export class World {
   readonly grid = new Grid();
   readonly player = new Player();
   readonly shots = new Pool<Shot>(160, () => ({ x: 0, y: 0, vx: 0, vy: 0, dmg: 1, kind: 0 }));
-  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0 }));
+  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0, rise: 0, grazed: false }));
   readonly bits = new Pool<Bit>(520, () => ({ x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0, life: 0, max: 1, size: 4, color: '', shape: 0 }));
   enemies: Enemy[] = [];
   clouds: Cloud[] = [];
@@ -770,6 +794,26 @@ export class World {
   multTimer = 0;
   /** Bells juggled or caught since one was last dropped. */
   chain = 0;
+  medals: Medal[] = [];
+  scars: Scar[] = [];
+  /** Step on the medal ladder, and medals caught this run. */
+  medalStep = 0;
+  medalCount = 0;
+  /** Star Burst charge, 0-1, and whether it was used this stage. */
+  charge = 0;
+  burstUsed = false;
+  /** When the meter last filled (world time), to announce it. */
+  chargedAt = -9;
+  grazes = 0;
+  private wakeT = 0;
+  private grazeRun = 0;
+  private grazeT = 0;
+  /** Seconds of extra clouds left after losing a ship. */
+  private pity = 0;
+  private pityCloud = 0;
+  /** Set while a ground enemy acts, so its shots start on the ground. */
+  private fromGround = false;
+  private readonly scenery = new Scenery();
   /** Label for the last bell caught. */
   tag: { s: string; kind: number; t: number } | null = null;
   yellows = 0;
@@ -781,7 +825,6 @@ export class World {
   /** No player fire during stage intros and celebrations. */
   quiet = true;
   scrollMul = 1;
-  private decor: Decor[] = [];
   private bg: HTMLCanvasElement | null = null;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -798,14 +841,14 @@ export class World {
       this.player.y += dy;
       this.player.ty += dy;
     }
-    this.decor = Array.from({ length: 9 }, (_, i) => ({ x: rand(W), y: (i / 9) * (H + 200) - 100, s: rand(62, 30), rot: rand(TAU), v: i }));
   }
   /** Starting past stage 1 comes with a few power-ups, so late starts are fair. */
   newGame(stage: number) {
     this.score = 0;
     this.lives = START_LIVES;
     this.lifeStep = 0;
-    this.nextLife = LIFE_AT[0];
+    this.nextLife = TUNING.extends.at[0];
+    this.medalStep = this.medalCount = this.charge = 0;
     Object.assign(this.player, { speed: stage ? 1 : 0, spread: stage, options: 0, shield: 0 });
   }
   beginStage(stage: number, loop: number) {
@@ -813,8 +856,10 @@ export class World {
     this.loop = loop;
     this.pal = palette(stage, loop);
     this.bg = null;
+    this.scenery.bake(this.pal, stage);
     this.clear();
-    this.kills = 0;
+    this.kills = this.grazes = 0;
+    this.burstUsed = false;
     this.player.reset(this.H);
   }
   clear() {
@@ -828,13 +873,17 @@ export class World {
     this.popups = [];
     this.waves = [];
     this.tag = null;
+    this.medals = [];
+    this.scars = [];
+    this.player.wake.length = 0;
+    this.pity = this.grazeRun = 0;
     this.boss = null;
     this.chain = this.yellows = 0;
     this.shake = this.freeze = this.slow = 0;
   }
 
   get mult() {
-    return Math.min(8, 1 + Math.floor(this.kills / 6));
+    return Math.min(TUNING.chain.max, 1 + Math.floor(this.kills / TUNING.chain.step));
   }
   /** Bullet and minion speed: rises by stage, then by loop. */
   get speedMul() {
@@ -860,7 +909,7 @@ export class World {
     this.clouds.push({ x, y, vx: rand(22, -22), vy: rand(74, 58), t: rand(9), s: 0 });
   }
   addBell(x: number, y: number) {
-    this.bells.push({ x, y, vx: rand(30, -30), vy: -190, kind: 0, hits: 0, safe: 0.3, floor: y, sq: 1, t: 0 });
+    this.bells.push({ x, y, vx: rand(30, -30), vy: -190, kind: 0, hits: 0, safe: 0.3, floor: y, sq: 1, t: 0, gift: 0 });
   }
   shoot(x: number, y: number, ang: number, v: number, dmg: number, kind: 0 | 1 | 2) {
     const s = this.shots.add();
@@ -874,7 +923,7 @@ export class World {
     const o = this.orbs.add();
     if (!o) return;
     const v = speed * this.speedMul;
-    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway });
+    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway, rise: this.fromGround ? TUNING.groundShot.rise : 0, grazed: false });
   }
   /** Fires a fan at the player, if the shot would be fair. */
   aim(e: { x: number; y: number }, n: number, gap = 0.3, speed = 155) {
@@ -927,20 +976,54 @@ export class World {
   addScore(n: number) {
     this.score += n;
     while (this.score >= this.nextLife) {
-      this.nextLife = LIFE_AT[++this.lifeStep] ?? this.nextLife + 500000;
+      this.nextLife = TUNING.extends.at[++this.lifeStep] ?? this.nextLife + TUNING.extends.every;
       this.lives = Math.min(9, this.lives + 1);
       this.pop(this.player.x, this.player.y - 60, 'EXTRA SHIP!', C.mint, 18);
       audio.life();
     }
   }
-  private kill(e: Enemy) {
+  private addKills(n: number) {
+    const { step, max } = TUNING.chain;
+    this.kills = Math.min(step * max - 1, this.kills + n);
+  }
+  private addCharge(n: number) {
+    if (this.charge >= 1) return;
+    this.charge = Math.min(1, this.charge + n);
+    if (this.charge < 1) return;
+    this.chargedAt = this.time;
+    audio.shield();
+  }
+  dropMedal(x: number, y: number, big: boolean, kick = 1) {
+    if (this.medals.length < 40) this.medals.push({ x, y, vx: rand(70, -70) * kick, vy: rand(-70, -150) * kick, t: 0, big });
+  }
+  /** The panic button: wipes enemy fire and hits everything on screen. */
+  starBurst() {
+    const p = this.player, { damage, bossDamage, safeTime } = TUNING.starBurst;
+    if (this.charge < 1 || p.dead > 0 || this.quiet) return;
+    this.charge = 0;
+    this.burstUsed = true;
+    p.inv = Math.max(p.inv, safeTime);
+    this.shock(p.x, p.y, 1500, C.white);
+    this.shock(p.x, p.y, 900, C.cyan);
+    this.confetti(p.x, p.y, 60, 700);
+    this.jolt(12);
+    this.lasers = [];
+    for (const e of this.enemies) this.damage(e, damage, true);
+    this.boss?.damage(bossDamage, this);
+    audio.starBurst();
+    buzz(TUNING.haptics.hurt);
+  }
+  private kill(e: Enemy, remote: boolean) {
     const d = DEFS[e.kind];
     e.hp = 0;
-    this.kills = Math.min(47, this.kills + 1);
-    this.multTimer = 4.5;
-    const pts = d.score * this.mult;
+    this.addKills(1);
+    this.multTimer = TUNING.chain.timer;
+    const p = this.player;
+    const close = !remote && p.dead <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < TUNING.closeKill.radius;
+    const pts = d.score * this.mult * (close ? TUNING.closeKill.multiplier : 1);
     this.addScore(pts);
-    this.pop(e.x, e.y, String(pts), d.color, d.score >= 500 ? 17 : 12);
+    this.pop(e.x, e.y, close ? `CLOSE! ${pts}` : String(pts), close ? C.white : d.color, d.score >= 500 || close ? 15 : 12);
+    if (d.score >= 150 || close) this.dropMedal(e.x, e.y, close);
     this.burst(e.x, e.y, d.color, d.score >= 300 ? 20 : 12, 260);
     this.confetti(e.x, e.y, d.score >= 500 ? 16 : 5, 200);
     this.bit(e.x, e.y, 0, 0, d.color, 0.35, d.r * 2, 3);
@@ -949,12 +1032,13 @@ export class World {
     audio.shatter(d.r / 12);
     d.onDeath?.(e, this);
   }
-  damage(e: Enemy, dmg: number) {
+  /** `remote` damage (Star Burst, boss finales) never counts as a close kill. */
+  damage(e: Enemy, dmg: number, remote = false) {
     if (e.hp <= 0) return;
     e.hp -= dmg;
     e.flash = 0.07;
     e.sq = Math.max(e.sq, 0.6);
-    if (e.hp <= 0) this.kill(e);
+    if (e.hp <= 0) this.kill(e, remote);
     else audio.tink();
   }
 
@@ -972,9 +1056,18 @@ export class World {
       return;
     }
     this.lives--;
-    // Forgiving: a hit costs one power level, not the whole set.
-    if (p.spread) p.spread--;
-    else if (p.options) p.options--;
+    // Forgiving: a hit costs one power level, and it floats out to be won back.
+    for (let i = 0; i < TUNING.recovery.dropTiers; i++) {
+      if (p.spread) this.dropGift(2, i);
+      else if (p.options) this.dropGift(3, i);
+      if (p.spread) p.spread--;
+      else if (p.options) p.options--;
+    }
+    if (this.lives === 1) this.dropGift(4, 1); // last ship: throw in a shield
+    this.pity = TUNING.recovery.pityTime;
+    this.pityCloud = 1.2;
+    this.medalStep = Math.max(0, this.medalStep - TUNING.medal.missDrop);
+    buzz(TUNING.haptics.hurt);
     this.kills = Math.floor(this.kills / 2);
     this.confetti(p.x, p.y, 40, 420);
     this.burst(p.x, p.y, C.cyan, 24, 380);
@@ -989,10 +1082,15 @@ export class World {
       this.hooks.gameOver();
     }
   }
+  private dropGift(kind: number, i: number) {
+    const { x, y } = this.player;
+    this.bells.push({ x, y, vx: (x < W / 2 ? 1 : -1) * (i % 2 ? -75 : 75), vy: -170, kind, hits: 0, safe: 0, floor: y, sq: 1, t: 0, gift: TUNING.recovery.bellTime });
+  }
   private catchBell(b: Bell) {
     const p = this.player, B = BELLS[b.kind];
     this.chain++;
     audio.pickup(b.kind);
+    buzz(TUNING.haptics.bell);
     p.sq = 1;
     this.bit(b.x, b.y, 0, 0, B.color, 0.4, 40, 3);
     this.burst(b.x, b.y, B.color, 14, 240);
@@ -1028,15 +1126,11 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 26);
     const scroll = GROUND * this.scrollMul;
     this.grid.update(dt, scroll);
-    for (const d of this.decor) {
-      d.y += scroll * dt;
-      d.rot += dt * 0.1;
-      if (d.y > this.H + 100) Object.assign(d, { x: rand(W), y: -100, s: rand(62, 30) });
-    }
+    this.scenery.update(dt, scroll);
     if (this.multTimer > 0 && !this.quiet) {
       this.multTimer -= dt;
-      if (this.multTimer <= 0 && this.kills >= 6) {
-        this.kills = (this.mult - 1) * 6 - 1; // slip one step, not all the way
+      if (this.multTimer <= 0 && this.mult > 1) {
+        this.kills = (this.mult - 1) * TUNING.chain.step - 1; // slip one step, not all the way
         this.multTimer = 2;
       }
     }
@@ -1044,12 +1138,15 @@ export class World {
     this.updateEnemies(dt);
     this.boss?.update(dt, this);
     if (this.boss?.gone) {
+      const { mini } = this.boss;
       this.boss = null;
-      this.hooks.bossDown();
+      if (!mini) this.hooks.bossDown();
     }
     this.updateShots(dt);
     this.updateBombs(dt);
     this.updateBells(dt);
+    this.updateMedals(dt);
+    this.updatePity(dt);
     this.updateOrbs(dt);
     this.updateLasers(dt);
     this.updateFx(dt);
@@ -1063,7 +1160,9 @@ export class World {
       e.flash -= dt;
       e.sq = Math.max(0, e.sq - dt * 4);
       if (d.ground) e.y += GROUND * dt;
+      this.fromGround = d.ground === true;
       d.update(e, dt, this);
+      this.fromGround = false;
       const inside = e.x > -30 && e.x < W + 30 && e.y > -30 && e.y < this.H + 30;
       if (inside) e.seen = true;
       if (e.y > this.H + 60 || (e.seen && !inside && (e.y < -30 || e.x < -60 || e.x > W + 60))) e.hp = 0;
@@ -1142,7 +1241,7 @@ export class World {
    * steady auto-fire can never pin a bell to the top of the screen.
    */
   private ready(b: Bell) {
-    return b.safe <= 0 && b.vy > 0 && b.y > b.floor;
+    return !b.gift && b.safe <= 0 && b.vy > 0 && b.y > b.floor;
   }
   private juggle(b: Bell, hitX: number) {
     b.hits++;
@@ -1167,11 +1266,16 @@ export class World {
         b.y = b.target.y;
       } else b.y += GROUND * dt;
       if (b.t < 1) continue;
-      this.bit(b.x, b.y, 0, 0, C.mint, 0.35, 58, 3);
-      this.burst(b.x, b.y, C.mint, 12, 230);
+      this.scars.push({ x: b.x, y: b.y, t: 0, rot: b.x });
+      if (this.scars.length > 14) this.scars.shift();
+      this.burst(b.x, b.y, C.mint, 8, 170);
       this.grid.blast(b.x, b.y, 17, 160);
       audio.bomb();
-      for (const e of this.enemies) if (DEFS[e.kind].ground && Math.hypot(e.x - b.x, e.y - b.y) < 40 + DEFS[e.kind].r) this.damage(e, 2);
+      for (const e of this.enemies) {
+        if (!DEFS[e.kind].ground || Math.hypot(e.x - b.x, e.y - b.y) >= 40 + DEFS[e.kind].r) continue;
+        this.damage(e, 2);
+        buzz(TUNING.haptics.bomb);
+      }
     }
     this.bombs = this.bombs.filter((b) => b.t < 1);
   }
@@ -1189,6 +1293,7 @@ export class World {
       b.t += dt;
       b.safe -= dt;
       b.sq = Math.max(0, b.sq - dt * 3.5);
+      if (b.gift) return this.updateGift(b, dt);
       b.vy = Math.min(150, b.vy + 430 * dt);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -1211,12 +1316,84 @@ export class World {
     });
   }
 
+  /** A lost power-up: hangs in the air, blinks, and fades if nobody comes for it. */
+  private updateGift(b: Bell, dt: number) {
+    const p = this.player;
+    b.gift -= dt;
+    b.vy = Math.min(26, b.vy + 190 * dt);
+    b.vx *= 1 - 0.7 * dt;
+    b.x = clamp(b.x + b.vx * dt, 34, W - 34);
+    b.y = clamp(b.y + b.vy * dt, 110 + this.safeTop, this.H - 120 - this.safeBottom);
+    if (p.dead <= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 48) {
+      this.catchBell(b);
+      return false;
+    }
+    return b.gift > 0;
+  }
+  private updateMedals(dt: number) {
+    const p = this.player, { values, magnet, missDrop, charge } = TUNING.medal;
+    this.medals = this.medals.filter((m) => {
+      m.t += dt;
+      const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+      // Once the boss is beaten, everything left flies home by itself.
+      if (p.dead <= 0 && m.t > 0.25 && (d < magnet || this.quiet)) {
+        const pull = Math.min(1, dt * 9);
+        m.vx += ((dx / (d + 1)) * 560 - m.vx) * pull;
+        m.vy += ((dy / (d + 1)) * 560 - m.vy) * pull;
+      } else {
+        m.vx *= 1 - 1.5 * dt;
+        m.vy = Math.min(105, m.vy + 230 * dt);
+      }
+      m.x = clamp(m.x + m.vx * dt, 14, W - 14);
+      m.y += m.vy * dt;
+      if (p.dead <= 0 && d < 30) {
+        const worth = values[this.medalStep] * (m.big ? 2 : 1);
+        this.addScore(worth);
+        this.pop(m.x, m.y - 14, String(worth), m.big ? C.lemon : C.cyan, 11);
+        this.medalStep = Math.min(values.length - 1, this.medalStep + 1);
+        this.medalCount++;
+        this.addCharge(charge * (m.big ? 2 : 1));
+        audio.medal(this.medalStep);
+        return false;
+      }
+      if (m.y < this.H + 20) return true;
+      this.medalStep = Math.max(0, this.medalStep - missDrop);
+      return false;
+    });
+  }
+  private updatePity(dt: number) {
+    this.grazeT -= dt;
+    if (this.grazeT <= 0) this.grazeRun = 0;
+    if (this.pity <= 0 || this.player.dead > 0 || this.quiet) return;
+    this.pity -= dt;
+    this.pityCloud -= dt;
+    if (this.pityCloud > 0) return;
+    this.pityCloud = TUNING.recovery.cloudEvery;
+    this.addCloud(rand(W - 90, 90), 50 + this.safeTop);
+  }
+  private graze(o: Orb) {
+    const { score, chainTime, kills, charge } = TUNING.graze;
+    const p = this.player;
+    o.grazed = true;
+    this.grazes++;
+    this.grazeRun++;
+    this.grazeT = 0.9;
+    this.addKills(kills);
+    if (this.mult > 1) this.multTimer = Math.min(TUNING.chain.timer, this.multTimer + chainTime);
+    this.addScore(score * this.mult);
+    this.addCharge(charge);
+    const a = Math.atan2(o.y - p.y - 9, o.x - p.x);
+    for (const k of [-0.5, 0, 0.5]) this.bit(p.x + Math.cos(a) * 14, p.y + 9 + Math.sin(a) * 14, Math.cos(a + k) * 170, Math.sin(a + k) * 170, C.cyan, 0.32, 5, 2);
+    audio.graze(this.grazeRun);
+  }
+
   private updateOrbs(dt: number) {
     const { orbs, player: p } = this;
     const R = 6.5 + p.core;
     for (let i = orbs.n - 1; i >= 0; i--) {
       const o = orbs.items[i];
       o.t += dt;
+      o.rise -= dt;
       o.x += (o.vx + (o.sway ? Math.cos(o.t * 2.6 + o.sway) * 55 : 0)) * dt;
       o.y += o.vy * dt;
       if (o.x < -20 || o.x > W + 20 || o.y < -30 || o.y > this.H + 20) {
@@ -1231,10 +1408,12 @@ export class World {
         continue;
       }
       const dx = o.x - p.x, dy = o.y - p.y - 9;
-      if (p.dead <= 0 && p.inv <= 0 && dx * dx + dy * dy < R * R) {
+      if (p.dead > 0 || p.inv > 0 || o.rise > 0 || this.quiet) continue;
+      const near = dx * dx + dy * dy;
+      if (near < R * R) {
         orbs.remove(i);
         this.hurt();
-      }
+      } else if (!o.grazed && near < TUNING.graze.radius ** 2) this.graze(o);
     }
   }
   private updateLasers(dt: number) {
@@ -1271,6 +1450,19 @@ export class World {
       b.y += b.vy * dt;
       b.rot += b.vr * dt;
     }
+    for (const s of this.scars) {
+      s.t += dt;
+      s.y += GROUND * this.scrollMul * dt;
+    }
+    this.scars = this.scars.filter((s) => s.t < TUNING.bomb.scorch);
+    const { wake } = this.player;
+    for (const q of wake) q.y += 260 * dt;
+    this.wakeT -= dt;
+    if (this.wakeT <= 0 && this.player.dead <= 0) {
+      this.wakeT = 1 / 60;
+      wake.unshift({ x: this.player.x, y: this.player.y + 24 });
+      if (wake.length > 22) wake.pop();
+    }
     for (const s of this.waves) s.r += (s.max - s.r) * dt * 5 + 90 * dt;
     this.waves = this.waves.filter((s) => s.r < s.max);
     for (const q of this.popups) q.t += dt;
@@ -1285,32 +1477,38 @@ export class World {
     g.drawImage(this.bg, -12, -12, W + 24, this.H + 24);
     // Strict layers, back to front. Danger is always nearer than decoration.
     // 1. Backdrop
-    this.drawDecor(g);
+    this.scenery.drawGround(g, this.H);
     this.grid.draw(g, this.pal, this.busy);
-    // 2. The ground plane and the bomb sight
+    // 2. The ground plane and the bomb sight, then the shadows and wisps that
+    //    separate it from the sky
+    this.drawScars(g);
     for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawPad(g, e);
     for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawEnemy(g, e);
     if (!this.quiet) this.player.drawReticle(g, this);
     this.drawShadows(g);
+    this.scenery.drawSky(g, this.H, this.busy);
     // 3. Effects and the player's own fire: see-through, never in the way
     this.drawWaves(g);
     this.drawBits(g);
     this.drawPopups(g);
     this.drawShots(g);
     this.drawBombs(g);
+    this.drawOrbs(g, true);
     //    ...then the flying enemies those effects must not cover
     this.boss?.draw(g, this);
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
-    // 4. Clouds and bells
+    // 4. Medals, clouds and bells
+    for (const m of this.medals) this.drawMedal(g, m);
     for (const c of this.clouds) this.drawCloud(g, c);
     for (const b of this.bells) this.drawBellEntity(g, b);
     // 5. The player
+    if (this.player.dead <= 0) drawTrail(g, this.player.wake, this.time);
     this.player.draw(g, this);
     this.drawTag(g);
     // 6. Everything lethal, then the one point it can hit
     this.drawTells(g);
     this.drawLasers(g);
-    this.drawOrbs(g);
+    this.drawOrbs(g, false);
     this.player.drawCore(g, this);
     g.restore();
   }
@@ -1345,10 +1543,21 @@ export class World {
     }
     g.globalAlpha = 1;
   }
-  private drawOrbs(g: G) {
+  /** Shots from the ground are drawn twice over: small and dim while they climb, then live. */
+  private drawOrbs(g: G, climbing: boolean) {
+    const { rise, scaleFrom } = TUNING.groundShot;
     for (let i = 0; i < this.orbs.n; i++) {
       const o = this.orbs.items[i];
-      const k = (1 + Math.sin(o.t * 13) * 0.09) * Math.min(1, 0.5 + o.t * 5);
+      if (o.rise > 0 !== climbing) continue;
+      if (climbing) {
+        g.globalAlpha = 0.6;
+        stamp(g, SPR.orb[o.style], o.x, o.y, lerp(1, scaleFrom, o.rise / rise));
+        g.globalAlpha = 1;
+        continue;
+      }
+      // A quick swell marks the moment a climbing shot becomes dangerous.
+      const arrive = this.wasLow(o) ? 0.35 * Math.max(0, 1 + o.rise * 7) : 0;
+      const k = (1 + Math.sin(o.t * 13) * 0.09 + arrive) * Math.min(1, 0.5 + o.t * 5);
       if (o.style) {
         // Lethal confetti keeps its spinning square, but in threat colours.
         g.save();
@@ -1403,65 +1612,128 @@ export class World {
     if (b?.fighting) b.drawTells(g, this);
   }
 
-  private drawDecor(g: G) {
-    for (const d of this.decor) {
-      const col = d.v % 2 ? this.pal.decorA : this.pal.decorB;
+  /** `t` and `rise` change in step, so their sum is still the climb time it started with. */
+  private wasLow(o: Orb) {
+    return o.t + o.rise > TUNING.groundShot.rise * 0.5;
+  }
+  /** Bomb craters: a hard ring racing out along the floor, then a scorch that scrolls away. */
+  private drawScars(g: G) {
+    for (const s of this.scars) {
+      const fade = 1 - s.t / TUNING.bomb.scorch;
       g.save();
-      g.translate(d.x, d.y);
-      g.rotate(this.stage === 1 ? Math.sin(d.rot) * 0.4 : d.rot);
-      const s = d.s;
-      let p: Path2D, q: Path2D;
-      if (this.stage === 0) [p, q] = d.v % 3 === 0 ? [reg(4, s, Math.PI / 4), reg(5, s * 0.5, 0, 0.5)] : d.v % 3 === 1 ? [reg(20, s * 0.9), reg(20, s * 0.45)] : [reg(3, s), reg(3, s * 0.45)];
-      else if (this.stage === 1) [p, q] = [poly(-s, s * 0.6, 0, -s * 0.8, s, s * 0.6, 0, s * 0.25), poly(0, -s * 0.8, 0, s * 0.25, 0.1, s * 0.25)];
-      else [p, q] = d.v % 2 ? [reg(20, s * 0.8), reg(3, s * 0.7, 0, 0.35)] : [poly(-s, -s * 0.4, -s * 0.5, 0, -s, s * 0.4), poly(s, -s * 0.4, s * 0.5, 0, s, s * 0.4)];
-      g.fillStyle = g.strokeStyle = col;
+      g.translate(s.x, s.y);
+      g.fillStyle = '#0a0420';
+      g.globalAlpha = 0.5 * fade;
+      g.fill(reg(9, 27, s.rot, 0.72));
+      g.strokeStyle = C.mint;
       g.lineWidth = 1.4;
-      g.globalAlpha = 0.05;
-      g.fill(p);
-      if (this.stage === 2 && !(d.v % 2)) g.fill(reg(20, s * 0.55));
-      g.globalAlpha = 0.11;
-      g.stroke(p);
-      g.stroke(q);
-      if (this.stage === 2 && !(d.v % 2)) g.stroke(reg(20, s * 0.55));
+      g.globalAlpha = 0.4 * fade;
+      g.stroke(reg(9, 19, s.rot, 0.72));
+      if (s.t < 0.4) {
+        const k = s.t / 0.4;
+        g.scale(1, 0.72);
+        g.globalAlpha = 1 - k;
+        g.lineWidth = 5 - 4 * k;
+        g.beginPath();
+        g.arc(0, 0, 16 + 62 * (1 - (1 - k) ** 2), 0, TAU);
+        g.stroke();
+      }
       g.restore();
     }
   }
-  /** Soft shadows sell the gap between the sky layer and the ground layer. */
+  /**
+   * The main height cue. Everything that flies throws a soft shadow down and to
+   * the right; the further the shadow, the higher the thing. Ground targets get
+   * none, so they stay put.
+   */
   private drawShadows(g: G) {
-    g.fillStyle = 'rgba(12,6,34,0.26)';
-    g.beginPath();
-    const add = (x: number, y: number, r: number) => {
-      g.moveTo(x + 16 + r, y + 34);
-      g.ellipse(x + 16, y + 34, r, r * 0.55, 0, 0, TAU);
+    const { shadowX, shadowY, shadowAlpha, bellLift } = TUNING.depth;
+    const cast = (p: Path2D, r: number, x: number, y: number, lift = 1, size = 1, alpha = 1, rot = 0) => {
+      g.save();
+      g.translate(x + shadowX * lift, y + shadowY * lift);
+      g.rotate(rot);
+      g.globalAlpha = shadowAlpha * alpha;
+      stamp(g, shade(p, r), 0, 0, size);
+      g.restore();
     };
-    for (const e of this.enemies) if (!DEFS[e.kind].ground) add(e.x, e.y, DEFS[e.kind].r * 0.8);
-    for (const c of this.clouds) add(c.x, c.y, 28);
-    if (this.player.dead <= 0) add(this.player.x, this.player.y, 20);
-    if (this.boss && this.boss.dying < 1.8) add(this.boss.x, this.boss.y + 50, 80);
-    g.fill();
+    for (const e of this.enemies) {
+      const d = DEFS[e.kind];
+      if (d.shade) cast(d.shade, 34, e.x, e.y, 1, 1, 1, d.spin?.(e) ?? 0);
+    }
+    for (const c of this.clouds) cast(CLOUD, 44, c.x, c.y, 1.15);
+    for (const b of this.bells) {
+      // Height follows the bounce: 0 as the bell comes back into reach, 1 at the top.
+      const up = clamp((b.floor - b.y) / 95, 0, 1);
+      cast(BELL_BODY, 24, b.x, b.y, 1 + up * bellLift.distance, 1.1 + up * bellLift.grow, 1 - up * bellLift.fade);
+    }
+    if (this.boss && this.boss.dying < 1.8) cast(BOSS_SHADE, 86, this.boss.x, this.boss.y, 2, this.boss.mini ? 0.75 : 1.15);
+    if (this.player.dead <= 0) cast(shipShade(), 38, this.player.x, this.player.y, 1.1);
+    for (const b of this.bombs) {
+      const [x, y, size] = this.bombAt(b);
+      g.save();
+      g.globalAlpha = shadowAlpha * (0.7 + b.t * 0.6);
+      stamp(g, shade(BOMB, 13), x + TUNING.bomb.shadowX * (1 - b.t), y + TUNING.bomb.shadowY * (1 - b.t), size);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  /** Faceted crystals: upright and cool, so never mistaken for round, hot bullets. */
+  private drawMedal(g: G, m: Medal) {
+    if (m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
+    const s = m.big ? 1.35 : 1, col = m.big ? C.lemon : C.cyan, turn = Math.cos(m.t * 5);
+    g.save();
+    g.translate(m.x, m.y);
+    g.scale(s * (0.45 + 0.55 * Math.abs(turn)), s);
+    g.lineJoin = 'round';
+    g.strokeStyle = '#140c30';
+    g.lineWidth = 5;
+    g.stroke(GEM);
+    g.fillStyle = mix(col, '#3a2f8a', 0.35);
+    g.fill(GEM);
+    g.fillStyle = '#ffffff';
+    g.globalAlpha = 0.55;
+    g.fill(GEM_FACE);
+    g.globalAlpha = 1;
+    g.strokeStyle = col;
+    g.lineWidth = 1.8;
+    g.stroke(GEM);
+    g.restore();
   }
   /** A dark, bolted-down pad under each ground target: square corners mean "bomb me". */
   private drawPad(g: G, e: Enemy) {
-    const r = DEFS[e.kind].r + 13, c = r * 0.32;
+    const r = DEFS[e.kind].r + 13, c = r * 0.32, k = TUNING.depth.groundScale;
     const p = poly(-r + c, -r, r - c, -r, r, -r + c, r, r - c, r - c, r, -r + c, r, -r, r - c, -r, -r + c);
     g.save();
-    g.translate(e.x, e.y);
+    g.translate(e.x + 1.5, e.y + 2);
+    g.scale(k, k);
+    g.fillStyle = 'rgba(8,4,24,0.4)'; // tight contact shadow: it touches the floor
+    g.fill(p);
+    g.translate(-1.5 / k, -2 / k);
     g.fillStyle = 'rgba(16,9,40,0.62)';
     g.fill(p);
-    g.strokeStyle = DEFS[e.kind].color;
+    g.strokeStyle = mix(DEFS[e.kind].color, SLATE, 0.35);
     g.globalAlpha = 0.5;
-    g.lineWidth = 1.6;
+    g.lineWidth = 1.4;
     g.stroke(p);
     g.restore();
   }
   private drawEnemy(g: G, e: Enemy) {
+    const d = DEFS[e.kind], { groundScale, groundMute } = TUNING.depth;
     g.save();
     g.translate(e.x, e.y);
+    if (d.ground) g.scale(groundScale, groundScale);
     const s = Math.sin(e.sq * Math.PI) * 0.2, idle = Math.sin(e.t * 7) * 0.035;
     g.scale(1 + s + idle, 1 - s - idle);
     setFlash(e.flash > 0 ? 0.5 : 0);
-    DEFS[e.kind].draw(g, e, this);
+    const wound = d.hp >= 4 ? woundOf(e.hp / d.hp) : 0;
+    if (wound) setTint(HEAT, woundTint(wound, e.t), d.ground ? 0.8 : 1);
+    else if (d.ground) setTint(SLATE, groundMute, 0.8);
+    g.save();
+    d.draw(g, e, this);
+    g.restore();
+    setTint('', 0);
     setFlash(0);
+    if (wound) drawCracks(g, d.r, wound);
     g.restore();
   }
   private drawCloud(g: G, c: Cloud) {
@@ -1488,6 +1760,19 @@ export class World {
     const s = Math.sin(b.sq * Math.PI) * 0.28;
     g.scale(1.12 * (1 - s), 1.12 * (1 + s));
     drawBell(g, b.kind, b.t * 4);
+    if (b.gift) {
+      // Lost power: a turning dashed ring says "take me back".
+      g.rotate(b.t * 1.5);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2.4;
+      g.setLineDash([9, 8]);
+      g.globalAlpha = b.gift < 2.5 ? 0.4 + 0.5 * Math.sin(b.t * 20) : 0.9;
+      g.beginPath();
+      g.arc(0, 0, 34, 0, TAU);
+      g.stroke();
+      g.restore();
+      return;
+    }
     // Small pip: the colour one more hit will bring.
     g.fillStyle = BELLS[(b.kind + 1) % BELLS.length].color;
     g.beginPath();
@@ -1495,15 +1780,19 @@ export class World {
     g.fill();
     g.restore();
   }
+  /** Where a falling bomb appears, and how big: it shrinks as it drops away from the ship. */
+  private bombAt(b: Bomb): [x: number, y: number, size: number] {
+    const { scaleFrom, scaleTo } = TUNING.bomb;
+    return [lerp(b.x0, b.x, b.t), lerp(b.y0, b.y, b.t) - Math.sin(b.t * Math.PI) * 18, lerp(scaleFrom, scaleTo, b.t)];
+  }
   private drawBombs(g: G) {
     for (const b of this.bombs) {
-      const x = lerp(b.x0, b.x, b.t), y = lerp(b.y0, b.y, b.t) - Math.sin(b.t * Math.PI) * 46;
+      const [x, y, size] = this.bombAt(b);
       g.save();
       g.translate(x, y);
       g.rotate(b.t * 9);
-      const s = 0.75 + Math.sin(b.t * Math.PI) * 0.7;
-      g.scale(s, s);
-      neon(g, reg(5, 11), C.mint, 3);
+      g.scale(size * 1.15, size * 1.15);
+      neon(g, BOMB, C.mint, 3);
       inner(g, reg(5, 5), C.white, 0.9);
       g.restore();
     }
@@ -1586,6 +1875,3 @@ export class World {
     }
   }
 }
-
-/** Extra ships arrive at these scores, then every 500,000. */
-const LIFE_AT = [50000, 150000, 300000, 500000];

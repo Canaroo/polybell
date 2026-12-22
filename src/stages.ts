@@ -1,5 +1,6 @@
 import { audio } from './audio';
 import { BOSSES, BOSS_HP } from './bosses';
+import { midBoss } from './minibosses';
 import { W, type Enemy, type Kind, type World } from './entities';
 
 interface Cue { t: number; run(w: World): void; heavy?: { x: number; ground: boolean } }
@@ -44,6 +45,11 @@ class Timeline {
   planes(t: number, n: number, x: number, gap = 0.32) {
     return this.wave(t, 'plane', n, gap, x);
   }
+  /** The clock stops while a mid-boss is on screen, so nothing piles up behind it. */
+  midBoss(t: number) {
+    this.cues.push({ t, run: (w) => (w.boss = midBoss(w.stage, w.loop)) });
+    return this;
+  }
   caterpillar(t: number, x: number, swing: number, n = 6) {
     return this.wave(t, 'cater', n, 0, x, x, (e, i) => {
       e.a = i;
@@ -71,18 +77,14 @@ function playground() {
     .wave(33, 'puff', 2, 0.6, 0.25, 0.75)
     .clouds([36, 0.5], [41, 0.3])
     .wave(39, 'factory', 1, 0, 0.5)
-    .darts(43, 6, 0.5, 1, 3)
-    .wave(47, 'tile', 3, 0.7, 0.2, 0.8)
-    .clouds([49, 0.7], [51, 0.35])
-    .wave(51, 'cube', 6, 0.45, 0.15, 0.85)
-    .tanks(55, 3, 0.2, 0.8, 40)
-    .wave(57, 'puff', 2, 0.5, 0.3, 0.7)
-    .clouds([61, 0.5], [64, 0.2])
-    .darts(61, 8, 0.15, 1, 2, 180)
-    .darts(63, 8, 0.85, -1, 2, 180)
-    .wave(66, 'factory', 1, 0, 0.25)
-    .wave(67, 'tank', 2, 0.6, 0.6, 0.8, (e) => (e.vx = -30))
-    .clouds([70, 0.6])
+    .midBoss(43.5)
+    .wave(44, 'puff', 2, 0.5, 0.3, 0.7)
+    .clouds([48, 0.5], [51, 0.2])
+    .darts(48, 8, 0.15, 1, 2, 180)
+    .darts(50, 8, 0.85, -1, 2, 180)
+    .wave(53, 'factory', 1, 0, 0.25)
+    .wave(54, 'tank', 2, 0.6, 0.6, 0.8, (e) => (e.vx = -30))
+    .clouds([57, 0.6])
     .done();
 }
 
@@ -106,21 +108,15 @@ function skyway() {
     .wave(35, 'puff', 2, 0.4, 0.25, 0.75)
     .wave(37, 'tile', 3, 0.6, 0.25, 0.75)
     .wave(41, 'factory', 1, 0, 0.6)
-    .wave(43, 'star', 2, 1, 0.75, 0.25)
-    .clouds([46, 0.3], [50, 0.6])
-    .planes(47, 6, 0.25, 0.26)
-    .planes(48, 6, 0.75, 0.26)
-    .darts(51, 8, 0.5, 1, 2, 200)
-    .wave(54, 'turret', 2, 0.4, 0.2, 0.8)
-    .wave(56, 'star', 4, 0.7, 0.15, 0.85)
-    .clouds([58, 0.5], [63, 0.35])
-    .wave(61, 'puff', 3, 0.5, 0.2, 0.8)
-    .planes(63, 8, 0.1, 0.24)
-    .planes(66, 8, 0.9, 0.24)
-    .wave(66, 'factory', 1, 0, 0.35)
-    .tanks(69, 3, 0.3, 0.8, 45)
-    .clouds([71, 0.65], [74, 0.3])
-    .wave(73, 'star', 3, 0.5, 0.25, 0.75)
+    .clouds([44, 0.5], [49, 0.35])
+    .midBoss(43.5)
+    .wave(47, 'puff', 3, 0.5, 0.2, 0.8)
+    .planes(49, 8, 0.1, 0.24)
+    .planes(52, 8, 0.9, 0.24)
+    .wave(52, 'factory', 1, 0, 0.35)
+    .tanks(55, 3, 0.3, 0.8, 45)
+    .clouds([57, 0.65], [60, 0.3])
+    .wave(59, 'star', 3, 0.5, 0.25, 0.75)
     .done();
 }
 
@@ -143,21 +139,17 @@ function factory() {
     .wave(36, 'tile', 4, 0.5, 0.2, 0.8)
     .planes(38, 7, 0.1, 0.26)
     .planes(39, 7, 0.9, 0.26)
-    .wave(43, 'star', 3, 0.6, 0.2, 0.8)
-    .wave(45, 'turret', 3, 0.6, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1.3 : 1.3))
-    .clouds([47, 0.6], [52, 0.35])
-    .caterpillar(49, 0.5, 210, 9)
-    .wave(53, 'heart', 5, 0.55, 0.1, 0.9)
-    .wave(57, 'guard', 2, 0.4, 0.25, 0.75)
-    .wave(58, 'puff', 2, 0.4, 0.4, 0.6)
-    .clouds([61, 0.5], [65, 0.75])
-    .wave(63, 'factory', 2, 1.2, 0.25, 0.72)
-    .darts(66, 9, 0.5, -1, 2, 230)
-    .caterpillar(70, 0.3, 130, 7)
-    .caterpillar(71, 0.7, -130, 7)
-    .clouds([74, 0.3], [77, 0.6])
-    .wave(76, 'heart', 4, 0.5, 0.2, 0.8)
-    .wave(78, 'guard', 1, 0, 0.5)
+    .midBoss(43.5)
+    .wave(44, 'guard', 2, 0.4, 0.25, 0.75)
+    .wave(45, 'puff', 2, 0.4, 0.4, 0.6)
+    .clouds([48, 0.5], [52, 0.75])
+    .wave(50, 'factory', 2, 1.2, 0.25, 0.72)
+    .darts(53, 9, 0.5, -1, 2, 230)
+    .caterpillar(57, 0.3, 130, 7)
+    .caterpillar(58, 0.7, -130, 7)
+    .clouds([61, 0.3], [64, 0.6])
+    .wave(63, 'heart', 4, 0.5, 0.2, 0.8)
+    .wave(65, 'guard', 1, 0, 0.5)
     .done();
 }
 
@@ -176,8 +168,10 @@ export class StageRunner {
   private quietFor = 0;
   private readonly cues: Cue[];
 
-  constructor(private stage: number, private loop: number) {
-    this.cues = STAGES[stage].build();
+  /** Boss Rush skips the waves and shortens the alarm. */
+  constructor(private stage: number, private loop: number, rush = false) {
+    this.cues = rush ? [] : STAGES[stage].build();
+    if (rush) this.warning = 0.8;
   }
   /** Heavy arrivals in the next moment: where, and how close (1 = far off, 0 = now). */
   incoming(): { x: number; ground: boolean; k: number }[] {

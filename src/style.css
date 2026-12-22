@@ -121,6 +121,56 @@ canvas#game {
 .line.tiny {
   --h: 12;
 }
+.menu.hangar {
+  gap: calc(9 * var(--u));
+}
+.menu.hangar .head {
+  margin-bottom: 0;
+}
+.menu.hangar .row {
+  gap: calc(9 * var(--u));
+}
+.menu.hangar .btn {
+  margin-top: calc(10 * var(--u));
+}
+.line.shelf {
+  color: #c9bdf5;
+  margin-top: calc(7 * var(--u));
+}
+#ui .cell {
+  width: calc(107 * var(--u));
+  min-height: 44px;
+  padding: calc(4 * var(--u)) 0 calc(8 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  background: rgba(70, 56, 138, 0.5);
+  border: calc(2 * var(--u)) solid transparent;
+  border-radius: calc(14 * var(--u));
+}
+.cell canvas {
+  width: calc(100 * var(--u));
+  height: calc(75 * var(--u));
+}
+.cell .price {
+  color: #c9bdf5;
+}
+#ui .cell.on {
+  border-color: var(--cyan);
+}
+.cell.on .price {
+  color: var(--cyan);
+}
+.cell.can .price {
+  color: var(--lemon);
+}
+.cell.locked canvas {
+  opacity: 0.4;
+}
+#ui .cell:active {
+  background: rgba(95, 242, 255, 0.3);
+}
 .row {
   display: flex;
   align-items: center;
@@ -275,6 +325,17 @@ canvas#game {
 .bomb svg:first-child {
   width: 56%;
 }
+#ui .burst {
+  right: auto;
+  left: max(calc(18 * var(--u)), 14px);
+  color: var(--cyan);
+  animation: ready 0.7s ease-in-out infinite alternate;
+}
+@keyframes ready {
+  to {
+    box-shadow: 0 0 calc(26 * var(--u)) var(--cyan);
+  }
+}
 #ui .bomb.dim {
   opacity: 0.28;
 }
@@ -297,8 +358,21 @@ canvas#game {
   width: 68px;
   opacity: 0.9;
 }
+#cabinet.gutter #ui .burst {
+  right: auto;
+  left: -78px;
+}
+.gutter .menu.title {
+  padding-top: 76%;
+  gap: calc(12 * var(--u));
+}
+.gutter #ui .menu.title .btn {
+  min-height: 40px;
+  padding-block: 0;
+}
 @media (prefers-reduced-motion: reduce) {
-  .menu.open > * {
+  .menu.open > *,
+  #ui .burst {
     animation: none;
   }
 }

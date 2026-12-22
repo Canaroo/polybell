@@ -176,6 +176,16 @@ class Synth {
       for (let i = 0; i < 3; i++) this.tone(b, 'triangle', base * (1 + Math.random() * 0.9), base * 0.4, 0.09 + size * 0.03, 0.07, t + i * 0.018);
     });
   }
+  /** Skimming a bullet: a quiet tick that climbs while the streak lasts. */
+  graze(n: number) { this.play('graze', 0.045, (t, b) => this.tone(b, 'sine', 1500 + Math.min(n, 16) * 110, 2300 + Math.min(n, 16) * 130, 0.05, 0.06, t)); }
+  medal(step: number) { this.play('medal', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.min(step, 12)]), 0.22, 0.08, t, 2, 0.8)); }
+  starBurst() {
+    this.play('burst', 0.3, (t, b) => {
+      this.tone(b, 'sine', 90, 30, 0.9, 0.36, t);
+      this.hiss(b, 'bandpass', 500, 7000, 0.6, 0.24, t);
+      [0, 4, 7, 11, 14, 19].forEach((s, i) => this.chime(b, hz(74 + s), 0.7, 0.12, t + i * 0.035, 2, 1.8));
+    });
+  }
   tink() { this.play('tink', 0.05, (t, b) => this.tone(b, 'triangle', 2100, 1700, 0.04, 0.035, t)); }
   block() { this.play('block', 0.07, (t, b) => this.chime(b, 1900, 0.08, 0.05, t, 1.41, 1)); }
   shield() { this.play('shield', 0.05, (t, b) => { this.tone(b, 'sawtooth', 300, 900, 0.16, 0.08, t); this.chime(b, 660, 0.5, 0.18, t, 1.5, 3); }); }

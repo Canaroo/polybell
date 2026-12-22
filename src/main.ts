@@ -1,6 +1,8 @@
 import { audio } from './audio';
+import { TUNING } from './config';
+import { drawShip } from './cosmetics';
 import { C, TAU, THREAT, clamp, rand, type G } from './draw';
-import { BELLS, W, World, bellIcon, drawBell, drawShip } from './entities';
+import { BELLS, W, World, bellIcon, drawBell } from './entities';
 import { text, textWidth } from './font';
 import { Input } from './input';
 import { STAGES, StageRunner } from './stages';
@@ -24,6 +26,10 @@ let stateT = 0, stageT = 0;
 let livesAtStart = 0;
 let toast = { s: '', t: 9 };
 let newBest = false;
+/** Boss Rush: all three bosses back to back, against the clock. */
+let rush = false, rushTime = 0;
+/** Star Shards already paid out for the current run. */
+let banked = 0;
 let scale = 1, left = 0, top = 0;
 /** Upper limit on canvas pixels per CSS pixel; lowered if the device struggles. */
 let quality = 3;
@@ -45,7 +51,9 @@ const world = new World({
     if (state === 'gameover') return; // a last stray shot can outlive the ship
     state = 'clear';
     stateT = 0;
-    showClear();
+    if (!rush) showClear();
+    else if (world.stage < 2) startStage(world.stage + 1, 0);
+    else rushDone();
   },
 });
 const input = new Input({
@@ -57,6 +65,7 @@ const input = new Input({
 });
 const ui = new UI(document.getElementById('ui')!, togglePause, toggleMute);
 input.bindBomb(ui.bomb);
+input.bindBurst(ui.burst);
 
 // --- layout --------------------------------------------------------------------
 /** Probes env(safe-area-inset-*), which only CSS can read. */
@@ -102,7 +111,19 @@ addEventListener('resize', resize);
 addEventListener('orientationchange', resize);
 
 // --- flow ----------------------------------------------------------------------
+/** Pays out what the run has earned since the last payout; returns the run's total. */
+function bankShards() {
+  const { score, medals } = TUNING.shards;
+  const earned = Math.floor(world.score / score) + Math.floor(world.medalCount / medals);
+  save.shards += Math.max(0, earned - banked);
+  banked = Math.max(banked, earned);
+  persist();
+  return banked;
+}
 function recordScore() {
+  bankShards();
+  newBest = false;
+  if (rush) return; // timed runs have their own record
   newBest = world.score > save.hi;
   if (newBest) save.hi = world.score;
   persist();
@@ -117,12 +138,35 @@ function goTitle() {
   world.beginStage(0, 0);
   world.quiet = true;
   world.player.dead = Infinity;
-  world.score = 0;
+  world.score = world.medalCount = 0;
   audio.duck(false);
   audio.music('title');
-  ui.title(newGame);
+  ui.title({ start: newGame, rush: startRush });
+}
+function startRush() {
+  rush = true;
+  rushTime = banked = 0;
+  world.newGame(2);
+  startStage(0, 0);
+}
+const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+function rushDone() {
+  const best = !save.rush || rushTime < save.rush;
+  if (best) save.rush = rushTime;
+  const shards = bankShards();
+  audio.music(null);
+  audio.fanfare();
+  ui.clear({
+    title: 'BOSS RUSH CLEAR!',
+    rows: [[best ? 'NEW BEST TIME' : 'TIME', clock(rushTime)], ...(best ? [] : [['BEST', clock(save.rush)] as [string, string]]), ['STAR SHARDS', `+${shards}`]],
+    next: 'GO AGAIN',
+    go: startRush,
+    quit: goTitle,
+  });
 }
 function newGame(stage: number) {
+  rush = false;
+  banked = 0;
   world.newGame(stage);
   startStage(stage, 0);
 }
@@ -132,7 +176,7 @@ function startStage(stage: number, loop: number) {
   paused = false;
   world.beginStage(stage, loop);
   world.quiet = false;
-  runner = new StageRunner(stage, loop);
+  runner = new StageRunner(stage, loop, rush);
   livesAtStart = world.lives;
   input.release();
   ui.close();
@@ -142,7 +186,8 @@ function startStage(stage: number, loop: number) {
 function showClear() {
   const { stage, loop } = world;
   const lives = world.lives * 5000, perfect = world.lives >= livesAtStart ? 25000 : 0;
-  world.addScore(lives + perfect);
+  const noBurst = world.burstUsed ? 0 : TUNING.starBurst.bonus;
+  world.addScore(lives + perfect + noBurst);
   if (stage < 2) save.unlocked = Math.max(save.unlocked, stage + 2);
   recordScore();
   audio.music(null);
@@ -150,7 +195,9 @@ function showClear() {
   const last = stage === 2;
   const rows: [string, string][] = [['SHIPS', `+${lives}`]];
   if (perfect) rows.push(['NO SHIPS LOST', `+${perfect}`]);
-  rows.push(['SCORE', String(world.score)]);
+  if (noBurst) rows.push(['NO STAR BURST', `+${noBurst}`]);
+  if (world.grazes) rows.push(['BULLETS SKIMMED', String(world.grazes)]);
+  rows.push(['SCORE', String(world.score)], ['STAR SHARDS THIS RUN', `+${banked}`]);
   ui.clear({
     title: last ? (loop ? `LOOP ${loop} CLEAR!` : 'YOU DID IT!') : 'STAGE CLEAR!',
     rows,
@@ -186,6 +233,7 @@ for (const type of ['pointerup', 'keydown']) addEventListener(type, () => audio.
 // --- simulation ------------------------------------------------------------------
 function step(dt: number) {
   stateT += dt;
+  if (rush && inPlay() && !world.boss?.dying) rushTime += dt;
   toast.t += dt;
   world.update(dt, input);
   if (state === 'playing') {
@@ -204,8 +252,12 @@ function step(dt: number) {
     ui.over({
       score: world.score,
       best: newBest,
-      stage: `STAGE ${stage + 1}`,
+      shards: banked,
+      rush,
+      stage: rush ? 'BOSS RUSH' : `STAGE ${stage + 1}`,
       retry: () => {
+        if (rush) return startRush();
+        banked = 0;
         world.newGame(stage);
         startStage(stage, loop);
       },
@@ -234,6 +286,13 @@ function hud() {
   g.fillStyle = 'rgba(207,195,255,0.28)';
   g.fillRect(0, y + BAND - 1, W, 1);
 
+  // Star Burst charge runs along the band's lower edge, out of the way until it's full.
+  const full = world.charge >= 1;
+  g.fillStyle = 'rgba(207,195,255,0.14)';
+  g.fillRect(0, y + BAND - 4, W, 4);
+  g.fillStyle = full ? (Math.sin(world.time * 10) > 0 ? C.white : C.cyan) : C.violet;
+  g.fillRect(0, y + BAND - 4, W * world.charge, 4);
+
   // Left: score, ships, multiplier.
   text(g, String(world.score).padStart(7, '0'), 14, y + 9, 19, C.white, { edge: 'none' });
   if (world.lives > 4) {
@@ -259,7 +318,7 @@ function hud() {
     g.fillRect(mid - w / 2, y + 24, w, 6);
     g.fillStyle = b.hp / b.max > 0.34 ? C.tangerine : THREAT.rim;
     g.fillRect(mid - w / 2, y + 24, (w * b.hp) / b.max, 6);
-  } else text(g, label(), mid, y + 11, 13, '#d9cfff', { align: 'center', edge: 'none' });
+  } else text(g, rush ? `BOSS RUSH ${clock(rushTime)}` : label(), mid, y + 11, 13, '#d9cfff', { align: 'center', edge: 'none' });
 
   // Below it: bells in effect, with the same symbols and colours the bells carry.
   const p = world.player;
@@ -285,7 +344,7 @@ function hud() {
 }
 /** Flashing arrowheads under the band, where something big is about to enter. */
 function arrivals() {
-  if (state !== 'playing' || !runner) return;
+  if (state !== 'playing' || !runner || world.boss) return;
   for (const { x, ground, k } of runner.incoming()) {
     const s = 11 + (1 - k) * 5, y = noticeY + 16 + Math.sin(world.time * 14) * 3;
     const p = new Path2D();
@@ -308,7 +367,13 @@ function arrivals() {
 /** Big stage-name cards, the boss alarm, and first-flight hints. */
 function captions() {
   const H = world.H;
-  if (state === 'playing' && stageT < 2.8) {
+  const since = world.time - world.chargedAt;
+  if (inPlay() && since >= 0 && since < 2) {
+    const s = input.touch ? 'STAR BURST READY!' : 'STAR BURST READY · PRESS V';
+    text(g, s, W / 2, noticeY + 14, 15, C.cyan, { align: 'center', alpha: clamp((2 - since) * 3, 0, 1) });
+  }
+  if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF 3`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
+  if (!rush && state === 'playing' && stageT < 2.8) {
     const a = clamp(Math.min(stageT * 4, (2.8 - stageT) * 3), 0, 1);
     const s = STAGES[world.stage].name, size = Math.min(34, (34 * (W - 60)) / textWidth(s, 34));
     text(g, label(), W / 2, H * 0.36, 18, C.lemon, { align: 'center', alpha: a });
@@ -320,7 +385,7 @@ function captions() {
     g.fillRect(0, H * 0.36 - 26, W, 90);
     text(g, 'A BOSS APPROACHES!', W / 2, H * 0.36, 32, C.magenta, { align: 'center', alpha: a, weight: 1.25 });
   }
-  if (state === 'playing' && save.unlocked === 1 && world.stage === 0 && !world.loop) {
+  if (state === 'playing' && save.unlocked === 1 && world.stage === 0 && !world.loop && !rush) {
     const touch = input.touch;
     const hints: [number, number, string, string][] = [
       [3, 6.5, 'SHOOT CLOUDS TO FREE BELLS', touch ? 'DRAG ANYWHERE TO FLY' : 'ARROWS TO FLY · SPACE TO SHOOT'],
@@ -363,14 +428,14 @@ function render() {
   g.setTransform(k, 0, 0, k, 0, 0);
   world.draw(g);
   if (state === 'title') {
-    if (!document.querySelector('.menu.help')) logo(g);
+    if (!document.querySelector('.menu.help, .menu.hangar')) logo(g);
   } else if (state !== 'gameover' || stateT < 1.5) hud();
   if (!paused) {
     arrivals();
     captions();
   }
   const p = world.player;
-  ui.hud(inPlay(), input.touch, p.x > W - 180 && p.y > world.H - 200);
+  ui.hud(inPlay(), input.touch, p.x > W - 180 && p.y > world.H - 200, world.charge >= 1, p.x < 180 && p.y > world.H - 200);
 }
 
 // --- main loop -----------------------------------------------------------------------
@@ -413,5 +478,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
-  Object.assign(window, { polybell: { world, input, save, step, render, startStage, newGame, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
+  Object.assign(window, { polybell: { world, input, save, step, render, startStage, newGame, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
 }
