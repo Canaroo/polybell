@@ -1,0 +1,268 @@
+:root {
+  --cyan: #5ff2ff;
+  --lemon: #ffe85c;
+  --mint: #7dffc0;
+  --white: #fff8ee;
+  --plum: #1e173b;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: radial-gradient(circle at 50% 40%, #46306f, var(--plum) 70%);
+  color: var(--white);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Measured by main.ts to keep the HUD clear of notches and home bars. */
+#cabinet {
+  position: fixed;
+  overflow: hidden;
+  --u: 1px;
+  --st: 0px;
+  --sb: 0px;
+}
+#cabinet.framed {
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #8f78e8, 0 0 44px #8f78e888;
+}
+canvas#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#ui button {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+#ui [hidden] {
+  display: none !important;
+}
+
+/* --u is one game unit in CSS pixels, so menus scale with the playfield. */
+.vt {
+  display: block;
+  height: calc(var(--h, 16) * var(--u));
+  width: calc(var(--h, 16) * var(--w) * var(--u));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.05;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.menu {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(18 * var(--u));
+}
+.menu.open {
+  display: flex;
+}
+.menu.title {
+  justify-content: flex-start;
+  padding-top: calc(100% * 0.86);
+}
+.menu.panel {
+  background: rgba(24, 14, 54, 0.74);
+}
+.menu.help {
+  gap: calc(14 * var(--u));
+}
+.menu.open > * {
+  animation: arrive 0.32s cubic-bezier(0.2, 1.5, 0.5, 1) backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+.line.dim {
+  color: #c9bdf5;
+  --h: 15;
+}
+.line.gold {
+  color: var(--lemon);
+}
+.line.head {
+  --h: 38;
+  margin-bottom: calc(14 * var(--u));
+  filter: drop-shadow(0 0 calc(8 * var(--u)) var(--cyan));
+}
+.line.big {
+  --h: 34;
+}
+.line.tiny {
+  --h: 12;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+}
+#ui .btn {
+  --h: 24;
+  padding: calc(17 * var(--u)) calc(38 * var(--u));
+  color: var(--plum);
+  background: var(--mint);
+  border-radius: calc(16 * var(--u));
+  box-shadow: 0 calc(6 * var(--u)) 0 #3fae88, 0 0 calc(26 * var(--u)) #7dffc066;
+  transition: transform 0.12s cubic-bezier(0.2, 1.8, 0.5, 1), box-shadow 0.12s;
+}
+#ui .btn .vt {
+  stroke-width: 1.25;
+}
+#ui .btn.small {
+  --h: 15;
+  padding: calc(14 * var(--u)) calc(20 * var(--u));
+  color: var(--white);
+  background: #46388a;
+  box-shadow: 0 calc(5 * var(--u)) 0 #2c2160;
+}
+#ui .btn.toggle {
+  color: #b3a7e0;
+  background: #2c2160;
+}
+#ui .btn.toggle.lit {
+  color: var(--plum);
+  background: var(--cyan);
+  box-shadow: 0 calc(5 * var(--u)) 0 #2f9fb3;
+}
+#ui .btn:active {
+  transform: translateY(calc(4 * var(--u)));
+  box-shadow: 0 calc(2 * var(--u)) 0 #2c2160;
+}
+#ui button:focus-visible {
+  outline: calc(3 * var(--u)) solid var(--lemon);
+  outline-offset: calc(4 * var(--u));
+}
+.legend {
+  display: flex;
+  gap: calc(16 * var(--u));
+  margin: calc(6 * var(--u)) 0;
+}
+.legend div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.legend canvas {
+  width: calc(66 * var(--u));
+  height: calc(66 * var(--u));
+}
+.legend .line {
+  width: calc(92 * var(--u));
+}
+.legend .vt {
+  margin: 0 auto;
+}
+.keys {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: calc(15 * var(--u)) calc(26 * var(--u));
+  margin: calc(8 * var(--u)) 0 calc(12 * var(--u));
+}
+.keys > :nth-child(odd) {
+  justify-self: end;
+}
+
+#ui .icon {
+  position: absolute;
+  top: calc(var(--st) + 8 * var(--u));
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  opacity: 0.85;
+  border-radius: calc(12 * var(--u));
+}
+#ui .icon svg,
+.bomb svg:first-child {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#ui .icon svg {
+  display: block;
+  width: 62%;
+  margin: 19%;
+}
+.icon.pause {
+  right: calc(8 * var(--u));
+}
+.icon.mute {
+  right: calc(54 * var(--u));
+}
+.icon.mute:has(+ .pause[hidden]) {
+  right: calc(8 * var(--u)) !important;
+}
+.icon .off,
+.icon.muted .on {
+  display: none;
+}
+.icon.muted .off {
+  display: inline;
+}
+@media (pointer: coarse) {
+  /* Thumb-sized targets on phones, where one unit is well under a pixel. */
+  #ui .icon {
+    width: calc(64 * var(--u));
+    height: calc(64 * var(--u));
+  }
+  .icon.mute {
+    right: calc(74 * var(--u));
+  }
+}
+#ui .bomb {
+  position: absolute;
+  right: calc(16 * var(--u));
+  bottom: calc(var(--sb) + 20 * var(--u));
+  width: calc(116 * var(--u));
+  height: calc(116 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--mint);
+  background: rgba(30, 23, 59, 0.5);
+  border: calc(3 * var(--u)) solid currentColor;
+  border-radius: 50%;
+  opacity: 0.8;
+  --h: 13;
+}
+.bomb svg:first-child {
+  width: 56%;
+}
+#ui .bomb:active {
+  opacity: 1;
+  background: rgba(125, 255, 192, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu.open > * {
+    animation: none;
+  }
+}
