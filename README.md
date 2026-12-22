@@ -1,5 +1,7 @@
 # Polybell
 
+**[Play it in your browser](https://canaroo.github.io/polybell/)**
+
 A whimsical vector cute-'em-up for the browser. Juggle bells, bomb toy tanks and
 defeat a disco teapot. It installs as an app, runs offline, and has no ads,
 trackers, external assets or runtime dependencies.
