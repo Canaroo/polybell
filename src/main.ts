@@ -1,11 +1,12 @@
 import { audio } from './audio';
 import { TUNING } from './config';
+import { COURSE, LAST } from './course';
 import { drawShip } from './cosmetics';
 import { C, TAU, THREAT, clamp, rand, type G } from './draw';
-import { BELLS, W, World, bellIcon, drawBell } from './entities';
+import { BELLS, COLORS, W, World, bellIcon, drawBell } from './entities';
 import { text, textWidth } from './font';
 import { Input } from './input';
-import { STAGES, StageRunner } from './stages';
+import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
 
@@ -26,7 +27,7 @@ let stateT = 0, stageT = 0;
 let livesAtStart = 0;
 let toast = { s: '', t: 9 };
 let newBest = false;
-/** Boss Rush: all three bosses back to back, against the clock. */
+/** Boss Rush: every boss back to back, against the clock. */
 let rush = false, rushTime = 0;
 /** Star Shards already paid out for the current run. */
 let banked = 0;
@@ -52,7 +53,7 @@ const world = new World({
     state = 'clear';
     stateT = 0;
     if (!rush) showClear();
-    else if (world.stage < 2) startStage(world.stage + 1, 0);
+    else if (world.stage < LAST) startStage(world.stage + 1, 0);
     else rushDone();
   },
 });
@@ -100,6 +101,9 @@ function resize() {
   cabinet.style.setProperty('--sb', `${sb}px`);
   world.safeTop = st / scale;
   world.safeBottom = sb / scale;
+  // Side views keep the ground, and its targets, above the touch buttons.
+  const touch = matchMedia('(pointer: coarse)').matches && !gutter;
+  world.dock = touch ? (Math.max(24 * scale, 18) + Math.max(116 * scale, 68)) / scale + 6 : 0;
   const corner = matchMedia('(pointer: coarse)').matches && !gutter ? 54 / scale : 0;
   noticeY = world.safeTop + Math.max(BAND, corner);
   const dpr = Math.min(px, quality, Math.max(1, Math.sqrt(MAX_PIXELS / (w * h))));
@@ -146,7 +150,7 @@ function goTitle() {
 function startRush() {
   rush = true;
   rushTime = banked = 0;
-  world.newGame(2);
+  world.newGame(LAST);
   startStage(0, 0);
 }
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -181,18 +185,18 @@ function startStage(stage: number, loop: number) {
   input.release();
   ui.close();
   audio.duck(false);
-  audio.music(`stage${stage as 0 | 1 | 2}`);
+  audio.music(COURSE[stage].music);
 }
 function showClear() {
   const { stage, loop } = world;
   const lives = world.lives * 5000, perfect = world.lives >= livesAtStart ? 25000 : 0;
   const noBurst = world.burstUsed ? 0 : TUNING.starBurst.bonus;
   world.addScore(lives + perfect + noBurst);
-  if (stage < 2) save.unlocked = Math.max(save.unlocked, stage + 2);
+  if (stage < LAST) save.unlocked = Math.max(save.unlocked, stage + 2);
   recordScore();
   audio.music(null);
   audio.fanfare();
-  const last = stage === 2;
+  const last = stage === LAST;
   const rows: [string, string][] = [['SHIPS', `+${lives}`]];
   if (perfect) rows.push(['NO SHIPS LOST', `+${perfect}`]);
   if (noBurst) rows.push(['NO STAR BURST', `+${noBurst}`]);
@@ -202,7 +206,7 @@ function showClear() {
     title: last ? (loop ? `LOOP ${loop} CLEAR!` : 'YOU DID IT!') : 'STAGE CLEAR!',
     rows,
     next: last ? `START LOOP+${loop + 1}` : 'NEXT STAGE',
-    go: () => startStage((stage + 1) % 3, last ? loop + 1 : loop),
+    go: () => startStage(last ? 0 : stage + 1, last ? loop + 1 : loop),
   });
 }
 function togglePause() {
@@ -306,7 +310,7 @@ function hud() {
     g.fillStyle = 'rgba(255,248,238,0.18)';
     g.fillRect(126, y + 57, 30, 3);
     g.fillStyle = col;
-    g.fillRect(126, y + 57, 30 * clamp(world.multTimer / 4.5, 0, 1), 3);
+    g.fillRect(126, y + 57, 30 * clamp(world.multTimer / TUNING.chain.timer, 0, 1), 3);
   }
 
   // Centre: where you are, or who you're fighting.
@@ -322,8 +326,8 @@ function hud() {
 
   // Below it: bells in effect, with the same symbols and colours the bells carry.
   const p = world.player;
-  const levels = [[0, world.chain], [1, p.speed], [2, p.spread], [3, p.options], [4, p.shield]].filter(([k, n]) => n > (k ? 0 : 1));
-  const wide = (k: number, n: number) => (k ? 36 : 30 + textWidth(String(n), 12));
+  const levels = [[0, world.chain], [1, p.speed], [2, p.spread], [3, p.options], [4, p.shield], ...p.charms.map((n, i) => [COLORS + i, n])].filter(([k, n]) => n > (k ? 0 : 1));
+  const wide = (k: number, n: number) => (k ? 32 : 30 + textWidth(String(n), 12));
   let x = mid - levels.reduce((s, [k, n]) => s + wide(k, n), 0) / 2;
   for (const [kind, n] of levels) {
     const { color } = BELLS[kind];
@@ -346,7 +350,14 @@ function hud() {
 function arrivals() {
   if (state !== 'playing' || !runner || world.boss) return;
   for (const { x, ground, k } of runner.incoming()) {
-    const s = 11 + (1 - k) * 5, y = noticeY + 16 + Math.sin(world.time * 14) * 3;
+    const s = 11 + (1 - k) * 5, bob = Math.sin(world.time * 14) * 3, y = noticeY + 16 + bob;
+    g.save();
+    if (world.side) {
+      // Same arrows, turned to point in from the right-hand edge.
+      g.translate(W - 26 + bob, ground ? world.floor - 26 : world.lane(x));
+      g.rotate(Math.PI / 2);
+      g.translate(-x, -y);
+    }
     const p = new Path2D();
     // Square bracket for ground targets, arrowhead for fliers.
     if (ground) p.rect(x - s, y - s * 0.6, s * 2, s * 1.2);
@@ -361,6 +372,7 @@ function arrivals() {
     g.strokeStyle = THREAT.rim;
     g.lineWidth = 3.4;
     g.stroke(p);
+    g.restore();
   }
   g.globalAlpha = 1;
 }
@@ -372,12 +384,13 @@ function captions() {
     const s = input.touch ? 'STAR BURST READY!' : 'STAR BURST READY · PRESS V';
     text(g, s, W / 2, noticeY + 14, 15, C.cyan, { align: 'center', alpha: clamp((2 - since) * 3, 0, 1) });
   }
-  if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF 3`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
+  if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF ${COURSE.length}`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
   if (!rush && state === 'playing' && stageT < 2.8) {
     const a = clamp(Math.min(stageT * 4, (2.8 - stageT) * 3), 0, 1);
-    const s = STAGES[world.stage].name, size = Math.min(34, (34 * (W - 60)) / textWidth(s, 34));
+    const s = COURSE[world.stage].name, size = Math.min(34, (34 * (W - 60)) / textWidth(s, 34));
     text(g, label(), W / 2, H * 0.36, 18, C.lemon, { align: 'center', alpha: a });
     text(g, s, W / 2, H * 0.36 + 36, size, C.white, { align: 'center', alpha: a, weight: 1.2 });
+    if (world.side) text(g, 'FLY RIGHT!', W / 2, H * 0.36 + 88, 16, C.mint, { align: 'center', alpha: a });
   }
   if (runner && runner.warning >= 0 && !world.boss && state === 'playing') {
     const a = 0.55 + 0.45 * Math.sin(runner.warning * 13);
@@ -389,7 +402,7 @@ function captions() {
     const touch = input.touch;
     const hints: [number, number, string, string][] = [
       [3, 6.5, 'SHOOT CLOUDS TO FREE BELLS', touch ? 'DRAG ANYWHERE TO FLY' : 'ARROWS TO FLY · SPACE TO SHOOT'],
-      [7, 12.5, 'SHOOT A BELL TO CHANGE ITS COLOR', 'THEN FLY INTO IT'],
+      [7, 12.5, 'SHOOT A BELL TO CHANGE ITS COLOR', 'FLY CLOSE TO LOCK IT, THEN CATCH IT'],
       [13.5, 20, 'BOMB THE TANKS BELOW', touch ? 'TAP BOMB' : 'PRESS X'],
     ];
     for (const [from, to, a, b] of hints) {

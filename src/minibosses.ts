@@ -5,7 +5,7 @@ import { C, CONFETTI, TAU, face, inner, neon, poly, reg, type G } from './draw';
 import { W, type World } from './entities';
 
 /** A quick mid-stage scrap: arrives fast, dies in one bang, leaves if ignored. */
-abstract class MidBoss extends Boss {
+export abstract class MidBoss extends Boss {
   readonly mini = true;
   readonly bonus = TUNING.midBoss.bonus;
   protected intro = 1.1;
@@ -133,5 +133,4 @@ class GumballMachine extends MidBoss {
   }
 }
 
-const ALL = [JackInTheBox, PaperCrane, GumballMachine] as const;
-export const midBoss = (stage: number, loop: number): Boss => new ALL[stage](TUNING.midBoss.hp[stage], loop, TUNING.midBoss.loopGrowth);
+export const TOP_MIDS = [JackInTheBox, PaperCrane, GumballMachine] as const;

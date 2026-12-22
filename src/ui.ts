@@ -1,6 +1,6 @@
 import { audio } from './audio';
 import { CATALOG, RUSH, drawShip, drawTrail, drawWingman, owns, wingSlot, type Item, type Shelf } from './cosmetics';
-import { BELLS, drawBell } from './entities';
+import { BELLS, COLORS, drawBell } from './entities';
 import { svgText } from './font';
 import { canBuzz } from './haptics';
 import { persist, save } from './storage';
@@ -228,8 +228,8 @@ export class UI {
   }
 
   help(back: Act) {
-    const legend = document.createElement('div');
-    legend.className = 'legend';
+    const row = () => Object.assign(document.createElement('div'), { className: 'legend' });
+    const legend = row(), fixed = row();
     BELLS.forEach((b, i) => {
       const c = document.createElement('canvas');
       c.width = c.height = 132;
@@ -239,7 +239,7 @@ export class UI {
       drawBell(g, i, 0);
       const cell = document.createElement('div');
       cell.append(c, this.line(b.effect, 'tiny'));
-      legend.append(cell);
+      (i < COLORS ? legend : fixed).append(cell);
     });
     const touch = matchMedia('(pointer: coarse)').matches;
     const keys: [string, string][] = touch
@@ -253,8 +253,10 @@ export class UI {
       this.line('HOW TO PLAY', 'head'),
       this.line('SHOOT CLOUDS TO FREE BELLS.', ''),
       this.line('EACH SHOT CHANGES THE COLOR.', ''),
-      this.line('CATCH THE ONE YOU WANT.', ''),
+      this.line('FLY CLOSE TO LOCK IT, THEN CATCH IT.', ''),
       legend,
+      this.line('BADGES NEVER CHANGE. GRAB THEM ALL.', ''),
+      fixed,
       this.line('BOMBS HIT TARGETS ON THE GROUND.', ''),
       this.line('SKIM BULLETS AND GRAB GEMS TO CHARGE', ''),
       this.line('A SCREEN-CLEARING STAR BURST.', ''),

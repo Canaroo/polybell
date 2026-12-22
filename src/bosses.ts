@@ -75,7 +75,7 @@ export abstract class Boss {
     return this.t > this.intro && !this.dying;
   }
   hitTest(x: number, y: number): Hit {
-    return this.dying || this.y < 0 ? 0 : this.shape(x, y);
+    return this.dying || this.y < 0 || this.x > W + 20 ? 0 : this.shape(x, y);
   }
   damage(n: number, w: World) {
     if (!this.fighting) return;
@@ -109,13 +109,18 @@ export abstract class Boss {
     if (this.dying) return this.die(dt, w);
     const home = this.home + w.safeTop;
     if (this.t < this.intro) {
-      this.y = lerp(-150, home, 1 - (1 - Math.min(1, this.t / (this.intro - 0.2))) ** 3);
+      const k = 1 - (1 - Math.min(1, this.t / (this.intro - 0.2))) ** 3;
+      if (w.side) {
+        this.x = lerp(W + 170, this.berth, k);
+        this.y = this.midY(w);
+      } else this.y = lerp(-150, home, k);
       if (Math.random() < dt * 9) w.grid.blast(this.x, this.y, 12, 240);
       return;
     }
     if (this.mini && this.t > this.intro + TUNING.midBoss.leavesAfter) {
-      this.y -= 190 * dt;
-      if (this.y < -140) this.gone = true;
+      if (w.side) this.x += 190 * dt;
+      else this.y -= 190 * dt;
+      if (this.y < -140 || this.x > W + 140) this.gone = true;
       return;
     }
     this.fight(dt, w);
@@ -131,7 +136,7 @@ export abstract class Boss {
       w.addCloud(Math.random() < 0.5 ? rand(130, 60) : rand(W - 60, W - 130));
     }
     const p = w.player;
-    if (p.dead <= 0 && p.inv <= 0 && (this.shape(p.x, p.y + 9) !== 0 || this.touches(p.x, p.y + 9, p.core))) w.hurt();
+    if (p.dead <= 0 && p.inv <= 0 && (this.shape(p.cx, p.cy) !== 0 || this.touches(p.cx, p.cy, p.core))) w.hurt();
   }
   /** A mid-boss goes out in a single bang, with no pause in the action. */
   private finish(w: World) {
@@ -144,7 +149,7 @@ export abstract class Boss {
     w.addScore(this.bonus);
     w.pop(this.x, this.y, String(this.bonus), C.lemon, 24);
     for (let i = 0; i < 6; i++) w.dropMedal(this.x, this.y, true, 1.8);
-    w.addCloud(this.x, this.y);
+    w.cloudAt(this.x, this.y);
     audio.shatter(5);
     audio.bomb();
     buzz(TUNING.haptics.phase);
@@ -193,6 +198,11 @@ export abstract class Boss {
     setFlash(0);
     if (wound) drawCracks(g, 50, wound);
     g.restore();
+  }
+  /** Side view: where it parks, and the middle of the sky it bobs around. */
+  protected berth = W - 135;
+  protected midY(w: World) {
+    return (w.floor + w.safeTop + 64) / 2;
   }
   protected get rage() {
     return 1 - this.hp / this.max;
@@ -612,6 +622,4 @@ export class PolyChandelier extends Boss {
   }
 }
 
-export const BOSSES = [DiscoTeapot, ClockworkPinwheel, PolyChandelier] as const;
-/** Hit points for each boss at loop 0. */
-export const BOSS_HP = [320, 250, 680];
+export const TOP_BOSSES = [DiscoTeapot, ClockworkPinwheel, PolyChandelier] as const;

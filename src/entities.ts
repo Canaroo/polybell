@@ -1,6 +1,7 @@
 import { audio } from './audio';
 import type { Boss } from './bosses';
 import { TUNING } from './config';
+import { COURSE } from './course';
 import { drawShip, drawTrail, drawWingman, shipShade, wingSlot } from './cosmetics';
 import {
   C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, setTint, shade, stamp,
@@ -44,7 +45,13 @@ export const BELLS = [
   { name: 'WHITE', color: C.white, effect: 'SPREAD' },
   { name: 'GREEN', color: C.mint, effect: 'WINGMAN' },
   { name: 'RED', color: C.red, effect: 'SHIELD' },
+  // Fixed upgrades: they bounce like bells but never change.
+  { name: 'RAPID', color: C.tangerine, effect: 'RAPID FIRE' },
+  { name: 'BLAST', color: C.lime, effect: 'BIG BOMBS' },
+  { name: 'MAGNET', color: C.magenta, effect: 'GEM MAGNET' },
 ] as const;
+/** Bells cycle through this many colours; kinds from here up are fixed upgrades. */
+export const COLORS = 5;
 const BONUS = [500, 1000, 2500, 5000, 10000];
 
 /** Each bell also carries a symbol, so colour is never the only cue. */
@@ -69,7 +76,29 @@ export function bellIcon(g: G, kind: number, s: number, color: string, lw = 2) {
     g.arc(0, 0, s * 0.28, 0, TAU);
     g.moveTo(s, 0);
     g.arc(0, 0, s, 0, TAU);
-  } else g.stroke(reg(6, s));
+  } else if (kind === 4) g.stroke(reg(6, s));
+  else if (kind === 5) {
+    for (const y of [-0.62, 0, 0.62]) {
+      g.moveTo(-s * (y ? 0.45 : 0.9), y * s);
+      g.lineTo(s * (y ? 0.55 : 0.95), y * s);
+    }
+  } else if (kind === 6) {
+    g.stroke(reg(5, s * 0.5));
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU - Math.PI / 2;
+      g.moveTo(Math.cos(a) * s * 0.85, Math.sin(a) * s * 0.85);
+      g.lineTo(Math.cos(a) * s * 1.15, Math.sin(a) * s * 1.15);
+    }
+  } else {
+    g.moveTo(-s * 0.7, -s * 0.85);
+    g.lineTo(-s * 0.7, s * 0.1);
+    g.arc(0, s * 0.1, s * 0.7, Math.PI, 0, true);
+    g.lineTo(s * 0.7, -s * 0.85);
+    g.moveTo(-s * 1.05, -s * 0.4);
+    g.lineTo(-s * 0.4, -s * 0.4);
+    g.moveTo(s * 0.4, -s * 0.4);
+    g.lineTo(s * 1.05, -s * 0.4);
+  }
   g.stroke();
 }
 const BELL_BODY = (() => {
@@ -82,7 +111,29 @@ const BELL_BODY = (() => {
   p.closePath();
   return p;
 })();
+/** Upgrades are round-cornered badges with a white rim: clearly toys, clearly not bells. */
+const BADGE = reg(8, 21, Math.PI / 8);
+function drawBadge(g: G, kind: number, spin: number) {
+  const { color } = BELLS[kind];
+  g.save();
+  g.rotate(Math.sin(spin) * 0.14);
+  g.lineJoin = 'round';
+  g.strokeStyle = '#140c30';
+  g.lineWidth = 10;
+  g.stroke(BADGE);
+  g.fillStyle = mix(color, C.ink, 0.72);
+  g.fill(BADGE);
+  g.strokeStyle = C.white;
+  g.lineWidth = 4;
+  g.stroke(BADGE);
+  g.strokeStyle = color;
+  g.lineWidth = 2;
+  g.stroke(reg(8, 16, Math.PI / 8));
+  bellIcon(g, kind, 8, color, 2.8);
+  g.restore();
+}
 export function drawBell(g: G, kind: number, spin: number) {
+  if (kind >= COLORS) return drawBadge(g, kind, spin);
   const { color } = BELLS[kind];
   const sx = lerp(0.55, 1, Math.abs(Math.cos(spin)));
   g.save();
@@ -127,9 +178,13 @@ export function drawBell(g: G, kind: number, spin: number) {
 
 // --- records -----------------------------------------------------------------
 interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; kind: 0 | 1 | 2 }
-interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number; grazed: boolean }
-interface Bomb { x0: number; y0: number; x: number; y: number; t: number; target: Enemy | null }
-interface Bell { x: number; y: number; vx: number; vy: number; kind: number; hits: number; safe: number; floor: number; sq: number; t: number; gift: number }
+interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number; grazed: boolean;
+  /** Downward pull, for lobbed shots in side views. */
+  fall: number }
+interface Bomb { x0: number; y0: number; x: number; y: number; t: number; dur: number; target: Enemy | null }
+interface Bell { x: number; y: number; vx: number; vy: number; kind: number; hits: number; safe: number; floor: number; sq: number; t: number; gift: number;
+  /** The ship is close: shots pass through and the colour stays put. */
+  locked: boolean }
 /** Score medals: `big` ones come from close-range kills. */
 interface Medal { x: number; y: number; vx: number; vy: number; t: number; big: boolean }
 interface Scar { x: number; y: number; t: number; rot: number }
@@ -141,7 +196,9 @@ export interface Laser { x: number; y: number; ang: number; w: number; warn: num
 
 export type Kind =
   | 'dart' | 'puff' | 'cube' | 'plane' | 'star' | 'mini' | 'heart' | 'cater' | 'guard'
-  | 'tank' | 'tile' | 'turret' | 'factory';
+  | 'tank' | 'tile' | 'turret' | 'factory'
+  // side-view stages
+  | 'gull' | 'fish' | 'balloon' | 'brolly' | 'kite' | 'crab' | 'popper';
 
 export interface Enemy {
   kind: Kind; x: number; y: number; vx: number; vy: number; hp: number; t: number;
@@ -153,6 +210,8 @@ interface Def {
   update(e: Enemy, dt: number, w: World): void;
   draw(g: G, e: Enemy, w: World): void;
   onDeath?(e: Enemy, w: World): void;
+  /** Side view: height of its middle above the ground line. */
+  stand?: number;
   /** Outline and angle for the shadow of anything that flies. */
   shade?: Path2D;
   spin?(e: Enemy): number;
@@ -504,7 +563,7 @@ const DEFS: Record<Kind, Def> = {
           e.a = 0;
           e.sq = 1;
           w.grid.blast(e.x, e.y, 5, 70);
-          if (w.canFire(e)) w.ring(e.x, e.y, w.stage ? 6 : 4, e.t, 105);
+          if (w.canFire(e)) w.ring(e.x, e.y, w.look ? 6 : 4, e.t, 105);
         }
       }
     },
@@ -540,12 +599,12 @@ const DEFS: Record<Kind, Def> = {
     },
   },
   factory: {
-    r: 38, hp: 8, score: 1200, color: C.tangerine, ground: true,
+    r: 38, hp: 8, score: 1200, color: C.tangerine, ground: true, stand: 25,
     update(e, _dt, w) {
-      if (e.t > e.cd && e.y > 20 && e.y < w.H * 0.6) {
+      if (e.t > e.cd && (w.side ? e.x < W - 30 && e.x > 230 : e.y > 20 && e.y < w.H * 0.6)) {
         e.cd = e.t + 2.4;
         e.sq = 1;
-        const kind: Kind = w.stage === 2 ? 'heart' : 'cube';
+        const kind: Kind = w.look === 2 || w.look === 4 ? 'heart' : 'cube';
         const m = w.spawn(kind, e.x + 27, e.y - 44);
         m.vy = 95;
         m.a = kind === 'heart' ? -Math.PI / 2 : 0;
@@ -566,12 +625,209 @@ const DEFS: Record<Kind, Def> = {
     },
     onDeath: (e, w) => w.addBell(e.x, e.y),
   },
+  // -- side view: air --
+  gull: {
+    r: 17, hp: 1, score: 120, color: C.white,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      e.x -= 145 * dt;
+      e.y = e.b + Math.sin(e.t * 2.8 + e.a) * 46;
+      if (e.t > e.cd) {
+        e.cd = 99;
+        w.aim(e, 1);
+      }
+    },
+    draw(g, e) {
+      const f = Math.sin(e.t * 11) * 13;
+      neon(g, poly(16, -2, 34, -9, 30, 4), C.blue, 2.2);
+      neon(g, poly(-20, 2, -4, -10, 18, -3, 6, 10), C.white, 2.8);
+      neon(g, poly(-4, -4, 12, -4, 16, -10 - f), C.cyan, 2.6);
+      neon(g, poly(-19, 0, -31, 4, -18, 7), C.tangerine, 2);
+      g.translate(-9, 0);
+      face(g, 8, 'smile', e.t, -1);
+    },
+  },
+  fish: {
+    r: 19, hp: 1, score: 200, color: C.coral,
+    update(e, dt, w) {
+      if (e.t < 0.75) {
+        // Ripples on the ground line mark the spot before it jumps.
+        e.x -= w.scrollSpeed * dt;
+        e.y = w.floor + 34;
+        if (Math.random() < dt * 16) w.bit(e.x + rand(18, -18), w.floor, rand(30, -30), rand(-60, -130), C.cyan, 0.5, 5, 2);
+        return;
+      }
+      if (!e.a) {
+        e.a = 1;
+        e.vx = -75;
+        e.vy = -Math.sqrt(2 * 400 * e.b);
+        w.burst(e.x, w.floor, C.cyan, 9, 190);
+      }
+      e.vy += 400 * dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      if (e.vy > 0 && e.y > w.floor + 20) {
+        w.burst(e.x, w.floor, C.cyan, 6, 150);
+        e.hp = 0;
+      }
+    },
+    draw(g, e, w) {
+      if (!e.a) {
+        g.translate(0, w.floor - e.y);
+        g.strokeStyle = THREAT.rim;
+        g.lineWidth = 3;
+        g.globalAlpha = 0.5 + 0.5 * Math.sin(e.t * 26);
+        g.beginPath();
+        g.ellipse(0, 0, 14 + e.t * 26, 5 + e.t * 6, 0, 0, TAU);
+        g.stroke();
+        return;
+      }
+      g.scale(-1, 1);
+      g.rotate(Math.atan2(e.vy, 190));
+      const f = Math.sin(e.t * 18) * 6;
+      neon(g, poly(-15, 0, -33, -13 + f, -28, 0, -33, 13 + f), C.lemon, 2.6);
+      neon(g, poly(-18, 0, -4, -14, 14, -12, 23, 0, 14, 12, -4, 14), C.coral, 3);
+      neon(g, poly(-6, -13, 2, -23, 9, -12), C.lemon, 2.2);
+      g.scale(-1, 1);
+      g.translate(-9, 0);
+      face(g, 10, 'wow', e.t, -1);
+    },
+  },
+  balloon: {
+    r: 27, hp: 5, score: 350, color: C.tangerine,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      e.x -= (e.x > e.a ? 85 : 32) * dt;
+      e.y = e.b + Math.sin(e.t * 1.3) * 30;
+      if (e.t > e.cd) {
+        e.cd = e.t + 2.2;
+        e.sq = 1;
+        w.aim(e, w.look === 4 ? 3 : 1, 0.28);
+      }
+    },
+    draw(g, e) {
+      g.rotate(Math.sin(e.t * 1.3 + 1) * 0.09);
+      g.strokeStyle = C.white;
+      g.lineWidth = 1.6;
+      g.globalAlpha *= 0.7;
+      g.beginPath();
+      for (const k of [-1, 1]) {
+        g.moveTo(k * 14, 14);
+        g.lineTo(k * 9, 31);
+      }
+      g.stroke();
+      g.globalAlpha /= 0.7;
+      neon(g, poly(-11, 30, 11, 30, 8, 43, -8, 43), C.lemon, 2.4);
+      neon(g, reg(10, 27), C.tangerine, 3.2);
+      inner(g, poly(-9, -25, 9, -25, 13, 0, 9, 24, -9, 24, -13, 0), C.white, 0.5);
+      face(g, 17, 'cross', e.t, -1);
+    },
+  },
+  brolly: {
+    r: 20, hp: 2, score: 220, color: C.magenta,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      e.x += (-34 + Math.cos(e.t * 1.8 + e.a) * 95) * dt;
+      e.y += 74 * dt;
+      if (e.t > e.cd) {
+        e.cd = 99;
+        w.aim(e, 2, 0.34);
+      }
+      if (e.y > w.floor - 26) {
+        w.burst(e.x, e.y, C.magenta, 6, 120);
+        e.hp = 0;
+      }
+    },
+    draw(g, e) {
+      g.rotate(-Math.sin(e.t * 1.8 + e.a) * 0.3);
+      g.strokeStyle = C.lemon;
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(0, -8);
+      g.lineTo(0, 22);
+      g.arc(-4, 22, 4, 0, Math.PI);
+      g.stroke();
+      neon(g, poly(-28, 0, -20, -17, 0, -26, 20, -17, 28, 0, 14, -5, 0, 1, -14, -5), C.magenta, 3);
+      g.translate(0, 9);
+      neon(g, reg(6, 11), C.white, 2.2);
+      face(g, 9, 'smile', e.t);
+    },
+  },
+  kite: {
+    r: 20, hp: 2, score: 200, color: C.lime,
+    update(e, dt, w) {
+      const y = e.y;
+      e.x -= 125 * dt;
+      e.y = clamp(e.b + Math.sin(e.t * 1.9 + e.a) * 150, 100 + w.safeTop, w.floor - 60);
+      e.vy = (e.y - y) / dt;
+    },
+    draw(g, e) {
+      g.strokeStyle = C.lemon;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      for (let i = 0; i < 9; i++) g.lineTo(18 + i * 7, Math.sin(e.t * 9 - i * 0.8) * (2 + i));
+      g.stroke();
+      g.rotate(clamp(-e.vy * 0.0016, -0.6, 0.6));
+      neon(g, poly(-26, 0, -2, -19, 22, 0, -2, 19), C.lime, 3);
+      inner(g, poly(-26, 0, 22, 0, -2, 0, -2, -19, -2, 19), C.white, 0.5);
+      g.translate(-4, 0);
+      face(g, 11, 'grin', e.t, -1);
+    },
+  },
+  // -- side view: ground --
+  crab: {
+    r: 24, hp: 2, score: 250, color: C.mint, ground: true, stand: 19,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      e.x += e.vx * dt;
+      if (e.t > e.cd) {
+        e.cd = e.t + 2.7;
+        e.sq = 1;
+        w.aim({ x: e.x, y: e.y - 16 }, 1);
+      }
+    },
+    draw(g, e) {
+      const step = Math.sin(e.t * 12) * 4;
+      for (const k of [-1, 1]) {
+        neon(g, poly(k * 12, 6, k * 26, 12 + k * step, k * 24, 19, k * 10, 13), C.violet, 2.2);
+        neon(g, poly(k * 18, -6, k * 33, -20 + step, k * 25, -27, k * 23, -17, k * 14, -11), C.lemon, 2.4);
+      }
+      neon(g, poly(-24, 6, -16, -13, 16, -13, 24, 6, 15, 16, -15, 16), C.mint, 3);
+      face(g, 14, 'cross', e.t, -1);
+    },
+  },
+  popper: {
+    r: 24, hp: 4, score: 350, color: C.lemon, ground: true, stand: 20,
+    tell: (e) => e.cd - e.t,
+    update(e, _dt, w) {
+      if (e.t > e.cd) {
+        e.cd = e.t + 2.3;
+        e.sq = 1;
+        const n = w.look === 4 ? 4 : 3;
+        if (w.canFire(e)) for (let i = 0; i < n; i++) w.fire(e.x - 9, e.y - 24, -1.65 - i * 0.36, 125);
+      }
+    },
+    draw(g, e) {
+      g.save();
+      g.rotate(-0.42);
+      neon(g, poly(-11, -4, 11, -4, 15, -33, -15, -33), C.lemon, 3);
+      inner(g, poly(-13, -20, 13, -20), C.white, 0.6);
+      g.restore();
+      neon(g, poly(-24, 20, -18, -2, 18, -2, 24, 20), C.magenta, 3);
+      g.translate(0, 9);
+      face(g, 12, 'wow', e.t, -1);
+    },
+  },
 };
 
 // --- player ------------------------------------------------------------------
 export class Player {
   x = W / 2; y = 0; tx = W / 2; ty = 0; tilt = 0; sq = 0;
   speed = 0; spread = 0; options = 0; shield = 0;
+  /** Levels of the three fixed upgrades: rapid fire, big bombs, gem magnet. */
+  charms = [0, 0, 0];
+  /** Flying sideways: nose to the right. */
+  side = false;
   inv = 0;
   /** Seconds until respawn; >0 means the ship is currently out of play. */
   dead = 0;
@@ -586,8 +842,21 @@ export class Player {
   /** Recent positions, newest first, for the cosmetic trail. */
   readonly wake: { x: number; y: number }[] = [];
 
-  reset(H: number) {
-    Object.assign(this, { x: W / 2, y: H + 50, tx: W / 2, ty: H - 130, tilt: 0, sq: 0, inv: 2.6, dead: 0, cd: 0.4, bombCd: 0.4 });
+  /** Centre of the hitbox, a little behind the nose. */
+  get cx() {
+    return this.x - (this.side ? 9 : 0);
+  }
+  get cy() {
+    return this.y + (this.side ? 0 : 9);
+  }
+  /** Turns an offset drawn for a ship pointing up into one for the current heading. */
+  private turn(ox: number, oy: number): [number, number] {
+    return this.side ? [this.x - oy, this.y + ox] : [this.x + ox, this.y + oy];
+  }
+  reset(w: World) {
+    const { H } = w, side = w.side, mid = (w.floor + w.safeTop) / 2;
+    Object.assign(this, side ? { x: -50, y: mid, tx: 130, ty: mid } : { x: W / 2, y: H + 50, tx: W / 2, ty: H - 130 });
+    Object.assign(this, { side, tilt: 0, sq: 0,  inv: 2.6, dead: 0, cd: 0.4, bombCd: 0.4 });
   }
 
   update(dt: number, w: World, input: Input) {
@@ -597,14 +866,14 @@ export class Player {
     if (this.dead > 0) {
       this.dead -= dt;
       if (this.dead <= 0) {
-        this.reset(w.H);
+        this.reset(w);
         w.addCloud(rand(W - 150, 150), 60 + w.safeTop); // help is always on the way
       }
       return;
     }
-    const top = 60 + w.safeTop, bottom = w.H - 34 - w.safeBottom;
+    const top = 60 + w.safeTop, bottom = w.side ? w.floor - 40 : w.H - 34 - w.safeBottom;
     const v = 310 + this.speed * 70;
-    const px = this.x;
+    const px = this.x, py = this.y;
     if (ax || ay) {
       this.tx = this.x + ax * v * dt;
       this.ty = this.y + ay * v * dt;
@@ -622,16 +891,16 @@ export class Player {
     const k = d > cap ? cap / d : 1;
     this.x += gx * k;
     this.y += gy * k;
-    this.tilt += (clamp((this.x - px) / dt / 330, -1, 1) - this.tilt) * Math.min(1, dt * 12);
+    this.tilt += (clamp((w.side ? this.y - py : this.x - px) / dt / 330, -1, 1) - this.tilt) * Math.min(1, dt * 12);
 
     // Bomb sight: a generous magnet pulls it to nearby ground targets.
-    const rx = this.x, ry = Math.max(40, this.y - BOMB_REACH);
-    let best = 95;
+    const rx = w.side ? Math.min(W - 30, this.x + 120) : this.x, ry = w.side ? w.floor : Math.max(40, this.y - BOMB_REACH);
+    let best = w.side ? 150 : 95;
     const held = this.lock;
     this.lock = null;
     for (const e of w.enemies) {
-      if (!DEFS[e.kind].ground || e.hp <= 0 || e.y < 10) continue;
-      const q = Math.hypot(e.x - rx, (e.y - ry) * 0.75);
+      if (!DEFS[e.kind].ground || e.hp <= 0 || (w.side ? e.x > W - 10 : e.y < 10)) continue;
+      const q = w.side ? Math.abs(e.x - rx) : Math.hypot(e.x - rx, (e.y - ry) * 0.75);
       if (q < best) {
         best = q;
         this.lock = e;
@@ -653,17 +922,20 @@ export class Player {
     if (input.bomb && this.bombCd <= 0) {
       this.bombCd = 0.34;
       input.bombFired();
-      w.bombs.push({ x0: this.x, y0: this.y - 12, x: this.aimX, y: this.aimY, t: 0, target: this.lock });
+      w.bombs.push({ x0: this.x, y0: this.y - 12, x: this.aimX, y: this.aimY, t: 0, dur: w.side ? 0.32 + (w.floor - this.y) / 1500 : 0.46, target: this.lock });
       this.sq = 0.7;
       audio.lob();
     }
   }
 
   private shoot(w: World) {
-    this.cd = 0.12;
+    this.cd = TUNING.charms.rapid[this.charms[0]];
     this.sq = Math.max(this.sq, 0.35);
-    const { x, y } = this, V = 860;
-    const add = (ox: number, ang: number, dmg: number, kind: 0 | 1) => w.shoot(x + ox, y - 26, ang, V, dmg, kind);
+    const { x, y } = this, V = 860, heading = this.side ? Math.PI / 2 : 0;
+    const add = (ox: number, ang: number, dmg: number, kind: 0 | 1 | 2, oy = -26) => {
+      const [sx, sy] = this.turn(ox, oy);
+      w.shoot(sx, sy, heading + ang, V, dmg, kind);
+    };
     if (this.spread === 0) add(0, 0, 1, 0);
     else if (this.spread === 1) { add(-9, 0, 0.75, 0); add(9, 0, 0.75, 0); }
     else {
@@ -674,9 +946,10 @@ export class Player {
     this.alt ^= 1;
     for (let i = 0; i < this.options; i++) {
       const [ox, oy, angle] = wingSlot(i, w.time);
-      w.shoot(x + ox, y + oy - 10, angle, V, 0.45, 2);
+      add(ox, angle, 0.45, 2, oy - 10);
     }
-    if (this.alt) w.grid.push(x, y - 60, 0, -3.2, 60);
+    if (this.alt && this.side) w.grid.push(x + 60, y, 3.2, 0, 60);
+    else if (this.alt) w.grid.push(x, y - 60, 0, -3.2, 60);
     audio.shot();
   }
 
@@ -723,7 +996,7 @@ export class Player {
     if (this.dead > 0) return;
     const s = 7 + Math.sin(w.time * 9) * 0.6;
     g.save();
-    g.translate(this.x, this.y + 9);
+    g.translate(this.cx, this.cy);
     g.fillStyle = '#0d0726';
     g.fill(reg(4, 11));
     g.scale(s / 7, s / 7);
@@ -737,16 +1010,17 @@ export class Player {
   draw(g: G, w: World) {
     if (this.dead > 0) return;
     for (let i = 0; i < this.options; i++) {
-      const [x, y] = wingSlot(i, w.time);
+      const [ox, oy] = wingSlot(i, w.time);
       g.save();
-      g.translate(this.x + x, this.y + y);
+      g.translate(...this.turn(ox, oy));
+      if (this.side) g.rotate(Math.PI / 2);
       drawWingman(g);
       g.restore();
     }
     g.save();
     g.translate(this.x, this.y);
     if (this.inv > 0 && Math.sin(w.time * 34) > 0.1) g.globalAlpha = 0.35;
-    drawShip(g, w.time, this.tilt, this.sq, this.speed);
+    drawShip(g, w.time, this.tilt, this.sq, this.speed, undefined, this.side);
     g.globalAlpha = 1;
     if (this.shield > 0) {
       g.rotate(w.time * 0.8);
@@ -778,7 +1052,7 @@ export class World {
   readonly grid = new Grid();
   readonly player = new Player();
   readonly shots = new Pool<Shot>(160, () => ({ x: 0, y: 0, vx: 0, vy: 0, dmg: 1, kind: 0 }));
-  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0, rise: 0, grazed: false }));
+  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0, rise: 0, grazed: false, fall: 0 }));
   readonly bits = new Pool<Bit>(520, () => ({ x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0, life: 0, max: 1, size: 4, color: '', shape: 0 }));
   enemies: Enemy[] = [];
   clouds: Cloud[] = [];
@@ -825,6 +1099,12 @@ export class World {
   /** No player fire during stage intros and celebrations. */
   quiet = true;
   scrollMul = 1;
+  /** This stage is flown sideways. */
+  side = false;
+  /** Which palette and scenery this stage wears. */
+  look = 0;
+  /** Units at the bottom kept clear for on-screen buttons. */
+  dock = 0;
   private bg: HTMLCanvasElement | null = null;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -832,6 +1112,18 @@ export class World {
     this.setHeight(800);
   }
 
+  /** The ground line in a side view. */
+  get floor() {
+    return this.H - this.safeBottom - Math.max(TUNING.side.ground, this.dock);
+  }
+  get scrollSpeed() {
+    return (this.side ? TUNING.side.speed : GROUND) * this.scrollMul;
+  }
+  /** Turns a 0-600 lane into a height, for things that enter from the right. */
+  lane(across: number) {
+    const top = 110 + this.safeTop;
+    return top + (across / W) * (this.floor - 70 - top);
+  }
   setHeight(H: number) {
     const dy = H - this.H;
     this.H = H;
@@ -849,18 +1141,21 @@ export class World {
     this.lifeStep = 0;
     this.nextLife = TUNING.extends.at[0];
     this.medalStep = this.medalCount = this.charge = 0;
-    Object.assign(this.player, { speed: stage ? 1 : 0, spread: stage, options: 0, shield: 0 });
+    Object.assign(this.player, { speed: stage ? 1 : 0, spread: Math.ceil(stage / 2), options: 0, shield: 0, charms: [0, 0, 0] });
   }
   beginStage(stage: number, loop: number) {
     this.stage = stage;
     this.loop = loop;
-    this.pal = palette(stage, loop);
+    const { side, look } = COURSE[stage];
+    this.side = this.grid.side = side;
+    this.look = look;
+    this.pal = palette(look, loop);
     this.bg = null;
-    this.scenery.bake(this.pal, stage);
+    this.scenery.bake(this.pal, look, side);
     this.clear();
     this.kills = this.grazes = 0;
     this.burstUsed = false;
-    this.player.reset(this.H);
+    this.player.reset(this);
   }
   clear() {
     this.shots.clear();
@@ -887,7 +1182,7 @@ export class World {
   }
   /** Bullet and minion speed: rises by stage, then by loop. */
   get speedMul() {
-    return Math.min(2, (0.88 + this.stage * 0.13) * (1 + this.loop * 0.17));
+    return Math.min(2, (0.88 + this.stage * 0.065) * (1 + this.loop * 0.17));
   }
 
   // --- spawning ---
@@ -905,11 +1200,35 @@ export class World {
     this.enemies.push(e);
     return e;
   }
-  addCloud(x: number, y = -40) {
-    this.clouds.push({ x, y, vx: rand(22, -22), vy: rand(74, 58), t: rand(9), s: 0 });
+  /** Side view: `across` picks a height, and the thing enters from the right. */
+  enter(kind: Kind, across: number): Enemy {
+    if (!this.side) return this.spawn(kind, across);
+    const d = DEFS[kind], y = d.ground ? this.floor - (d.stand ?? 20) : this.lane(across);
+    const e = this.spawn(kind, W + 45, y);
+    e.b = y;
+    if (kind === 'balloon') Object.assign(e, { a: rand(470, 390), cd: rand(2.6, 1.8) });
+    if (kind === 'gull') e.cd = 99;
+    if (kind === 'crab') Object.assign(e, { b: 0, vx: -20 });
+    // These two pick a spot along the ground or the sky instead of a height.
+    if (kind === 'fish') Object.assign(e, { x: across, b: (this.floor - this.safeTop) * 0.58 });
+    if (kind === 'brolly') Object.assign(e, { x: across, y: -30, a: rand(TAU), cd: rand(2.6, 1.6) });
+    return e;
+  }
+  /** A cloud across the entry edge, or already in view when `y` is given. */
+  addCloud(across: number, y = -40) {
+    if (this.side) this.cloudAt(y === -40 ? W + 40 : W - 50, this.lane(across * 0.8));
+    else this.cloudAt(across, y);
+  }
+  cloudAt(x: number, y: number) {
+    this.clouds.push({ x, y, vx: this.side ? rand(-62, -78) : rand(22, -22), vy: this.side ? 0 : rand(74, 58), t: rand(9), s: 0 });
+  }
+  /** One of the three fixed upgrades (kinds 5-7) comes bouncing in. */
+  addCharm(kind: number, across: number) {
+    const x = this.side ? W - 30 : across, y = this.side ? this.lane(across * 0.6) : -30;
+    this.bells.push({ x, y, vx: 0, vy: this.side ? -150 : 60, kind, hits: 0, safe: 0.3, floor: y, sq: 0, t: 0, gift: 0, locked: false });
   }
   addBell(x: number, y: number) {
-    this.bells.push({ x, y, vx: rand(30, -30), vy: -190, kind: 0, hits: 0, safe: 0.3, floor: y, sq: 1, t: 0, gift: 0 });
+    this.bells.push({ x, y, vx: rand(30, -30), vy: -190, kind: 0, hits: 0, safe: 0.3, floor: y, sq: 1, t: 0, gift: 0, locked: false });
   }
   shoot(x: number, y: number, ang: number, v: number, dmg: number, kind: 0 | 1 | 2) {
     const s = this.shots.add();
@@ -917,13 +1236,14 @@ export class World {
   }
   canFire(e: { x: number; y: number }) {
     const p = this.player;
-    return p.dead <= 0 && !this.quiet && e.y > 0 && e.y < this.H * 0.68 && Math.hypot(e.x - p.x, e.y - p.y) > 130;
+    const inView = this.side ? e.x < W - 15 && e.x > 150 : e.y > 0 && e.y < this.H * 0.68;
+    return p.dead <= 0 && !this.quiet && inView && Math.hypot(e.x - p.x, e.y - p.y) > 130;
   }
-  fire(x: number, y: number, ang: number, speed: number, style: 0 | 1 = 0, sway = 0) {
+  fire(x: number, y: number, ang: number, speed: number, style: 0 | 1 = 0, sway = 0, fall = 0) {
     const o = this.orbs.add();
     if (!o) return;
     const v = speed * this.speedMul;
-    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway, rise: this.fromGround ? TUNING.groundShot.rise : 0, grazed: false });
+    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway, rise: this.fromGround ? TUNING.groundShot.rise : 0, grazed: false, fall });
   }
   /** Fires a fan at the player, if the shot would be fair. */
   aim(e: { x: number; y: number }, n: number, gap = 0.3, speed = 155) {
@@ -1084,7 +1404,7 @@ export class World {
   }
   private dropGift(kind: number, i: number) {
     const { x, y } = this.player;
-    this.bells.push({ x, y, vx: (x < W / 2 ? 1 : -1) * (i % 2 ? -75 : 75), vy: -170, kind, hits: 0, safe: 0, floor: y, sq: 1, t: 0, gift: TUNING.recovery.bellTime });
+    this.bells.push({ x, y, vx: (x < W / 2 ? 1 : -1) * (i % 2 ? -75 : 75), vy: -170, kind, hits: 0, safe: 0, floor: y, sq: 1, t: 0, gift: TUNING.recovery.bellTime, locked: false });
   }
   private catchBell(b: Bell) {
     const p = this.player, B = BELLS[b.kind];
@@ -1109,7 +1429,8 @@ export class World {
     } else if (b.kind === 4 && p.shield < 3) {
       p.shield = 3;
       tag('SHIELD');
-    } else bonus('MAX +', 3000);
+    } else if (b.kind >= COLORS && p.charms[b.kind - COLORS] < 2) tag(B.effect + (++p.charms[b.kind - COLORS] > 1 ? ' MAX' : ''));
+    else bonus('MAX +', 3000);
   }
 
   // --- simulation ---
@@ -1124,7 +1445,7 @@ export class World {
     }
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt * 26);
-    const scroll = GROUND * this.scrollMul;
+    const scroll = this.scrollSpeed;
     this.grid.update(dt, scroll);
     this.scenery.update(dt, scroll);
     if (this.multTimer > 0 && !this.quiet) {
@@ -1159,14 +1480,17 @@ export class World {
       e.t += dt;
       e.flash -= dt;
       e.sq = Math.max(0, e.sq - dt * 4);
-      if (d.ground) e.y += GROUND * dt;
-      this.fromGround = d.ground === true;
+      if (d.ground && this.side) {
+        e.x -= this.scrollSpeed * dt;
+        e.y = this.floor - (d.stand ?? 20);
+      } else if (d.ground) e.y += GROUND * dt;
+      this.fromGround = d.ground === true && !this.side;
       d.update(e, dt, this);
       this.fromGround = false;
       const inside = e.x > -30 && e.x < W + 30 && e.y > -30 && e.y < this.H + 30;
       if (inside) e.seen = true;
       if (e.y > this.H + 60 || (e.seen && !inside && (e.y < -30 || e.x < -60 || e.x > W + 60))) e.hp = 0;
-      if (!d.ground && e.hp > 0 && p.dead <= 0 && p.inv <= 0 && Math.hypot(e.x - p.x, e.y - p.y - 9) < d.r * 0.72 + p.core) {
+      if (!d.ground && e.hp > 0 && p.dead <= 0 && p.inv <= 0 && Math.hypot(e.x - p.cx, e.y - p.cy) < d.r * 0.72 + p.core) {
         this.damage(e, 3);
         this.hurt();
       }
@@ -1180,7 +1504,7 @@ export class World {
       const s = shots.items[i];
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      if (s.y < -20 || s.x < -20 || s.x > W + 20) {
+      if (s.y < -20 || s.x < -20 || s.x > W + 20 || (this.side && s.y > this.floor)) {
         shots.remove(i);
         continue;
       }
@@ -1193,7 +1517,7 @@ export class World {
         }
       }
       for (const c of this.clouds) {
-        if (c.s >= 0 && c.y > 0 && Math.abs(s.x - c.x) < 36 && Math.abs(s.y - c.y) < 28) {
+        if (c.s >= 0 && c.y > 0 && c.x < W + 10 && Math.abs(s.x - c.x) < 36 && Math.abs(s.y - c.y) < 28) {
           this.popCloud(c);
           shots.remove(i);
           continue next;
@@ -1201,7 +1525,7 @@ export class World {
       }
       for (const e of this.enemies) {
         const d = DEFS[e.kind];
-        if (d.ground || e.hp <= 0 || e.y < -16) continue;
+        if (d.ground || e.hp <= 0 || e.y < -16 || e.x > W + 16) continue;
         const dx = s.x - e.x, dy = s.y - e.y, r = d.r + 7;
         if (dx * dx + dy * dy < r * r) {
           if (e.kind === 'guard' && e.a > 0.5) {
@@ -1238,18 +1562,20 @@ export class World {
   /**
    * A bell can be hit again only once it has dropped a little below the spot
    * where it was last hit. Each juggle therefore sinks toward the player, and
-   * steady auto-fire can never pin a bell to the top of the screen.
+   * steady auto-fire can never pin a bell to the top of the screen. A bell close
+   * to the ship is locked: shots pass through, so its colour is yours to take.
    */
   private ready(b: Bell) {
-    return !b.gift && b.safe <= 0 && b.vy > 0 && b.y > b.floor;
+    return !b.gift && !b.locked && b.safe <= 0 && b.vy > 0 && b.y > b.floor;
   }
   private juggle(b: Bell, hitX: number) {
     b.hits++;
     this.chain++;
-    b.kind = b.hits % BELLS.length;
+    if (b.kind < COLORS) b.kind = b.hits % COLORS;
     b.vy = -250;
     b.floor = b.y + 26;
     b.vx = clamp(b.vx * 0.5 + (b.x - hitX) * 4, -80, 80);
+    if (this.side) b.vx = Math.min(70, Math.abs(b.vx) + 45); // knocked forward, then drifts back
     b.safe = 0.3;
     b.sq = 1;
     this.addScore(50 * Math.min(this.chain, 20));
@@ -1260,20 +1586,22 @@ export class World {
 
   private updateBombs(dt: number) {
     for (const b of this.bombs) {
-      b.t += dt / 0.46;
+      b.t += dt / b.dur;
       if (b.target && b.target.hp > 0) {
         b.x = b.target.x;
         b.y = b.target.y;
-      } else b.y += GROUND * dt;
+      } else if (!this.side) b.y += GROUND * dt;
       if (b.t < 1) continue;
+      const level = this.player.charms[1], reach = TUNING.charms.blast[level];
+      if (level) this.bit(b.x, b.y, 0, 0, C.lime, 0.35, reach, 3);
       this.scars.push({ x: b.x, y: b.y, t: 0, rot: b.x });
       if (this.scars.length > 14) this.scars.shift();
       this.burst(b.x, b.y, C.mint, 8, 170);
       this.grid.blast(b.x, b.y, 17, 160);
       audio.bomb();
       for (const e of this.enemies) {
-        if (!DEFS[e.kind].ground || Math.hypot(e.x - b.x, e.y - b.y) >= 40 + DEFS[e.kind].r) continue;
-        this.damage(e, 2);
+        if (!DEFS[e.kind].ground || Math.hypot(e.x - b.x, e.y - b.y) >= reach + DEFS[e.kind].r) continue;
+        this.damage(e, TUNING.charms.blastDamage[level]);
         buzz(TUNING.haptics.bomb);
       }
     }
@@ -1286,28 +1614,37 @@ export class World {
       c.t += dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      if ((c.x < 45 && c.vx < 0) || (c.x > W - 45 && c.vx > 0)) c.vx *= -1;
+      if (this.side) c.y += Math.sin(c.t * 2) * 14 * dt;
+      else if ((c.x < 45 && c.vx < 0) || (c.x > W - 45 && c.vx > 0)) c.vx *= -1;
     }
-    this.clouds = this.clouds.filter((c) => c.s >= 0 && c.y < this.H + 50);
+    this.clouds = this.clouds.filter((c) => c.s >= 0 && c.y < this.H + 50 && c.x > -50);
     this.bells = this.bells.filter((b) => {
       b.t += dt;
       b.safe -= dt;
       b.sq = Math.max(0, b.sq - dt * 3.5);
       if (b.gift) return this.updateGift(b, dt);
-      b.vy = Math.min(150, b.vy + 430 * dt);
+      // Lighter in side views, where you have to climb and dive to reach them.
+      const heavy = !this.side && b.kind < COLORS;
+      b.vy = Math.min(heavy ? 150 : 100, b.vy + (heavy ? 430 : 340) * dt);
+      if (this.side) b.vx += (-42 - b.vx) * dt * 1.6;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.y < 90 + this.safeTop) {
+      if (b.vy < 0 && b.y < 90 + this.safeTop) {
         b.y = 90 + this.safeTop;
-        b.vy = Math.max(b.vy, 0);
+        b.vy = 0;
       }
       if ((b.x < 28 && b.vx < 0) || (b.x > W - 28 && b.vx > 0)) b.vx *= -1;
-      if (p.dead <= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 44) {
+      const away = p.dead > 0 ? Infinity : Math.hypot(b.x - p.x, b.y - p.y);
+      if (!b.locked && away < TUNING.bell.lock) {
+        b.locked = true;
+        if (b.kind) audio.lock();
+      } else if (away > TUNING.bell.release) b.locked = false;
+      if (away < 44) {
         this.catchBell(b);
         return false;
       }
-      if (b.y > this.H + 30) {
-        if (this.chain > 2) this.pop(b.x, this.H - 50, 'CHAIN LOST', C.violet);
+      if (b.y > (this.side ? this.floor - 12 : this.H + 30)) {
+        if (this.chain > 2) this.pop(b.x, (this.side ? this.floor : this.H) - 50, 'CHAIN LOST', C.violet);
         this.chain = this.yellows = 0;
         audio.drop();
         return false;
@@ -1323,7 +1660,7 @@ export class World {
     b.vy = Math.min(26, b.vy + 190 * dt);
     b.vx *= 1 - 0.7 * dt;
     b.x = clamp(b.x + b.vx * dt, 34, W - 34);
-    b.y = clamp(b.y + b.vy * dt, 110 + this.safeTop, this.H - 120 - this.safeBottom);
+    b.y = clamp(b.y + b.vy * dt, 110 + this.safeTop, this.side ? this.floor - 60 : this.H - 120 - this.safeBottom);
     if (p.dead <= 0 && Math.hypot(b.x - p.x, b.y - p.y) < 48) {
       this.catchBell(b);
       return false;
@@ -1331,7 +1668,8 @@ export class World {
     return b.gift > 0;
   }
   private updateMedals(dt: number) {
-    const p = this.player, { values, magnet, missDrop, charge } = TUNING.medal;
+    const p = this.player, { values, missDrop, charge } = TUNING.medal;
+    const magnet = TUNING.charms.magnet[p.charms[2]];
     this.medals = this.medals.filter((m) => {
       m.t += dt;
       const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
@@ -1344,8 +1682,13 @@ export class World {
         m.vx *= 1 - 1.5 * dt;
         m.vy = Math.min(105, m.vy + 230 * dt);
       }
-      m.x = clamp(m.x + m.vx * dt, 14, W - 14);
+      m.x = Math.min(m.x + m.vx * dt, W - 14);
       m.y += m.vy * dt;
+      if (this.side && m.y > this.floor - 12) {
+        // Gems settle on the ground and ride it off the left edge.
+        m.y = this.floor - 12;
+        m.vx = -this.scrollSpeed;
+      } else if (!this.side) m.x = Math.max(14, m.x);
       if (p.dead <= 0 && d < 30) {
         const worth = values[this.medalStep] * (m.big ? 2 : 1);
         this.addScore(worth);
@@ -1356,7 +1699,7 @@ export class World {
         audio.medal(this.medalStep);
         return false;
       }
-      if (m.y < this.H + 20) return true;
+      if (m.y < this.H + 20 && m.x > -15) return true;
       this.medalStep = Math.max(0, this.medalStep - missDrop);
       return false;
     });
@@ -1382,8 +1725,8 @@ export class World {
     if (this.mult > 1) this.multTimer = Math.min(TUNING.chain.timer, this.multTimer + chainTime);
     this.addScore(score * this.mult);
     this.addCharge(charge);
-    const a = Math.atan2(o.y - p.y - 9, o.x - p.x);
-    for (const k of [-0.5, 0, 0.5]) this.bit(p.x + Math.cos(a) * 14, p.y + 9 + Math.sin(a) * 14, Math.cos(a + k) * 170, Math.sin(a + k) * 170, C.cyan, 0.32, 5, 2);
+    const a = Math.atan2(o.y - p.cy, o.x - p.cx);
+    for (const k of [-0.5, 0, 0.5]) this.bit(p.cx + Math.cos(a) * 14, p.cy + Math.sin(a) * 14, Math.cos(a + k) * 170, Math.sin(a + k) * 170, C.cyan, 0.32, 5, 2);
     audio.graze(this.grazeRun);
   }
 
@@ -1395,8 +1738,9 @@ export class World {
       o.t += dt;
       o.rise -= dt;
       o.x += (o.vx + (o.sway ? Math.cos(o.t * 2.6 + o.sway) * 55 : 0)) * dt;
+      o.vy += o.fall * dt;
       o.y += o.vy * dt;
-      if (o.x < -20 || o.x > W + 20 || o.y < -30 || o.y > this.H + 20) {
+      if (o.x < -20 || o.x > W + 20 || o.y < (o.fall ? -400 : -30) || o.y > (this.side ? this.floor : this.H + 20)) {
         orbs.remove(i);
         continue;
       }
@@ -1407,7 +1751,7 @@ export class World {
         orbs.remove(i);
         continue;
       }
-      const dx = o.x - p.x, dy = o.y - p.y - 9;
+      const dx = o.x - p.cx, dy = o.y - p.cy;
       if (p.dead > 0 || p.inv > 0 || o.rise > 0 || this.quiet) continue;
       const near = dx * dx + dy * dy;
       if (near < R * R) {
@@ -1427,7 +1771,7 @@ export class World {
         for (let k = 60; k < this.H; k += 110) this.grid.blast(l.x + Math.cos(l.ang) * k, l.y + Math.sin(l.ang) * k, 9, 90);
       }
       if (l.t > l.warn + 0.06 && l.t < l.warn + l.dur - 0.1) {
-        const dx = p.x - l.x, dy = p.y + 9 - l.y;
+        const dx = p.cx - l.x, dy = p.cy - l.y;
         const along = dx * Math.cos(l.ang) + dy * Math.sin(l.ang), off = Math.abs(-dx * Math.sin(l.ang) + dy * Math.cos(l.ang));
         if (along > 0 && off < l.w * 0.4 + p.core) this.hurt();
       }
@@ -1452,15 +1796,19 @@ export class World {
     }
     for (const s of this.scars) {
       s.t += dt;
-      s.y += GROUND * this.scrollMul * dt;
+      if (this.side) s.x -= this.scrollSpeed * dt;
+      else s.y += this.scrollSpeed * dt;
     }
     this.scars = this.scars.filter((s) => s.t < TUNING.bomb.scorch);
     const { wake } = this.player;
-    for (const q of wake) q.y += 260 * dt;
+    for (const q of wake) {
+      if (this.side) q.x -= 260 * dt;
+      else q.y += 260 * dt;
+    }
     this.wakeT -= dt;
     if (this.wakeT <= 0 && this.player.dead <= 0) {
       this.wakeT = 1 / 60;
-      wake.unshift({ x: this.player.x, y: this.player.y + 24 });
+      wake.unshift(this.side ? { x: this.player.x - 24, y: this.player.y } : { x: this.player.x, y: this.player.y + 24 });
       if (wake.length > 22) wake.pop();
     }
     for (const s of this.waves) s.r += (s.max - s.r) * dt * 5 + 90 * dt;
@@ -1477,16 +1825,23 @@ export class World {
     g.drawImage(this.bg, -12, -12, W + 24, this.H + 24);
     // Strict layers, back to front. Danger is always nearer than decoration.
     // 1. Backdrop
-    this.scenery.drawGround(g, this.H);
+    if (this.side) {
+      this.scenery.drawFar(g, this.floor);
+      this.scenery.drawSky(g, this.H, this.busy);
+    } else this.scenery.drawGround(g, this.H);
     this.grid.draw(g, this.pal, this.busy);
+    if (this.side) this.scenery.drawFloor(g, this.floor, this.H);
     // 2. The ground plane and the bomb sight, then the shadows and wisps that
     //    separate it from the sky
     this.drawScars(g);
     for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawPad(g, e);
     for (const e of this.enemies) if (DEFS[e.kind].ground) this.drawEnemy(g, e);
     if (!this.quiet) this.player.drawReticle(g, this);
-    this.drawShadows(g);
-    this.scenery.drawSky(g, this.H, this.busy);
+    if (this.side) this.drawSideShadows(g);
+    else {
+      this.drawShadows(g);
+      this.scenery.drawSky(g, this.H, this.busy);
+    }
     // 3. Effects and the player's own fire: see-through, never in the way
     this.drawWaves(g);
     this.drawBits(g);
@@ -1502,7 +1857,13 @@ export class World {
     for (const c of this.clouds) this.drawCloud(g, c);
     for (const b of this.bells) this.drawBellEntity(g, b);
     // 5. The player
-    if (this.player.dead <= 0) drawTrail(g, this.player.wake, this.time);
+    if (this.player.dead <= 0 && !this.side) drawTrail(g, this.player.wake, this.time);
+    else if (this.player.dead <= 0) {
+      g.save();
+      g.rotate(Math.PI / 2); // trails are drawn for a ship pointing up
+      drawTrail(g, this.player.wake.map((q) => ({ x: q.y, y: -q.x })), this.time);
+      g.restore();
+    }
     this.player.draw(g, this);
     this.drawTag(g);
     // 6. Everything lethal, then the one point it can hit
@@ -1624,6 +1985,7 @@ export class World {
       g.translate(s.x, s.y);
       g.fillStyle = '#0a0420';
       g.globalAlpha = 0.5 * fade;
+      if (this.side) g.scale(1, 0.3);
       g.fill(reg(9, 27, s.rot, 0.72));
       g.strokeStyle = C.mint;
       g.lineWidth = 1.4;
@@ -1677,6 +2039,24 @@ export class World {
     }
     g.globalAlpha = 1;
   }
+  /** Side view: a pool of shade on the ground under each flyer, fainter the higher it is. */
+  private drawSideShadows(g: G) {
+    g.save();
+    g.fillStyle = '#080318';
+    const cast = (x: number, y: number, r: number) => {
+      const up = clamp((this.floor - y) / this.floor, 0, 1);
+      g.globalAlpha = 0.55 - up * 0.4;
+      g.beginPath();
+      g.ellipse(x, this.floor + 7, r * (0.75 + up * 0.5), 5, 0, 0, TAU);
+      g.fill();
+    };
+    for (const e of this.enemies) if (e.y < this.floor) cast(e.x, e.y, DEFS[e.kind].r);
+    for (const c of this.clouds) cast(c.x, c.y, 36);
+    for (const b of this.bells) cast(b.x, b.y, 20);
+    if (this.boss && this.boss.dying < 1.8) cast(this.boss.x, this.boss.y, 90);
+    if (this.player.dead <= 0) cast(this.player.x, this.player.y, 24);
+    g.restore();
+  }
   /** Faceted crystals: upright and cool, so never mistaken for round, hot bullets. */
   private drawMedal(g: G, m: Medal) {
     if (m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
@@ -1701,6 +2081,21 @@ export class World {
   }
   /** A dark, bolted-down pad under each ground target: square corners mean "bomb me". */
   private drawPad(g: G, e: Enemy) {
+    if (this.side) {
+      // Side view: the same square promise, as a plinth it stands on.
+      const w = DEFS[e.kind].r + 11;
+      g.save();
+      g.fillStyle = '#0d0828';
+      g.strokeStyle = DEFS[e.kind].color;
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.rect(e.x - w, this.floor - 3, w * 2, 13);
+      g.fill();
+      g.globalAlpha = 0.7;
+      g.stroke();
+      g.restore();
+      return;
+    }
     const r = DEFS[e.kind].r + 13, c = r * 0.32, k = TUNING.depth.groundScale;
     const p = poly(-r + c, -r, r - c, -r, r, -r + c, r, r - c, r - c, r, -r + c, r, -r, r - c, -r, -r + c);
     g.save();
@@ -1721,13 +2116,13 @@ export class World {
     const d = DEFS[e.kind], { groundScale, groundMute } = TUNING.depth;
     g.save();
     g.translate(e.x, e.y);
-    if (d.ground) g.scale(groundScale, groundScale);
+    if (d.ground && !this.side) g.scale(groundScale, groundScale);
     const s = Math.sin(e.sq * Math.PI) * 0.2, idle = Math.sin(e.t * 7) * 0.035;
     g.scale(1 + s + idle, 1 - s - idle);
     setFlash(e.flash > 0 ? 0.5 : 0);
     const wound = d.hp >= 4 ? woundOf(e.hp / d.hp) : 0;
     if (wound) setTint(HEAT, woundTint(wound, e.t), d.ground ? 0.8 : 1);
-    else if (d.ground) setTint(SLATE, groundMute, 0.8);
+    else if (d.ground && !this.side) setTint(SLATE, groundMute, 0.8);
     g.save();
     d.draw(g, e, this);
     g.restore();
@@ -1760,6 +2155,28 @@ export class World {
     const s = Math.sin(b.sq * Math.PI) * 0.28;
     g.scale(1.12 * (1 - s), 1.12 * (1 + s));
     drawBell(g, b.kind, b.t * 4);
+    if (b.locked) {
+      // Locked: a closed, steady ring and no "next colour" pip. Shots pass through.
+      g.strokeStyle = '#140c30';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.arc(0, 0, 33, 0, TAU);
+      g.stroke();
+      g.strokeStyle = b.kind ? C.white : BELLS[0].color;
+      g.lineWidth = 3;
+      g.stroke();
+      g.lineCap = 'butt';
+      g.lineWidth = 6;
+      g.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + Math.PI / 4;
+        g.moveTo(Math.cos(a) * 30, Math.sin(a) * 30);
+        g.lineTo(Math.cos(a) * 39, Math.sin(a) * 39);
+      }
+      g.stroke();
+      g.restore();
+      return;
+    }
     if (b.gift) {
       // Lost power: a turning dashed ring says "take me back".
       g.rotate(b.t * 1.5);
@@ -1773,8 +2190,9 @@ export class World {
       g.restore();
       return;
     }
+    if (b.kind >= COLORS) return g.restore();
     // Small pip: the colour one more hit will bring.
-    g.fillStyle = BELLS[(b.kind + 1) % BELLS.length].color;
+    g.fillStyle = BELLS[(b.kind + 1) % COLORS].color;
     g.beginPath();
     g.arc(0, 30, 3.4, 0, TAU);
     g.fill();
@@ -1783,6 +2201,8 @@ export class World {
   /** Where a falling bomb appears, and how big: it shrinks as it drops away from the ship. */
   private bombAt(b: Bomb): [x: number, y: number, size: number] {
     const { scaleFrom, scaleTo } = TUNING.bomb;
+    // Side view: thrown forward, then gravity takes over.
+    if (this.side) return [lerp(b.x0, b.x, b.t), lerp(b.y0, b.y, b.t * b.t), 1.05];
     return [lerp(b.x0, b.x, b.t), lerp(b.y0, b.y, b.t) - Math.sin(b.t * Math.PI) * 18, lerp(scaleFrom, scaleTo, b.t)];
   }
   private drawBombs(g: G) {

@@ -2,7 +2,7 @@ import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'boss' | null;
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'bay' | 'carnival' | 'boss' | null;
 
 interface Song {
   bpm: number;
@@ -40,6 +40,16 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
     bpm: 154, key: 57, chords: [3, 4, 2, 5, 3, 4, 0, 0],
     lead: ['a.a..9.7..5.7...', 'b.b..a.8..6.8...', '9.9..8.6..4.6...', 'c..b..9.7.......', 'a.a..9.7..a.c...', 'b.b..a.b..d.b...', 'e...b.9.7.9.b...', 'e.......7.7.7...'],
     bass: '00.70.0700.70.07', kick: 'x...x...x...x.x.', snare: '....x.......x.x.', hat: 'x.xxx.xxx.xxx.xx',
+  },
+  bay: {
+    bpm: 126, key: 62, chords: [0, 3, 0, 4, 5, 3, 4, 0],
+    lead: ['4...2.4.7...4...', '5...7.9.a.9.7...', '4...2.4.7.9.7...', '8...6...4.......', '9...9.7.5...7...', 'a.9.7...5.7.9...', '8.7.6...8...b...', '7.......4...7...'],
+    bass: '0...7.0.0...7.7.', kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
+  },
+  carnival: {
+    bpm: 148, key: 57, chords: [5, 2, 3, 0, 5, 2, 4, 4],
+    lead: ['9..b..c..b..9...', '8..9..b..9..6...', 'a..9..7..5..7...', '7..9..b..9..7...', '9..b..c..e..c...', 'b..9..8..9..b...', 'b..a..8..6..8...', '8.9.a.b.c.b.a.8.'],
+    bass: '0..7..0..7..0.7.', kick: 'x..x..x..x..x...', snare: '......x.....x...', hat: '..x..x..x..x..x.',
   },
   boss: {
     bpm: 162, key: 53, chords: [5, 5, 3, 4, 5, 5, 3, 2],
@@ -186,6 +196,8 @@ class Synth {
       [0, 4, 7, 11, 14, 19].forEach((s, i) => this.chime(b, hz(74 + s), 0.7, 0.12, t + i * 0.035, 2, 1.8));
     });
   }
+  /** A bell's colour clicking into place. */
+  lock() { this.play('lock', 0.1, (t, b) => { this.tone(b, 'triangle', 1050, 1050, 0.05, 0.14, t); this.tone(b, 'triangle', 1570, 1570, 0.08, 0.14, t + 0.05); }); }
   tink() { this.play('tink', 0.05, (t, b) => this.tone(b, 'triangle', 2100, 1700, 0.04, 0.035, t)); }
   block() { this.play('block', 0.07, (t, b) => this.chime(b, 1900, 0.08, 0.05, t, 1.41, 1)); }
   shield() { this.play('shield', 0.05, (t, b) => { this.tone(b, 'sawtooth', 300, 900, 0.16, 0.08, t); this.chime(b, 660, 0.5, 0.18, t, 1.5, 3); }); }

@@ -52,9 +52,11 @@ const PALETTES: Palette[] = [
   { top: '#1e173b', bottom: '#45296f', glowA: '#7a4bb5', glowB: '#b8628f', grid: '#8f78e8', hot: '#8dffd0', decorA: '#7dffc0', decorB: '#ffc09a' },
   { top: '#14243f', bottom: '#17586b', glowA: '#1f8a94', glowB: '#38679f', grid: '#4fbfd0', hot: '#ffb09f', decorA: '#ff8f7d', decorB: '#ffe85c' },
   { top: '#2b1240', bottom: '#6b1f5f', glowA: '#a82f84', glowB: '#5b2f9e', grid: '#e068c4', hot: '#c6ff5e', decorA: '#c6ff5e', decorB: '#5ff2ff' },
+  { top: '#2a2a66', bottom: '#a3567c', glowA: '#5a62b8', glowB: '#c9786f', grid: '#8f9cf0', hot: '#ffe85c', decorA: '#5ff2ff', decorB: '#ffc09a' },
+  { top: '#0d1236', bottom: '#33307c', glowA: '#3f3a96', glowB: '#6a3f94', grid: '#7a86e8', hot: '#ffc09a', decorA: '#ffe85c', decorB: '#ff6fd0' },
 ];
-export function palette(stage: number, loop: number): Palette {
-  const p = PALETTES[stage];
+export function palette(look: number, loop: number): Palette {
+  const p = PALETTES[look];
   if (!loop) return p;
   const o = { ...p };
   for (const k of Object.keys(o) as (keyof Palette)[]) o[k] = shift(p[k], loop * 32, 1 + Math.min(loop, 4) * 0.15);

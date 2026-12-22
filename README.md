@@ -35,7 +35,9 @@ Dragging with the mouse works too.
 
 Shoot a cloud to free a bell. Each hit from the main cannon bounces the bell and
 moves it to the next colour; the dot below it shows what comes next, and a bright
-halo means it can be hit again. Only the small glowing core of your ship can be hurt.
+halo means it can be hit again. **Fly close and the bell locks:** a white ring closes
+around it, your shots pass through, and its colour is yours to catch. Back off and it
+unlocks. Only the small glowing core of your ship can be hurt.
 
 | Bell | Effect |
 | --- | --- |
@@ -44,6 +46,21 @@ halo means it can be hit again. Only the small glowing core of your ship can be 
 | White | Twin, then spread shot |
 | Green | Wingman, up to 2 |
 | Red | Shield that absorbs 3 hits |
+
+Badges with a white rim bounce like bells but never change. Each has two levels, and
+they last for the whole run.
+
+| Badge | Effect |
+| --- | --- |
+| Orange | Rapid fire |
+| Lime | Bigger, stronger bombs |
+| Pink | Gems fly to you from further away |
+
+## Stages
+
+Five stages alternate between flying up and flying sideways: Pastel Playground, Toy Box
+Bay (sideways), Origami Skyway, Moonlit Carnival (sideways) and Neon Candy Factory. In the
+sideways stages you see the world from the side, and bombs drop onto the ground below.
 
 ## Scoring and power
 
@@ -59,10 +76,13 @@ halo means it can be hit again. Only the small glowing core of your ship can be 
 | File | Holds |
 | --- | --- |
 | `src/config.ts` | **Every balance number worth tweaking after a playtest** |
+| `src/course.ts` | The running order: each stage's name, direction, look and music |
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |
-| `src/bosses.ts` | The three bosses and their attack patterns |
-| `src/minibosses.ts` | The three mid-stage bosses |
+| `src/bosses.ts` | The boss life cycle, and the three top-down bosses |
+| `src/sidebosses.ts` | Bosses and mid-bosses of the sideways stages |
+| `src/roster.ts` | Which boss guards which stage, and boss health |
+| `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
 | `src/scenery.ts` | Scrolling terrain, and the wisps between ground and sky |
 | `src/cosmetics.ts` | Hangar catalogue, ships, trails, wingman formations |
@@ -83,6 +103,7 @@ halo means it can be hit again. Only the small glowing core of your ship can be 
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.
 - **Shots from the ground climb first.** Small and dim, they can't hurt you; at full size they can.
 - **Damage shows on the body.** Big enemies and bosses pale and crack below 50% health, and flicker below 20%.
+- **Sideways stages keep the same promises.** Ground targets stand on dark plinths, and flyers cast shade on the ground line.
 - **The HUD stays in the top band**, where the ship can't fly.
 
 ### Tuning
@@ -93,7 +114,8 @@ loss, extra ships, mid-boss health, shard rates and haptics all live there. Beyo
 - **Waves:** each stage is a list of timed calls in `src/stages.ts`.
 - **Enemy health and score:** `DEFS` in `src/entities.ts`.
 - **Overall bullet speed:** `World.speedMul` in `src/entities.ts`.
-- **Boss health:** `BOSS_HP` in `src/bosses.ts`.
+- **Boss health:** `BOSS_HP` in `src/roster.ts`.
+- **Bell lock distance and upgrade strength:** `bell` and `charms` in `src/config.ts`.
 - **Starting ships:** `START_LIVES` in `src/entities.ts`.
 - **Hangar prices:** `CATALOG` in `src/cosmetics.ts`.
 

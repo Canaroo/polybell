@@ -19,6 +19,18 @@ export const TUNING = {
     wispSpeed: 1.32,
     wispAlpha: 0.13,
   },
+  /** Flying this close to a bell locks its colour; past `release` it unlocks. */
+  bell: { lock: 185, release: 215 },
+  /** Fixed upgrades, by level (0 = not collected yet). They last for the whole run. */
+  charms: {
+    /** Seconds between cannon shots. */
+    rapid: [0.12, 0.103, 0.09],
+    blast: [40, 58, 76],
+    blastDamage: [2, 3, 4],
+    magnet: [120, 210, 330],
+  },
+  /** Side-view stages: scroll speed, and how far above the edge the ground sits. */
+  side: { speed: 72, ground: 88 },
   /** The falling bomb. Visual only: flight time and aim are unchanged. */
   bomb: { scaleFrom: 1.2, scaleTo: 0.5, shadowX: 30, shadowY: 44, scorch: 2.6 },
   /** Shots from the ground climb for this long before they can touch you. */
@@ -34,7 +46,6 @@ export const TUNING = {
     /** Worth of each medal while you keep catching them; a miss drops `missDrop` steps. */
     values: [100, 200, 300, 500, 800, 1000, 1500, 2000, 3000],
     missDrop: 3,
-    magnet: 120,
     charge: 0.016,
   },
   /** The panic button. `bonus` pays for finishing a stage without it. */
@@ -52,7 +63,7 @@ export const TUNING = {
     cloudEvery: 3,
   },
 
-  midBoss: { hp: [58, 72, 85], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
+  midBoss: { hp: [58, 46, 72, 58, 85], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
 
   /** Star Shards: one per `score` points, one per `medals` caught. */
   shards: { score: 6000, medals: 5 },

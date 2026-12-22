@@ -1,6 +1,5 @@
 import { audio } from './audio';
-import { BOSSES, BOSS_HP } from './bosses';
-import { midBoss } from './minibosses';
+import { midBoss, stageBoss } from './roster';
 import { W, type Enemy, type Kind, type World } from './entities';
 
 interface Cue { t: number; run(w: World): void; heavy?: { x: number; ground: boolean } }
@@ -20,7 +19,7 @@ class Timeline {
         t: t + i * gap,
         heavy: HEAVY.has(kind) && (i === 0 || gap > 0) ? { x, ground: kind === 'factory' } : undefined,
         run: (w) => {
-          const e = w.spawn(kind, x);
+          const e = w.enter(kind, x);
           tweak?.(e, i);
         },
       });
@@ -30,6 +29,17 @@ class Timeline {
   clouds(...at: [t: number, x: number][]) {
     for (const [t, x] of at) this.cues.push({ t, run: (w) => w.addCloud(x * W) });
     return this;
+  }
+  /** A fixed upgrade: 5 rapid fire, 6 big bombs, 7 gem magnet. */
+  charm(t: number, kind: number, x: number) {
+    this.cues.push({ t, run: (w) => w.addCharm(kind, x * W) });
+    return this;
+  }
+  // Side view: positions run from the top of the sky (0) to the ground (1).
+  gulls(t: number, n: number, x: number, shooter = 0) {
+    return this.wave(t, 'gull', n, 0.38, x, x, (e, i) => {
+      if (shooter && i % shooter === 0) e.cd = 0.9;
+    });
   }
   /** Darts that bounce between the walls. Every `shooter`-th one fires. */
   darts(t: number, n: number, x: number, dir: number, shooter = 0, speed = 150) {
@@ -73,6 +83,7 @@ function playground() {
     .clouds([23, 0.25], [25, 0.75])
     .darts(25, 6, 0.1, 1, 3)
     .darts(27, 6, 0.9, -1, 3)
+    .charm(29, 5, 0.5)
     .tanks(31, 3, 0.25, 0.75)
     .wave(33, 'puff', 2, 0.6, 0.25, 0.75)
     .clouds([36, 0.5], [41, 0.3])
@@ -105,6 +116,7 @@ function skyway() {
     .planes(29, 7, 0.08)
     .planes(32, 7, 0.92)
     .clouds([34, 0.5], [39, 0.75])
+    .charm(34, 6, 0.35)
     .wave(35, 'puff', 2, 0.4, 0.25, 0.75)
     .wave(37, 'tile', 3, 0.6, 0.25, 0.75)
     .wave(41, 'factory', 1, 0, 0.6)
@@ -132,6 +144,7 @@ function factory() {
     .caterpillar(18, 0.3, 120, 7)
     .caterpillar(20, 0.7, -120, 7)
     .clouds([24, 0.7], [28, 0.4])
+    .charm(22, 5, 0.5)
     .wave(25, 'heart', 4, 0.7, 0.85, 0.15)
     .wave(28, 'factory', 1, 0, 0.35)
     .wave(30, 'guard', 2, 0.5, 0.3, 0.7)
@@ -153,11 +166,74 @@ function factory() {
     .done();
 }
 
+/** Side view. Fish and brollies take a spot along the ground or sky; the rest take a height. */
+function bay() {
+  return new Timeline()
+    .clouds([0.4, 0.4], [2.4, 0.65], [5, 0.25])
+    .gulls(3, 5, 0.3)
+    .gulls(6, 5, 0.7)
+    .wave(9, 'crab', 2, 1.4, 0.5)
+    .wave(11, 'fish', 2, 1, 0.85, 0.6)
+    .clouds([12, 0.3], [15, 0.6])
+    .charm(14, 7, 0.3)
+    .wave(16, 'balloon', 1, 0, 0.35)
+    .gulls(19, 6, 0.6, 3)
+    .wave(22, 'fish', 3, 0.8, 0.9, 0.5)
+    .clouds([23, 0.25], [26, 0.5])
+    .wave(25, 'popper', 2, 1.6, 0.5)
+    .wave(28, 'balloon', 2, 0.8, 0.2, 0.6)
+    .gulls(33, 6, 0.25, 3)
+    .wave(35, 'crab', 3, 1, 0.5)
+    .clouds([36, 0.6], [40, 0.3])
+    .wave(39, 'factory', 1, 0, 0.5)
+    .midBoss(43.5)
+    .gulls(44.5, 7, 0.2, 3)
+    .gulls(46, 7, 0.75, 3)
+    .clouds([47, 0.4], [50, 0.65])
+    .wave(49, 'fish', 4, 0.7, 0.92, 0.45)
+    .charm(50, 6, 0.4)
+    .wave(52, 'popper', 2, 1.4, 0.5)
+    .wave(54, 'balloon', 2, 0.6, 0.65, 0.25)
+    .clouds([56, 0.35])
+    .wave(58, 'crab', 2, 1, 0.5)
+    .done();
+}
+
+function carnival() {
+  return new Timeline()
+    .clouds([0.4, 0.5], [2.2, 0.25])
+    .wave(3, 'kite', 4, 0.5, 0.45)
+    .wave(7, 'brolly', 3, 0.7, 0.5, 0.9)
+    .wave(10, 'popper', 2, 1.5, 0.5)
+    .clouds([10, 0.65], [13, 0.3])
+    .wave(13, 'heart', 3, 0.7, 0.2, 0.8)
+    .charm(16, 5, 0.3)
+    .wave(17, 'balloon', 2, 0.7, 0.25, 0.65)
+    .wave(20, 'kite', 5, 0.45, 0.55)
+    .clouds([22, 0.4], [26, 0.6])
+    .wave(24, 'crab', 3, 0.9, 0.5)
+    .wave(26, 'brolly', 4, 0.5, 0.92, 0.45)
+    .wave(30, 'factory', 1, 0, 0.5)
+    .wave(33, 'fish', 3, 0.7, 0.9, 0.55)
+    .clouds([35, 0.3], [40, 0.55])
+    .wave(36, 'kite', 6, 0.4, 0.4)
+    .wave(39, 'popper', 2, 1.2, 0.5)
+    .midBoss(43.5)
+    .wave(44.5, 'brolly', 4, 0.5, 0.5, 0.95)
+    .clouds([47, 0.35], [51, 0.6])
+    .wave(48, 'balloon', 3, 0.6, 0.15, 0.7)
+    .charm(50, 7, 0.4)
+    .wave(52, 'heart', 4, 0.5, 0.8, 0.15)
+    .wave(54, 'popper', 3, 1, 0.5)
+    .wave(57, 'kite', 7, 0.36, 0.5)
+    .clouds([58, 0.4])
+    .wave(60, 'crab', 3, 0.8, 0.5)
+    .done();
+}
+
 export const STAGES = [
-  { name: 'PASTEL PLAYGROUND', build: playground },
-  { name: 'ORIGAMI SKYWAY', build: skyway },
-  { name: 'NEON CANDY FACTORY', build: factory },
-] as const;
+  playground, bay, skyway, carnival, factory,
+];
 
 /** Walks a timeline, then raises the alarm and brings on the boss. */
 export class StageRunner {
@@ -170,7 +246,7 @@ export class StageRunner {
 
   /** Boss Rush skips the waves and shortens the alarm. */
   constructor(private stage: number, private loop: number, rush = false) {
-    this.cues = rush ? [] : STAGES[stage].build();
+    this.cues = rush ? [] : STAGES[stage]();
     if (rush) this.warning = 0.8;
   }
   /** Heavy arrivals in the next moment: where, and how close (1 = far off, 0 = now). */
@@ -202,7 +278,7 @@ export class StageRunner {
     this.warning += dt;
     if (before < 1.2 && this.warning >= 1.2) audio.warn();
     if (this.warning < 2.6) return false;
-    w.boss = new BOSSES[this.stage](BOSS_HP[this.stage], this.loop);
+    w.boss = stageBoss(this.stage, this.loop);
     return true;
   }
 }

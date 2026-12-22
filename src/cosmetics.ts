@@ -51,9 +51,10 @@ const shades = Object.fromEntries(
   }),
 );
 
-export function drawShip(g: G, t: number, tilt: number, sq: number, speed: number, id = save.ship) {
+export function drawShip(g: G, t: number, tilt: number, sq: number, speed: number, id = save.ship, side = false) {
   const s = SHIPS[id] ?? SHIPS.rocket;
   g.save();
+  if (side) g.rotate(Math.PI / 2);
   g.transform(1, tilt * 0.12, 0, 1, 0, 0);
   g.scale((1 - Math.abs(tilt) * 0.22) * (1 + sq * 0.18), 1 - sq * 0.15);
   for (const k of [-1, 1]) {
@@ -67,8 +68,9 @@ export function drawShip(g: G, t: number, tilt: number, sq: number, speed: numbe
   neon(g, s.hull, s.main, 3, mix(s.main, '#4a4ab0', 0.45));
   g.translate(0, s.dome);
   neon(g, DOME, C.white, 2, '#33306f');
-  g.translate(tilt * 2, -2);
-  face(g, 8, 'smile', t, tilt);
+  if (side) g.rotate(-Math.PI / 2); // the pilot stays upright
+  g.translate(side ? 2 : tilt * 2, side ? 0 : -2);
+  face(g, 8, 'smile', t, side ? 1 : tilt);
   g.restore();
 }
 export const drawWingman = (g: G) => neon(g, MINI, C.mint, 2.4);

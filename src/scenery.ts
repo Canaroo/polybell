@@ -33,18 +33,23 @@ export class Scenery {
   private strips: HTMLCanvasElement[] = [];
   private pal!: Palette;
   private stage = 0;
+  private side = false;
+  /** Side view: hills far off, nearer buildings, and the ground itself. */
+  private bands: { img: HTMLCanvasElement; h: number; speed: number; x: number; drop: number }[] = [];
   /** Canvas pixels per unit the terrain was baked for. */
   private baked = 0;
   private wisps: { img: HTMLCanvasElement; x: number; y: number; s: number }[] = [];
   private streaks: { x: number; y: number; h: number }[] = [];
   private ground = 0;
+  private travel = 0;
   private sky = 0;
 
-  bake(p: Palette, stage: number) {
+  bake(p: Palette, look: number, side: boolean) {
     this.pal = p;
-    this.stage = stage;
+    this.stage = look;
+    this.side = side;
     this.baked = 0;
-    const r = seeded(stage * 31 + 5);
+    const r = seeded(look * 31 + 5);
     const sprites = [0, 1, 2].map(() => {
       const [c, g] = canvas(240, 130, 1);
       g.fillStyle = '#ffffff';
@@ -72,7 +77,34 @@ export class Scenery {
       return c;
     });
   }
+  private bakeBands(k: number) {
+    this.baked = k;
+    const paint = this.stage === 3 ? BAY : CARNIVAL, r = seeded(this.stage * 53 + 7);
+    this.bands = paint.map(({ h, speed, drop, draw }) => {
+      const [img, g] = canvas(TILE, h, k);
+      draw(g, this.pal, r, h);
+      return { img, h, speed, drop, x: 0 };
+    });
+  }
+  /** Everything behind the fight in a side view; `floor` is the ground line. */
+  drawFar(g: G, floor: number) {
+    this.drawBands(g, floor, 0, -1);
+  }
+  drawFloor(g: G, floor: number, H: number) {
+    g.fillStyle = this.stage === 3 ? '#2b2050' : '#151540';
+    g.fillRect(-10, floor, W + 20, H - floor + 10);
+    this.drawBands(g, floor, -1);
+  }
+  private drawBands(g: G, floor: number, from: number, to?: number) {
+    const k = g.getTransform().a;
+    if (k !== this.baked) this.bakeBands(k);
+    for (const b of this.bands.slice(from, to)) {
+      const x = -((this.travel * b.speed) % TILE), y = Math.round((floor + b.drop) * k) / k;
+      for (const at of [x, x + TILE]) if (at < W) g.drawImage(b.img, Math.round(at * k) / k, y, b.img.width / k, b.img.height / k);
+    }
+  }
   update(dt: number, speed: number) {
+    this.travel += speed * dt;
     this.ground = (this.ground + speed * dt) % (STRIP * COUNT);
     this.sky = (this.sky + speed * TUNING.depth.wispSpeed * dt) % 1700;
   }
@@ -88,6 +120,15 @@ export class Scenery {
     const a = TUNING.depth.wispAlpha * (1 - busy * 0.6);
     g.save();
     g.globalAlpha = a;
+    if (this.side) {
+      // Side view: the wisps are high, thin cloud, slipping past behind the ship.
+      for (const w of this.wisps) {
+        const x = W + 160 - ((w.y + this.sky) % 1020);
+        g.drawImage(w.img, x - 120 * w.s, 80 + (w.x / W) * H * 0.6, 240 * w.s, 100 * w.s);
+      }
+      g.restore();
+      return;
+    }
     for (const w of this.wisps) {
       const y = ((w.y + this.sky) % 1700) - 150;
       if (y < H) g.drawImage(w.img, w.x - 120 * w.s, y, 240 * w.s, 130 * w.s);
@@ -108,6 +149,157 @@ export class Scenery {
 }
 
 type Rand = () => number;
+/** Width of one repeating stretch of side-view scenery. */
+const TILE = 900;
+interface Band { h: number; speed: number; drop: number; draw(g: G, p: Palette, r: Rand, h: number): void }
+/** Draws a thing twice where needed, so the tile repeats without a seam. */
+function wrap(g: G, x: number, reach: number, fn: () => void) {
+  for (const at of [x, x - TILE, x + TILE]) {
+    if (at + reach < 0 || at - reach > TILE) continue;
+    g.save();
+    g.translate(at, 0);
+    fn();
+    g.restore();
+  }
+}
+/** A rolling skyline built from whole sine waves, so both ends meet. */
+function ridge(g: G, h: number, base: number, waves: [n: number, size: number, shift: number][], fill: string, edge: string, a: number) {
+  const p = new Path2D();
+  const y = (x: number) => base - waves.reduce((s, [n, size, shift]) => s + Math.sin((x / TILE) * n * TAU + shift) * size, 0);
+  p.moveTo(0, h);
+  for (let x = 0; x <= TILE; x += 10) p.lineTo(x, y(x));
+  p.lineTo(TILE, h);
+  g.fillStyle = fill;
+  g.globalAlpha = a;
+  g.fill(p);
+  g.strokeStyle = edge;
+  g.lineWidth = 1.6;
+  g.globalAlpha = 0.3;
+  g.beginPath();
+  for (let x = -10; x <= TILE + 10; x += 10) g.lineTo(x, y(x));
+  g.stroke();
+}
+const shape = (g: G, p: Path2D, col: string, fill = 0.14, line = 0.3) => {
+  g.fillStyle = g.strokeStyle = col;
+  g.lineWidth = 1.5;
+  g.globalAlpha = fill;
+  g.fill(p);
+  g.globalAlpha = line;
+  g.stroke(p);
+};
+/** The strip you bomb: a bright lip, then studs or planks receding below it. */
+function turf(g: G, p: Palette, h: number, studs: boolean) {
+  g.fillStyle = p.grid;
+  g.globalAlpha = 0.16;
+  g.fillRect(0, 0, TILE, 16);
+  g.fillStyle = p.decorA;
+  g.globalAlpha = 0.75;
+  g.fillRect(0, 0, TILE, 2.5);
+  for (let x = 0; x < TILE; x += 45) {
+    g.fillStyle = (x / 45) % 2 ? p.decorA : p.decorB;
+    g.globalAlpha = 0.1;
+    if (studs) {
+      g.beginPath();
+      g.roundRect(x + 8, 24, 29, 14, 7);
+      g.roundRect(x + 30, 52, 29, 12, 6);
+      g.fill();
+    } else g.fill(poly(x, 16, x + 22, 16, x + 4, h, x - 26, h));
+  }
+}
+/** Side stage 1: a bay of toy boats, block castles and paper sails. */
+const BAY: Band[] = [
+  {
+    h: 260, speed: 0.18, drop: -258,
+    draw(g, p, _r, h) {
+      // A low sun, striped like a beach ball, sets the horizon.
+      g.fillStyle = p.decorB;
+      for (let i = 0; i < 6; i++) {
+        g.globalAlpha = 0.2 - i * 0.022;
+        g.beginPath();
+        g.arc(640, 170, 92 - i * 14, Math.PI, 0);
+        g.fill();
+      }
+      ridge(g, h, 178, [[2, 22, 0], [5, 9, 1]], '#3a3a86', p.grid, 0.55);
+    },
+  },
+  {
+    h: 170, speed: 0.5, drop: -168,
+    draw(g, p, r, h) {
+      for (let i = 0; i < 6; i++) {
+        const x = i * 150 + r() * 50, s = 0.8 + r() * 0.5, castle = i % 3 === 1;
+        wrap(g, x, 80, () => {
+          g.translate(0, h - 30);
+          g.scale(s, s);
+          if (castle) {
+            shape(g, poly(-46, 0, -46, -44, -30, -44, -30, -62, -14, -62, -14, -44, 14, -44, 14, -76, 34, -76, 34, 0), p.decorA);
+            shape(g, poly(8, -76, 24, -104, 40, -76), p.decorB);
+          } else {
+            shape(g, poly(-34, -10, 34, -10, 22, 10, -22, 10), p.decorB);
+            shape(g, poly(-2, -14, -2, -72, -34, -14), p.decorA);
+            shape(g, poly(4, -14, 4, -62, 28, -14), '#ffffff', 0.1, 0.22);
+          }
+        });
+      }
+      ridge(g, h, 146, [[9, 5, 0]], '#3c4a9a', p.decorA, 0.8);
+    },
+  },
+  { h: 90, speed: 1, drop: 0, draw: (g, p, _r, h) => turf(g, p, h, false) },
+];
+/** Side stage 2: a night fairground, with a big wheel turning past. */
+const CARNIVAL: Band[] = [
+  {
+    h: 420, speed: 0.12, drop: -418,
+    draw(g, p, r, h) {
+      g.fillStyle = '#ffffff';
+      for (let i = 0; i < 60; i++) {
+        g.globalAlpha = 0.15 + r() * 0.35;
+        g.beginPath();
+        g.arc(r() * TILE, r() * 300, 0.8 + r() * 1.1, 0, TAU);
+        g.fill();
+      }
+      ridge(g, h, 368, [[3, 20, 2], [7, 7, 0]], '#20205c', p.grid, 0.75);
+    },
+  },
+  {
+    h: 330, speed: 0.45, drop: -328,
+    draw(g, p, _r, h) {
+      wrap(g, 230, 130, () => {
+        g.translate(0, h - 155);
+        shape(g, poly(0, 0, -52, 155, -40, 155, 0, 14, 40, 155, 52, 155), p.grid, 0.1, 0.28);
+        g.lineWidth = 2;
+        g.strokeStyle = p.decorB;
+        for (const s of [118, 100]) {
+          g.globalAlpha = 0.34;
+          g.stroke(reg(12, s));
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * TAU;
+          g.globalAlpha = 0.2;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(a) * 118, Math.sin(a) * 118);
+          g.stroke();
+          g.save();
+          g.translate(Math.cos(a) * 118, Math.sin(a) * 118 + 9);
+          shape(g, reg(6, 11), i % 2 ? p.decorA : p.decorB, 0.3, 0.45);
+          g.restore();
+        }
+      });
+      for (const [x, s, col] of [[470, 1, p.decorB], [610, 0.75, p.decorA], [780, 1.15, '#5ff2ff']] as const) {
+        wrap(g, x, 90, () => {
+          g.translate(0, h - 16);
+          g.scale(s, s);
+          for (let i = 0; i < 4; i++) shape(g, poly(-60 + i * 30, 0, -30 + i * 30, 0, -22 + i * 22, -58, -44 + i * 22, -58), i % 2 ? '#ffffff' : col, 0.12, 0.2);
+          shape(g, poly(-50, -58, 50, -58, 0, -104), col, 0.18, 0.4);
+          shape(g, poly(0, -104, 0, -122, 16, -114), p.decorA, 0.4, 0.5);
+        });
+      }
+      ridge(g, h, h - 14, [[6, 4, 0]], '#1c1c54', p.grid, 0.9);
+    },
+  },
+  { h: 90, speed: 1, drop: 0, draw: (g, p, _r, h) => turf(g, p, h, true) },
+];
+
 /** A road that leaves each strip where the next one picks it up. */
 function road(g: G, p: Palette, r: Rand, x: number, wide: number) {
   const bend = x + (r() - 0.5) * 150, path = new Path2D();
