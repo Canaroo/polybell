@@ -88,6 +88,10 @@ canvas#game {
   justify-content: flex-start;
   padding-top: calc(100% * 0.86);
 }
+.menu.title.tall {
+  padding-top: calc(100% * 0.76);
+  gap: calc(14 * var(--u));
+}
 .menu.panel {
   background: rgba(24, 14, 54, 0.74);
 }
@@ -121,55 +125,8 @@ canvas#game {
 .line.tiny {
   --h: 12;
 }
-.menu.hangar {
+.row {
   gap: calc(9 * var(--u));
-}
-.menu.hangar .head {
-  margin-bottom: 0;
-}
-.menu.hangar .row {
-  gap: calc(9 * var(--u));
-}
-.menu.hangar .btn {
-  margin-top: calc(10 * var(--u));
-}
-.line.shelf {
-  color: #c9bdf5;
-  margin-top: calc(7 * var(--u));
-}
-#ui .cell {
-  width: calc(107 * var(--u));
-  min-height: 44px;
-  padding: calc(4 * var(--u)) 0 calc(8 * var(--u));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(6 * var(--u));
-  background: rgba(70, 56, 138, 0.5);
-  border: calc(2 * var(--u)) solid transparent;
-  border-radius: calc(14 * var(--u));
-}
-.cell canvas {
-  width: calc(100 * var(--u));
-  height: calc(75 * var(--u));
-}
-.cell .price {
-  color: #c9bdf5;
-}
-#ui .cell.on {
-  border-color: var(--cyan);
-}
-.cell.on .price {
-  color: var(--cyan);
-}
-.cell.can .price {
-  color: var(--lemon);
-}
-.cell.locked canvas {
-  opacity: 0.4;
-}
-#ui .cell:active {
-  background: rgba(95, 242, 255, 0.3);
 }
 .row {
   display: flex;
@@ -248,6 +205,73 @@ canvas#game {
   justify-self: end;
 }
 
+.line.danger {
+  color: #ff8aa6;
+}
+.legend.gems {
+  align-items: center;
+  gap: calc(10 * var(--u));
+}
+.legend.gems canvas {
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+}
+.legend.gems .line {
+  width: auto;
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: calc(14 * var(--u)) calc(12 * var(--u));
+}
+#ui .stages .btn {
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  min-width: max(44px, calc(82 * var(--u)));
+  padding: calc(11 * var(--u)) 0 calc(9 * var(--u));
+}
+.pips {
+  display: flex;
+  gap: calc(3 * var(--u));
+}
+.pips svg {
+  width: calc(15 * var(--u));
+  fill: rgba(16, 9, 40, 0.55);
+}
+.pips svg.won {
+  fill: var(--lemon);
+}
+.stars {
+  display: flex;
+  gap: calc(18 * var(--u));
+}
+.stars > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  width: calc(170 * var(--u));
+  color: #c9bdf5;
+}
+.stars > div > svg {
+  width: calc(64 * var(--u));
+  fill: rgba(16, 9, 40, 0.5);
+  stroke: #7a6bb8;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.stars > .had > svg {
+  stroke: var(--lemon);
+}
+.stars .won {
+  color: var(--white);
+}
+.stars > .won > svg {
+  fill: var(--lemon);
+  stroke: #fff;
+  filter: drop-shadow(0 0 calc(10 * var(--u)) var(--lemon));
+}
+
 /* The two corner buttons: at least 44px on touch, with a gap between and to the edge. */
 #ui .icon {
   --size: calc(44 * var(--u));
@@ -275,7 +299,7 @@ canvas#game {
   }
 }
 #ui .icon svg,
-.bomb svg:first-child {
+.bomb > svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
@@ -322,14 +346,63 @@ canvas#game {
   transition: opacity 0.15s, transform 0.1s, background 0.1s;
   --h: 13;
 }
-.bomb svg:first-child {
+.bomb > svg {
   width: 56%;
 }
+/* The Star Burst meter: gems fly in, it fills from the bottom, and lights up when full. */
 #ui .burst {
+  --full: 0%;
   right: auto;
-  left: max(calc(18 * var(--u)), 14px);
-  color: var(--cyan);
+  left: max(calc(14 * var(--u)), 10px);
+  bottom: calc(var(--sb) + max(calc(18 * var(--u)), 14px));
+  width: max(calc(76 * var(--u)), 58px);
+  color: #b9a0ff;
+  overflow: hidden;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  #ui .burst {
+    width: max(calc(96 * var(--u)), 64px);
+  }
+}
+.burst .fill {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--full);
+  background: rgba(95, 242, 255, 0.42);
+  border-top: 2px solid var(--cyan);
+  transition: height 0.15s;
+}
+.burst .star {
+  fill: rgba(16, 9, 40, 0.35);
+}
+#ui .burst.ready .star {
+  fill: var(--lemon);
+}
+.burst .star,
+.burst span {
+  position: relative;
+}
+.burst span {
+  display: none;
+}
+#ui .burst.ready {
+  color: var(--white);
+  border-color: var(--cyan);
+  opacity: 1;
+  cursor: pointer;
   animation: ready 0.7s ease-in-out infinite alternate;
+}
+.burst.ready .key {
+  display: block;
+}
+@media (pointer: coarse) {
+  .burst.ready .key {
+    display: none;
+  }
+  .burst.ready .tap {
+    display: block;
+  }
 }
 @keyframes ready {
   to {
@@ -361,10 +434,18 @@ canvas#game {
 #cabinet.gutter #ui .burst {
   right: auto;
   left: -78px;
+  width: 68px;
 }
 .gutter .menu.title {
   padding-top: 76%;
   gap: calc(12 * var(--u));
+}
+.gutter .menu.title.tall {
+  padding-top: 66%;
+  gap: calc(6 * var(--u));
+}
+.gutter .menu.title.tall .line {
+  display: none;
 }
 .gutter #ui .menu.title .btn {
   min-height: 40px;

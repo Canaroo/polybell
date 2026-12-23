@@ -69,7 +69,7 @@ export class Scenery {
   /** Baking at the exact screen scale turns the whole ground into plain pixel copies. */
   private bakeGround(k: number) {
     const r = seeded(this.stage * 97 + 11);
-    const paint = [town, canyon, candyWorks][this.stage];
+    const paint = LAND[this.stage];
     this.baked = k;
     this.strips = Array.from({ length: COUNT }, (_, i) => {
       const [c, g] = canvas(W, STRIP, k);
@@ -79,7 +79,7 @@ export class Scenery {
   }
   private bakeBands(k: number) {
     this.baked = k;
-    const paint = this.stage === 3 ? BAY : CARNIVAL, r = seeded(this.stage * 53 + 7);
+    const paint = VISTA[this.stage].bands, r = seeded(this.stage * 53 + 7);
     this.bands = paint.map(({ h, speed, drop, draw }) => {
       const [img, g] = canvas(TILE, h, k);
       draw(g, this.pal, r, h);
@@ -91,7 +91,7 @@ export class Scenery {
     this.drawBands(g, floor, 0, -1);
   }
   drawFloor(g: G, floor: number, H: number) {
-    g.fillStyle = this.stage === 3 ? '#2b2050' : '#151540';
+    g.fillStyle = VISTA[this.stage].soil;
     g.fillRect(-10, floor, W + 20, H - floor + 10);
     this.drawBands(g, floor, -1);
   }
@@ -416,3 +416,178 @@ function candyWorks(g: G, p: Palette, r: Rand, i: number) {
     g.stroke();
   }
 }
+
+/** Side stage 3: the bottom of the bath, with coral sponges and a chain to the plug. */
+const REEF: Band[] = [
+  {
+    h: 300, speed: 0.16, drop: -298,
+    draw(g, p, r, h) {
+      g.fillStyle = '#ffffff';
+      for (let i = 0; i < 7; i++) {
+        const x = i * 130 + r() * 40;
+        g.globalAlpha = 0.045;
+        g.fill(poly(x, 0, x + 46, 0, x + 6, h, x - 60, h));
+      }
+      ridge(g, h, 220, [[2, 26, 1], [6, 8, 0]], '#1b5a78', p.grid, 0.6);
+    },
+  },
+  {
+    h: 190, speed: 0.5, drop: -188,
+    draw(g, p, r, h) {
+      for (let i = 0; i < 8; i++) {
+        const x = i * 112 + r() * 40, col = i % 2 ? p.decorA : p.decorB, tall = 60 + r() * 70, fan = i % 3 === 0;
+        wrap(g, x, 70, () => {
+          g.translate(0, h - 18);
+          if (fan) for (let k = -2; k <= 2; k++) shape(g, poly(-4, 0, 4, 0, k * 22 + 7, -tall * (1 - Math.abs(k) * 0.12), k * 22 - 7, -tall * (1 - Math.abs(k) * 0.12)), col, 0.12, 0.26);
+          else for (const [dx, k] of [[-20, 0.6], [0, 1], [20, 0.75]]) {
+            const tube = new Path2D();
+            tube.roundRect(dx - 9, -tall * k, 18, tall * k, 9);
+            shape(g, tube, col, 0.12, 0.28);
+          }
+        });
+      }
+      ridge(g, h, 172, [[7, 6, 0]], '#226a80', p.decorA, 0.85);
+    },
+  },
+  { h: 90, speed: 1, drop: 0, draw: (g, p, _r, h) => turf(g, p, h, true) },
+];
+/** Side stage 4: cake mountains under piped icing. */
+const PEAKS: Band[] = [
+  {
+    h: 400, speed: 0.14, drop: -398,
+    draw(g, p, r, h) {
+      for (let i = 0; i < 5; i++) {
+        const x = i * 180 + r() * 50, tall = 190 + r() * 120;
+        wrap(g, x, 180, () => {
+          g.translate(0, h);
+          shape(g, poly(-160, 0, 0, -tall, 160, 0), '#6a70c4', 0.34, 0.25);
+          shape(g, poly(-52, -tall * 0.675, 0, -tall, 52, -tall * 0.675, 34, -tall * 0.62, 18, -tall * 0.7, 0, -tall * 0.6, -18, -tall * 0.7, -34, -tall * 0.62), p.decorA, 0.24, 0.4);
+        });
+      }
+      ridge(g, h, h - 60, [[3, 16, 1]], '#575cae', p.grid, 0.7);
+    },
+  },
+  {
+    h: 170, speed: 0.5, drop: -168,
+    draw(g, p, r, h) {
+      for (let i = 0; i < 7; i++) {
+        const x = i * 130 + r() * 40, s = 0.7 + r() * 0.5, cane = i % 3 === 1;
+        wrap(g, x, 60, () => {
+          g.translate(0, h - 22);
+          g.scale(s, s);
+          if (cane) {
+            g.strokeStyle = p.decorB;
+            g.globalAlpha = 0.36;
+            g.lineWidth = 9;
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.lineTo(0, -76);
+            g.arc(17, -76, 17, Math.PI, 0);
+            g.stroke();
+          } else for (let k = 0; k < 3; k++) shape(g, poly(-38 + k * 9, -k * 28, 38 - k * 9, -k * 28, 0, -50 - k * 28), k === 2 ? p.decorA : '#8fd8c0', 0.14, 0.3);
+        });
+      }
+      ridge(g, h, 150, [[5, 9, 0]], '#8c8cd0', p.decorA, 0.85);
+    },
+  },
+  { h: 90, speed: 1, drop: 0, draw: (g, p, _r, h) => turf(g, p, h, false) },
+];
+/** Side stage 5: inside the music box, between brass gears and velvet curtains. */
+const THEATRE: Band[] = [
+  {
+    h: 520, speed: 0.12, drop: -518,
+    draw(g, p, _r, h) {
+      for (let i = 0; i < 6; i++) shape(g, poly(i * 150, 0, i * 150 + 74, 0, i * 150 + 58, h, i * 150 + 16, h), '#a03a5c', 0.1, 0.12);
+      for (const [x, y, s] of [[150, 260, 84], [420, 170, 56], [700, 300, 104]] as const) {
+        wrap(g, x, s + 20, () => {
+          g.translate(0, y);
+          for (let k = 0; k < 12; k++) {
+            g.save();
+            g.rotate((k / 12) * TAU);
+            shape(g, poly(-8, -s + 4, 8, -s + 4, 5, -s - 14, -5, -s - 14), p.decorA, 0.12, 0.22);
+            g.restore();
+          }
+          shape(g, reg(24, s), p.decorA, 0.08, 0.28);
+          shape(g, reg(24, s * 0.4), p.decorA, 0.08, 0.24);
+        });
+      }
+    },
+  },
+  {
+    h: 200, speed: 0.5, drop: -198,
+    draw(g, p, r, h) {
+      for (let i = 0; i < 18; i++) {
+        const x = i * 50 + 25, tall = 50 + r() * 100;
+        shape(g, poly(x - 15, h - 12, x + 15, h - 12, x + 15, h - 12 - tall, x, h - 24 - tall, x - 15, h - 12 - tall), i % 3 ? p.decorB : p.decorA, 0.11, 0.26);
+      }
+      ridge(g, h, 186, [[1, 0, 0]], '#5a2444', p.decorA, 0.9);
+    },
+  },
+  { h: 90, speed: 1, drop: 0, draw: (g, p, _r, h) => turf(g, p, h, true) },
+];
+/** Stage 7: clipped hedges, flower beds and half-buried cogs. */
+function garden(g: G, p: Palette, r: Rand, i: number) {
+  const mid = road(g, p, r, 330, 40);
+  for (let n = 0; n < 5; n++) {
+    const left = n % 2 === 0, x = left ? 16 + r() * 60 : Math.max(mid, 330) + 50 + r() * 40, y = 14 + n * 68;
+    block(g, x, y, left ? 110 + r() * 60 : 100 + r() * 50, 22, 12, '#7fd08a');
+  }
+  for (let n = 0; n < 9; n++) {
+    const x = n % 2 ? 420 + r() * 160 : 24 + r() * 200, y = 30 + n * 37, s = 8 + r() * 7;
+    g.save();
+    g.translate(x, y);
+    g.fillStyle = n % 3 ? p.decorA : p.decorB;
+    g.globalAlpha = 0.17;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * TAU + n;
+      g.beginPath();
+      g.arc(Math.cos(a) * s, Math.sin(a) * s, s * 0.62, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+  g.save();
+  g.translate(i % 2 ? 90 : 500, 200);
+  g.strokeStyle = p.decorB;
+  g.lineWidth = 1.4;
+  g.globalAlpha = 0.18;
+  g.stroke(reg(16, 62, 0, 0.84));
+  g.stroke(reg(16, 24));
+  g.restore();
+}
+/** Stage 9: a circuit-board carpet with glowing tracks. */
+function arcade(g: G, p: Palette, r: Rand, i: number) {
+  road(g, p, r, 250, 30);
+  g.lineWidth = 2;
+  for (let n = 0; n < 9; n++) {
+    let x = Math.round((r() * W) / 40) * 40, y = 20 + n * 38;
+    g.strokeStyle = g.fillStyle = n % 2 ? p.decorA : p.decorB;
+    g.globalAlpha = 0.17;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 3; k++) {
+      x += (r() < 0.5 ? -1 : 1) * (40 + ((r() * 3) | 0) * 40);
+      g.lineTo(x, y);
+      y = Math.min(STRIP - 8, y + 20);
+      g.lineTo(x, y);
+    }
+    g.stroke();
+    g.globalAlpha = 0.24;
+    g.fillRect(x - 5, y - 5, 10, 10);
+  }
+  for (let n = 0; n < 4; n++) {
+    const x = 30 + r() * 500, y = 20 + n * 86;
+    block(g, x, y, 34, 34, 16 + r() * 14, n % 2 ? p.decorA : p.decorB);
+  }
+  void i;
+}
+type Painter = (g: G, p: Palette, r: Rand, i: number) => void;
+/** Which painter each `look` in course.ts uses. */
+const LAND: Record<number, Painter> = { 0: town, 1: canyon, 2: candyWorks, 6: garden, 8: arcade };
+const VISTA: Record<number, { bands: Band[]; soil: string }> = {
+  3: { bands: BAY, soil: '#2b2050' },
+  4: { bands: CARNIVAL, soil: '#151540' },
+  5: { bands: REEF, soil: '#12405a' },
+  7: { bands: PEAKS, soil: '#4a4a92' },
+  9: { bands: THEATRE, soil: '#3a1630' },
+};

@@ -2,7 +2,7 @@ import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'bay' | 'carnival' | 'boss' | null;
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
 
 interface Song {
   bpm: number;
@@ -50,6 +50,31 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
     bpm: 148, key: 57, chords: [5, 2, 3, 0, 5, 2, 4, 4],
     lead: ['9..b..c..b..9...', '8..9..b..9..6...', 'a..9..7..5..7...', '7..9..b..9..7...', '9..b..c..e..c...', 'b..9..8..9..b...', 'b..a..8..6..8...', '8.9.a.b.c.b.a.8.'],
     bass: '0..7..0..7..0.7.', kick: 'x..x..x..x..x...', snare: '......x.....x...', hat: '..x..x..x..x..x.',
+  },
+  reef: {
+    bpm: 122, key: 58, chords: [0, 5, 3, 4, 0, 5, 1, 4],
+    lead: ['7..9..7.4.2.4...', '5..7..9.c...9...', 'a..9..7.5...7...', '8...6...4...6...', '7..9..b.9.7.9...', 'c..b..9.7...5...', '8..a..8.6.8.a...', 'b...8...6.4.6...'],
+    bass: '0..0..7.0..0..7.', kick: 'x..x....x..x....', snare: '....x.......x.x.', hat: 'x.x.x.xxx.x.x.xx',
+  },
+  garden: {
+    bpm: 140, key: 62, chords: [0, 1, 4, 0, 3, 1, 4, 4],
+    lead: ['4.6.7...9.7.4...', '5.7.8...a.8.5...', '8.6.4.6.8...b...', '9...7...4...7...', 'a.a.9.7.5...7...', '8.8.7.5.3...5...', '6.8.b.a.8.6.8...', 'b.a.8.6.4.6.8...'],
+    bass: '0...7...0...7.7.', kick: 'x...x...x...x...', snare: '..x...x...x...x.', hat: '..x...x...x...x.',
+  },
+  frost: {
+    bpm: 132, key: 64, chords: [3, 0, 4, 5, 3, 0, 1, 4],
+    lead: ['c...a...9.7.9...', '7...9...b...9...', '8.a.b...8...6...', '9.......7.9.b...', 'c...a...c.e.c...', 'b...9...7...4...', '5.7.8.a.c.a.8...', 'b.......8.......'],
+    bass: '0..7..0.7..0..7.', kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx',
+  },
+  arcade: {
+    bpm: 158, key: 52, chords: [5, 5, 3, 4, 5, 5, 1, 2],
+    lead: ['9.c.e.c.9.c.e.c.', '9.b.c.b.9...7...', 'a.c.a.7.a.c.a.7.', 'b.8.b.d.b...8...', '9.c.e.c.9.c.e.c.', 'c.b.9.b.c...e...', 'a.8.5.8.a.8.5.8.', 'b.9.6.9.b.b.b...'],
+    bass: '00770077007700.7', kick: 'x...x...x...x...', snare: '....x..x....x..x', hat: 'xxx.xxx.xxx.xxx.',
+  },
+  finale: {
+    bpm: 150, key: 57, chords: [5, 3, 0, 4, 5, 3, 1, 2],
+    lead: ['c.b.c.e.c...9...', 'a.9.a.c.a...7...', '9.8.9.b.9...7...', 'b.a.b.d.b...8...', 'e...c...b.c.b.9.', 'c...a...9.a.9.7.', '8.a.c.a.8.5.8.a.', 'b.9.6.9.b.d.b...'],
+    bass: '0.7.7.0.7.7.0.7.', kick: 'x.....x.....x...', snare: '..x.x...x.x...x.', hat: 'x.x.x.x.x.x.x.xx',
   },
   boss: {
     bpm: 162, key: 53, chords: [5, 5, 3, 4, 5, 5, 3, 2],
@@ -186,9 +211,8 @@ class Synth {
       for (let i = 0; i < 3; i++) this.tone(b, 'triangle', base * (1 + Math.random() * 0.9), base * 0.4, 0.09 + size * 0.03, 0.07, t + i * 0.018);
     });
   }
-  /** Skimming a bullet: a quiet tick that climbs while the streak lasts. */
-  graze(n: number) { this.play('graze', 0.045, (t, b) => this.tone(b, 'sine', 1500 + Math.min(n, 16) * 110, 2300 + Math.min(n, 16) * 130, 0.05, 0.06, t)); }
-  medal(step: number) { this.play('medal', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.min(step, 12)]), 0.22, 0.08, t, 2, 0.8)); }
+  /** A gem landing in the meter: the note climbs as the meter fills. */
+  gem(full: number) { this.play('gem', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.round(full * 12)]), 0.22, 0.08, t, 2, 0.8)); }
   starBurst() {
     this.play('burst', 0.3, (t, b) => {
       this.tone(b, 'sine', 90, 30, 0.9, 0.36, t);

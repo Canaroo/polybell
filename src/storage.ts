@@ -1,49 +1,42 @@
 /** Persistent save data. Every access is guarded: storage can be blocked. */
 export interface Save {
   hi: number;
-  /** Number of stages the player may start from (1-5). */
+  /** Number of stages the player may start from (1-10). */
   unlocked: number;
   music: boolean;
   sfx: boolean;
-  /** Auto-fire: null means "on for touch, off for keyboard". */
-  autoShot: boolean | null;
+  autoShot: boolean;
   autoBomb: boolean;
   haptics: boolean;
-  shards: number;
-  /** Ids of everything bought. */
-  owned: string[];
-  ship: string;
-  trail: string;
-  wing: string;
+  /** Skill stars won on each stage, as bits: see `STARS` in main.ts. */
+  stars: number[];
   /** How many stages the game had when this was written. */
   course: number;
   /** Best Boss Rush time in seconds; 0 = never finished. */
   rush: number;
 }
 
-const KEY = 'polybell.save.v1';
-const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: null, autoBomb: false,
-  haptics: true, shards: 0, owned: [], ship: 'rocket', trail: 'flame', wing: 'orbit', course: 5, rush: 0,
-};
+const KEY = 'polybell.save.v1', COURSE = 10;
+const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rush: 0 };
 
 function load(): Save {
-  const s: Save = { ...DEFAULTS, owned: [] };
+  const s: Save = { ...DEFAULTS, stars: Array(COURSE).fill(0) };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Save> | null;
     if (raw && typeof raw === 'object') {
-      if (Number.isFinite(raw.hi)) s.hi = Math.max(0, Math.floor(raw.hi!));
-      if (Number.isFinite(raw.unlocked)) s.unlocked = Math.min(5, Math.max(1, Math.floor(raw.unlocked!)));
+      const whole = (v: unknown, a: number, b: number) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.floor(v as number))) : a);
+      s.unlocked = whole(raw.unlocked, 1, COURSE);
       // Saves from the three-stage game: sideways stages now sit between the old ones.
-      if (raw.course !== 5) s.unlocked = Math.min(5, s.unlocked * 2 - 1);
-      if (typeof raw.music === 'boolean') s.music = raw.music;
-      if (typeof raw.sfx === 'boolean') s.sfx = raw.sfx;
-      if (typeof raw.autoShot === 'boolean') s.autoShot = raw.autoShot;
-      if (typeof raw.autoBomb === 'boolean') s.autoBomb = raw.autoBomb;
-      if (typeof raw.haptics === 'boolean') s.haptics = raw.haptics;
-      if (Number.isFinite(raw.shards)) s.shards = Math.max(0, Math.floor(raw.shards!));
-      if (Number.isFinite(raw.rush) && raw.course === 5) s.rush = Math.max(0, raw.rush!);
-      if (Array.isArray(raw.owned)) s.owned = raw.owned.filter((v) => typeof v === 'string');
-      for (const k of ['ship', 'trail', 'wing'] as const) if (typeof raw[k] === 'string') s[k] = raw[k];
+      if (raw.unlocked && raw.course === undefined) s.unlocked = Math.min(5, s.unlocked * 2 - 1);
+      for (const k of ['music', 'sfx', 'haptics'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
+      // Scores, times and auto-fire habits from the five-stage game don't carry over:
+      // gems no longer score, there are more bosses, and auto-fire is now on by default.
+      if (raw.course === COURSE) {
+        s.hi = whole(raw.hi, 0, 1e12);
+        if (Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
+        for (const k of ['autoShot', 'autoBomb'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
+        if (Array.isArray(raw.stars)) s.stars = s.stars.map((_, i) => whole(raw.stars![i], 0, 7));
+      }
     }
   } catch {
     /* corrupted or blocked storage: play with defaults */

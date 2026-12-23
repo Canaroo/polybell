@@ -18,7 +18,7 @@ export interface InputHooks {
 
 /** Merges keyboard, touch and mouse into one small set of game controls. */
 export class Input {
-  /** True once the player has touched the screen: shows the bomb button, enables auto-fire. */
+  /** True once the player has touched the screen: shows touch hints and buttons. */
   touch = matchMedia('(pointer: coarse)').matches;
   /** Active drag, in world units. Null when nothing is held. */
   finger: { x: number; y: number; touch: boolean } | null = null;
@@ -59,7 +59,7 @@ export class Input {
       if (!e.repeat && FIRE.has(e.code)) this.shotTap = true;
     } else if (e.code === 'KeyV') this.burstTap = true;
     else if (e.code === 'KeyC' && !e.repeat) {
-      const on = !(this.autoShot && save.autoBomb);
+      const on = !(save.autoShot && save.autoBomb);
       save.autoShot = save.autoBomb = on;
       persist();
       this.hooks.onToggle(on ? 'AUTO-FIRE ON' : 'AUTO-FIRE OFF');
@@ -122,14 +122,14 @@ export class Input {
     return tap;
   }
 
-  get autoShot() {
-    return save.autoShot ?? this.touch;
+  get autoBomb() {
+    return save.autoBomb;
   }
   get fire() {
-    return this.autoShot || this.shotTap || this.finger !== null || this.held(FIRE);
+    return save.autoShot || this.shotTap || this.finger !== null || this.held(FIRE);
   }
   get bomb() {
-    return save.autoBomb || this.bombHeld || this.bombTaps > 0 || this.held(BOMB);
+    return this.bombHeld || this.bombTaps > 0 || this.held(BOMB);
   }
   shotFired() {
     this.shotTap = false;

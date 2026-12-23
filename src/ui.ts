@@ -1,11 +1,12 @@
 import { audio } from './audio';
-import { CATALOG, RUSH, drawShip, drawTrail, drawWingman, owns, wingSlot, type Item, type Shelf } from './cosmetics';
-import { BELLS, COLORS, drawBell } from './entities';
+import { COURSE } from './course';
+import { BELLS, COLORS, drawBell, drawCrystal } from './entities';
 import { svgText } from './font';
 import { canBuzz } from './haptics';
 import { persist, save } from './storage';
 
 type Act = () => void;
+const STAR = 'M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z';
 
 /** Menus and touch buttons: real DOM elements, lettered with the vector font. */
 export class UI {
@@ -27,7 +28,8 @@ export class UI {
     this.burst = document.createElement('button');
     this.burst.className = 'bomb burst';
     this.burst.setAttribute('aria-label', 'Star Burst');
-    this.burst.innerHTML = `<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z"/></svg>${svgText('BURST')}`;
+    this.burst.innerHTML = `<svg viewBox="-20 -20 40 40" class="star" aria-hidden="true"><path d="M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z"/></svg><span class="key">${svgText('V')}</span><span class="tap">${svgText('TAP')}</span>`;
+    this.burst.prepend(Object.assign(document.createElement('i'), { className: 'fill' }));
     root.append(this.menu, this.bomb, this.burst, this.muteBtn, this.pauseBtn);
     this.syncMute();
     // Arrow keys walk through whatever menu is open.
@@ -60,13 +62,29 @@ export class UI {
     this.muteBtn.classList.toggle('muted', muted);
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
-  /** Shows the in-game buttons that make sense right now. */
-  hud(playing: boolean, touch: boolean, shipBehindBomb: boolean, charged: boolean, shipBehindBurst: boolean) {
-    this.burst.hidden = !playing || !touch || !charged;
+  /** Shows the in-game buttons. The Star Burst meter is always there, filling up. */
+  hud(playing: boolean, bombButton: boolean, shipBehindBomb: boolean, charge: number, shipBehindBurst: boolean) {
+    this.burst.hidden = !playing;
     this.burst.classList.toggle('dim', shipBehindBurst);
     this.bomb.classList.toggle('dim', shipBehindBomb);
     this.pauseBtn.hidden = !playing;
-    this.bomb.hidden = !playing || !touch;
+    this.bomb.hidden = !playing || !bombButton;
+    if (charge === this.shown) return;
+    const up = charge > this.shown;
+    this.shown = charge;
+    this.burst.style.setProperty('--full', `${Math.round(charge * 100)}%`);
+    this.burst.classList.toggle('ready', charge >= 1);
+    this.burst.setAttribute('aria-label', charge >= 1 ? 'Star Burst, ready' : `Star Burst, ${Math.round(charge * 100)}% full`);
+    if (up && playing) this.burst.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
+  }
+  private shown = -1;
+  /** Centre of the Star Burst meter in client pixels, even while it is hidden. */
+  meterBox() {
+    const was = this.burst.hidden;
+    this.burst.hidden = false;
+    const r = this.burst.getBoundingClientRect();
+    this.burst.hidden = was;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }
 
   private button(label: string, act: Act, cls = '') {
@@ -125,106 +143,29 @@ export class UI {
     const again = () => this.title(o);
     const els: HTMLElement[] = [this.button('PLAY', () => o.start(0), 'main')];
     if (save.unlocked > 1) {
-      const row = this.row(this.line('START AT STAGE', 'dim'));
+      const grid = document.createElement('div');
+      grid.className = 'stages';
       for (let i = 0; i < save.unlocked; i++) {
-        const b = this.button(String(i + 1), () => o.start(i), 'small');
-        b.setAttribute('aria-label', `Start at stage ${i + 1}`);
-        row.append(b);
+        const b = this.button(String(i + 1), () => o.start(i), 'small'), n = this.count(save.stars[i]);
+        b.setAttribute('aria-label', `Start at stage ${i + 1}, ${COURSE[i].name.toLowerCase()}, ${n} of 3 stars`);
+        b.append(this.pips(save.stars[i]));
+        grid.append(b);
       }
-      els.push(row);
+      els.push(this.line('START AT STAGE', 'dim'), grid);
     }
-    const more = this.row(this.button('HANGAR', () => this.hangar(again), 'small'));
-    if (owns(RUSH)) more.append(this.button('BOSS RUSH', o.rush, 'small'));
+    const more = this.row();
+    if (save.unlocked > 5) more.append(this.button('BOSS RUSH', o.rush, 'small'));
     more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'));
     els.push(more);
-    const facts = [save.hi ? `BEST ${save.hi}` : '', save.shards || save.owned.length ? `SHARDS ${save.shards}` : ''].filter(Boolean);
-    if (facts.length) els.push(this.line(facts.join(' · '), 'gold'));
-    this.show('title', ...els);
+    if (save.hi) els.push(this.line(`BEST ${save.hi}`, 'gold'));
+    this.show(`title${save.unlocked > 5 ? ' tall' : ''}`, ...els);
   }
-
-  /** The shop: spend Star Shards on looks, wingman styles and Boss Rush. */
-  hangar(back: Act, message = 'EARN STAR SHARDS BY PLAYING', focus = '') {
-    const wallet = this.line(`${save.shards} STAR SHARDS`, 'gold');
-    const cell = (item: Item, on: boolean, paint: (g: CanvasRenderingContext2D) => void, equip: Act) => {
-      const mine = owns(item), can = save.shards >= item.cost;
-      const b = document.createElement('button');
-      b.className = `cell${on ? ' on' : ''}${mine ? '' : can ? ' can' : ' locked'}`;
-      b.dataset.id = item.id;
-      const status = on ? 'IN USE' : mine ? 'OWNED' : `${item.cost}`;
-      b.setAttribute('aria-label', `${item.name}, ${mine ? status.toLowerCase() : `costs ${item.cost} Star Shards`}`);
-      const c = document.createElement('canvas');
-      c.width = 200;
-      c.height = 150;
-      const g = c.getContext('2d')!;
-      g.scale(2, 2);
-      g.translate(50, 37);
-      paint(g);
-      b.append(c, this.line(item.name, 'tiny'), this.line(status, 'tiny price'));
-      b.addEventListener('click', () => {
-        audio.unlock();
-        if (!mine) {
-          if (!can) {
-            audio.block();
-            return this.hangar(back, `${item.name} NEEDS ${item.cost - save.shards} MORE`, item.id);
-          }
-          save.shards -= item.cost;
-          save.owned.push(item.id);
-          audio.life();
-        } else audio.ui();
-        equip();
-        persist();
-        this.hangar(back, mine ? `${item.name} SELECTED` : `${item.name} UNLOCKED!`, item.id);
-      });
-      return b;
-    };
-    const shelf = (key: Shelf, paint: (g: CanvasRenderingContext2D, id: string) => void) =>
-      CATALOG[key].map((item) => cell(item, save[key] === item.id, (g) => paint(g, item.id), () => (save[key] = item.id)));
-    const small = (g: CanvasRenderingContext2D, id = save.ship) => {
-      g.scale(0.62, 0.62);
-      drawShip(g, 0, 0, 0, 0, id);
-    };
-    const ships = shelf('ship', (g, id) => drawShip(g, 0, 0, 0, 0, id));
-    const trails = shelf('trail', (g, id) => {
-      g.translate(0, -16);
-      g.scale(0.8, 0.8);
-      drawTrail(g, Array.from({ length: 22 }, (_, i) => ({ x: Math.sin(i * 0.28) * 7, y: 14 + i * 2.6 })), 1, id);
-      small(g);
-    });
-    const wings = shelf('wing', (g, id) => {
-      for (const i of [0, 1]) {
-        const [x, y] = wingSlot(i, 0.35, id);
-        g.save();
-        g.scale(0.62, 0.62);
-        g.translate(x, y);
-        drawWingman(g);
-        g.restore();
-      }
-      small(g);
-    });
-    const rush = cell(RUSH, false, (g) => {
-      g.translate(0, 2);
-      [0, 1, 2].forEach((i) => {
-        g.save();
-        g.translate((i - 1) * 27, 0);
-        g.scale(0.5, 0.5);
-        drawBell(g, [4, 0, 3][i], 0);
-        g.restore();
-      });
-    }, () => {});
-    this.show(
-      'panel hangar',
-      this.line('HANGAR', 'head'),
-      wallet,
-      this.line(message, 'dim'),
-      this.line('SHIP', 'tiny shelf'),
-      this.row(...ships),
-      this.line('TRAIL', 'tiny shelf'),
-      this.row(...trails),
-      this.line('WINGMEN  ·  TIMED MODE', 'tiny shelf'),
-      this.row(...wings, rush),
-      this.button('DONE', back, 'main'),
-    );
-    if (focus) this.menu.querySelector<HTMLButtonElement>(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
+  private count = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
+  private pips(bits: number) {
+    const d = document.createElement('span');
+    d.className = 'pips';
+    for (const i of [0, 1, 2]) d.innerHTML += `<svg viewBox="-16 -16 32 32" aria-hidden="true" class="${bits & (1 << i) ? 'won' : ''}"><path d="${STAR}"/></svg>`;
+    return d;
   }
 
   help(back: Act) {
@@ -243,29 +184,36 @@ export class UI {
     });
     const touch = matchMedia('(pointer: coarse)').matches;
     const keys: [string, string][] = touch
-      ? [['MOVE', 'DRAG ANYWHERE'], ['SHOOT', 'AUTOMATIC'], ['BOMB', 'BUTTON OR 2ND FINGER'], ['STAR BURST', 'BUTTON, WHEN CHARGED']]
-      : [['MOVE', 'ARROWS OR WASD'], ['SHOOT', 'SPACE OR Z'], ['BOMB', 'X OR SHIFT'], ['STAR BURST', 'V, WHEN CHARGED'], ['AUTO-FIRE', 'C'], ['PAUSE · MUTE', 'P · M']];
+      ? [['MOVE', 'DRAG ANYWHERE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['STAR BURST', 'TAP THE STAR WHEN FULL']]
+      : [['MOVE', 'ARROWS, WASD OR MOUSE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['STAR BURST', 'V WHEN FULL'], ['AUTO ON OR OFF', 'C'], ['PAUSE · MUTE', 'P · M']];
     const table = document.createElement('div');
     table.className = 'keys';
     for (const [a, b] of keys) table.append(this.line(a, 'dim'), this.line(b, ''));
+    const gem = document.createElement('canvas');
+    gem.width = gem.height = 110;
+    const g = gem.getContext('2d')!;
+    g.scale(2.4, 2.4);
+    g.translate(23, 23);
+    drawCrystal(g);
+    const gems = row();
+    gems.classList.add('gems');
+    gems.append(gem, this.line('GEMS FILL YOUR STAR BURST', ''));
     this.show(
       'panel help',
       this.line('HOW TO PLAY', 'head'),
-      this.line('SHOOT CLOUDS TO FREE BELLS.', ''),
-      this.line('EACH SHOT CHANGES THE COLOR.', ''),
-      this.line('FLY CLOSE TO LOCK IT, THEN CATCH IT.', ''),
+      this.line('ROUND RED SHOTS HURT. DODGE THEM.', 'danger'),
+      this.line('SHOOT CLOUDS TO FREE A BELL. EACH SHOT', ''),
+      this.line('CHANGES ITS POWER. FLY CLOSE TO LOCK IT.', ''),
       legend,
-      this.line('BADGES NEVER CHANGE. GRAB THEM ALL.', ''),
+      this.line('BADGES ARE UPGRADES FOR THE WHOLE RUN', ''),
       fixed,
-      this.line('BOMBS HIT TARGETS ON THE GROUND.', ''),
-      this.line('SKIM BULLETS AND GRAB GEMS TO CHARGE', ''),
-      this.line('A SCREEN-CLEARING STAR BURST.', ''),
+      gems,
       table,
       this.button('GOT IT', back, 'main'),
     );
   }
 
-  pause(o: { resume: Act; quit: Act; auto: () => boolean }) {
+  pause(o: { resume: Act; quit: Act }) {
     const again = () => this.pause(o);
     this.show(
       'panel',
@@ -276,7 +224,7 @@ export class UI {
         this.toggle('SOUND', () => save.sfx, (v) => (save.sfx = v)),
       ),
       this.row(
-        this.toggle('AUTO SHOT', o.auto, (v) => (save.autoShot = v)),
+        this.toggle('AUTO SHOT', () => save.autoShot, (v) => (save.autoShot = v)),
         this.toggle('AUTO BOMB', () => save.autoBomb, (v) => (save.autoBomb = v)),
       ),
       ...(canBuzz ? [this.toggle('VIBRATION', () => save.haptics, (v) => (save.haptics = v))] : []),
@@ -285,20 +233,30 @@ export class UI {
     );
   }
 
-  clear(o: { title: string; rows: [string, string][]; next: string; go: Act; quit?: Act }) {
+  clear(o: { title: string; rows: [string, string][]; stars?: { name: string; won: boolean; had: boolean }[]; next: string; go: Act; quit?: Act }) {
     const table = document.createElement('div');
     table.className = 'keys';
     for (const [a, b] of o.rows) table.append(this.line(a, 'dim'), this.line(b, 'gold'));
-    this.show('panel', this.line(o.title, 'head'), table, this.button(o.next, o.go, 'main'), ...(o.quit ? [this.button('TITLE', o.quit, 'small')] : []));
+    const stars = document.createElement('div');
+    stars.className = 'stars';
+    for (const s of o.stars ?? []) {
+      const d = document.createElement('div');
+      d.className = s.won ? 'won' : s.had ? 'had' : '';
+      d.setAttribute('role', 'img');
+      d.setAttribute('aria-label', `${s.name.toLowerCase()}: ${s.won ? 'star won' : s.had ? 'won before' : 'not yet'}`);
+      d.innerHTML = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="${STAR}"/></svg>`;
+      d.append(this.line(s.name, 'tiny'));
+      stars.append(d);
+    }
+    this.show('panel', this.line(o.title, 'head'), ...(o.stars ? [stars] : []), table, this.button(o.next, o.go, 'main'), ...(o.quit ? [this.button('TITLE', o.quit, 'small')] : []));
   }
 
-  over(o: { score: number; best: boolean; stage: string; shards: number; rush: boolean; retry: Act; quit: Act }) {
+  over(o: { score: number; best: boolean; stage: string; rush: boolean; retry: Act; quit: Act }) {
     this.show(
       'panel',
       this.line('GAME OVER', 'head'),
       this.line(String(o.score), 'gold big'),
       ...(o.rush ? [] : [this.line(o.best ? 'NEW BEST SCORE!' : `BEST ${save.hi}`, 'dim')]),
-      this.line(`+${o.shards} STAR SHARDS`, 'gold'),
       this.button(`RETRY ${o.stage}`, o.retry, 'main'),
       this.button('TITLE', o.quit, 'small'),
     );

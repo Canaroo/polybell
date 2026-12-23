@@ -36,37 +36,39 @@ export const TUNING = {
   /** Shots from the ground climb for this long before they can touch you. */
   groundShot: { rise: 0.4, scaleFrom: 0.35 },
 
-  /** Skimming bullets. Radius is measured from the centre of your hitbox. */
-  graze: { radius: 34, score: 50, chainTime: 0.6, kills: 0.34, charge: 0.028 },
-  /** Kills made this close to the target pay extra. */
-  closeKill: { radius: 165, multiplier: 2 },
+  /**
+   * How hard the game pushes. Bullets start at `bullets` of full speed and gain
+   * `perStage` each stage; `pace` is how fast the waves are read out; `reload`
+   * scales the wait between an enemy's shots (lower is fiercer).
+   */
+  difficulty: { bullets: 1.08, perStage: 0.05, pace: 1.1, reload: 0.75 },
   /** Kill chain: every `step` kills adds x1, until `timer` runs out. */
   chain: { timer: 4.5, step: 6, max: 8 },
-  medal: {
-    /** Worth of each medal while you keep catching them; a miss drops `missDrop` steps. */
-    values: [100, 200, 300, 500, 800, 1000, 1500, 2000, 3000],
-    missDrop: 3,
-    charge: 0.016,
-  },
-  /** The panic button. `bonus` pays for finishing a stage without it. */
-  starBurst: { damage: 8, bossDamage: 28, safeTime: 1.2, bonus: 30000 },
+  /**
+   * Gems do one thing: fill the Star Burst. Enemies worth `from` points or more
+   * drop one, and `fill` of them make a full meter. None drop while it is full.
+   */
+  gem: { fill: 24, from: 200, midBoss: 5, flight: 0.45 },
+  /** The panic button. */
+  starBurst: { damage: 8, bossDamage: 28, safeTime: 1.2 },
+  /** Share of a stage's enemies to defeat for the Sharpshooter star. */
+  sharpshooter: { up: 0.9, sideways: 0.75 },
   /** Score needed for each extra ship, then one more every `every`. */
-  extends: { at: [100000, 300000, 600000, 1000000], every: 600000 },
+  extends: { at: [150000, 450000, 900000, 1500000], every: 800000 },
 
   /** What a hit costs, and the help that follows. */
   recovery: {
     dropTiers: 1,
     /** The lost power floats out as a bell you can win back within this time. */
     bellTime: 8,
-    /** For this long after losing a ship, an extra cloud arrives every `cloudEvery`. */
-    pityTime: 10,
-    cloudEvery: 3,
   },
 
-  midBoss: { hp: [58, 46, 72, 58, 85], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
+  /** Seconds into a boss fight when its one cloud drifts in. */
+  bossCloud: 8,
+  /** Hit points of each stage's boss on the first loop. */
+  bossHp: [300, 240, 200, 260, 480, 350, 340, 420, 430, 620],
+  midBoss: { hp: [58, 46, 72, 58, 85, 70, 95, 72, 100, 80], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
 
-  /** Star Shards: one per `score` points, one per `medals` caught. */
-  shards: { score: 6000, medals: 5 },
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, hurt: 50 },
 };

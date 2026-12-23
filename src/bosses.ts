@@ -24,7 +24,7 @@ export abstract class Boss {
   readonly mini: boolean = false;
   /** Seconds spent gliding in. */
   protected intro = 1.8;
-  private cloudIn = 5;
+  private helped = false;
   private boomIn = 0;
   /** Seconds left on the "new phase" flare. */
   private flare = 0;
@@ -98,8 +98,7 @@ export abstract class Boss {
     }
     w.addScore(w.orbs.n * 50);
     w.orbs.clear();
-    for (const e of [...w.enemies]) w.damage(e, 999, true);
-    for (let i = 0; i < 12; i++) w.dropMedal(this.x, this.y, true, 2.4);
+    for (const e of [...w.enemies]) w.damage(e, 999);
     audio.bossDown();
   }
 
@@ -129,10 +128,9 @@ export abstract class Boss {
       this.enraged = true;
       this.alarm(w, 'LOOK OUT!');
     }
-    // Clouds keep drifting through, so a lost power-up can be won back.
-    this.cloudIn -= dt;
-    if (this.cloudIn <= 0) {
-      this.cloudIn = 9;
+    // One cloud per boss: a single chance to power up mid-fight.
+    if (!this.mini && !this.helped && this.t > this.intro + TUNING.bossCloud) {
+      this.helped = true;
       w.addCloud(Math.random() < 0.5 ? rand(130, 60) : rand(W - 60, W - 130));
     }
     const p = w.player;
@@ -148,7 +146,7 @@ export abstract class Boss {
     w.jolt(9);
     w.addScore(this.bonus);
     w.pop(this.x, this.y, String(this.bonus), C.lemon, 24);
-    for (let i = 0; i < 6; i++) w.dropMedal(this.x, this.y, true, 1.8);
+    for (let i = 0; i < TUNING.gem.midBoss; i++) w.dropGem(this.x, this.y, 1.8);
     w.cloudAt(this.x, this.y);
     audio.shatter(5);
     audio.bomb();
@@ -514,7 +512,6 @@ export class PolyChandelier extends Boss {
       w.shock(this.x, this.y, 850, C.lemon);
       w.confetti(this.x, this.y, 60, 520);
       w.jolt(10);
-      w.addCloud(W / 2);
       audio.shatter(5);
       audio.warn();
       return;

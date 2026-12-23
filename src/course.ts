@@ -15,5 +15,10 @@ export const COURSE: Leg[] = [
   { name: 'ORIGAMI SKYWAY', side: false, look: 1, music: 'stage1' },
   { name: 'MOONLIT CARNIVAL', side: true, look: 4, music: 'carnival' },
   { name: 'NEON CANDY FACTORY', side: false, look: 2, music: 'stage2' },
+  { name: 'BATHTUB REEF', side: true, look: 5, music: 'reef' },
+  { name: 'CLOCKWORK GARDEN', side: false, look: 6, music: 'garden' },
+  { name: 'FROSTING PEAKS', side: true, look: 7, music: 'frost' },
+  { name: 'MIDNIGHT ARCADE', side: false, look: 8, music: 'arcade' },
+  { name: 'THE GRAND MUSIC BOX', side: true, look: 9, music: 'finale' },
 ];
 export const LAST = COURSE.length - 1;

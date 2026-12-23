@@ -23,17 +23,19 @@ and playing offline require HTTPS (or `localhost`).
 | | Keyboard | Touch |
 | --- | --- | --- |
 | Move | Arrows or WASD | Drag anywhere |
-| Shoot | Space or Z | Automatic |
-| Bomb the ground | X or Shift | Bomb button, or tap a second finger |
-| Star Burst, when charged | V | Burst button |
-| Auto-fire on/off | C | Pause menu |
+| Shoot | Automatic (Space or Z) | Automatic |
+| Bomb the ground | Automatic (X or Shift) | Automatic |
+| Star Burst, when full | V | Tap the star |
+| Auto shot on/off | C | Pause menu |
 | Pause / mute | P or Esc / M | Top-right buttons |
 
-Dragging with the mouse works too.
+Dragging with the mouse works too. Auto shot and auto bomb start on; both can be turned off in
+the pause menu, and a bomb button then appears on touch screens. Auto bomb only drops when a
+target is in the sights.
 
 ## Bells
 
-Shoot a cloud to free a bell. Each hit from the main cannon bounces the bell and
+There are six clouds in each stage. Shoot a cloud to free a bell. Each hit from the main cannon bounces the bell and
 moves it to the next colour; the dot below it shows what comes next, and a bright
 halo means it can be hit again. **Fly close and the bell locks:** a white ring closes
 around it, your shots pass through, and its colour is yours to catch. Back off and it
@@ -56,20 +58,35 @@ they last for the whole run.
 | Lime | Bigger, stronger bombs |
 | Pink | Gems fly to you from further away |
 
+## Gems and the Star Burst
+
+Gems do one thing: fill the star at the bottom left. Tougher enemies drop them, a caught gem
+flies into the star, and 24 fill it. The full star wipes enemy fire and hits everything on
+screen. Points come from what you shoot, yellow bells and stage bonuses, never from gems.
+
 ## Stages
 
-Five stages alternate between flying up and flying sideways: Pastel Playground, Toy Box
-Bay (sideways), Origami Skyway, Moonlit Carnival (sideways) and Neon Candy Factory. In the
-sideways stages you see the world from the side, and bombs drop onto the ground below.
+Ten stages alternate between flying up and flying sideways, and get harder as they go:
 
-## Scoring and power
+1. Pastel Playground
+2. Toy Box Bay (sideways)
+3. Origami Skyway
+4. Moonlit Carnival (sideways)
+5. Neon Candy Factory
+6. Bathtub Reef (sideways)
+7. Clockwork Garden
+8. Frosting Peaks (sideways)
+9. Midnight Arcade
+10. The Grand Music Box (sideways)
 
-- **Skim bullets** (graze) for points, multiplier and Star Burst charge.
-- **Get close.** Kills made near the target pay double and drop bigger gems.
-- **Catch gems** without missing and each is worth more than the last.
-- **Star Burst** wipes enemy fire and hits everything on screen. Finishing a stage without it pays a bonus.
-- **When you're hit** you lose one power level, which floats out as a bell you can win back. Extra clouds arrive for the next 10 seconds.
-- **Star Shards** come from score and gems, and buy ships, trails, wingman styles and Boss Rush in the Hangar. None of them changes damage, speed, lives or scoring.
+Each has a mid-boss and a boss. Any stage you have reached can be started from the title
+screen. Boss Rush opens after stage 5, and finishing stage 10 starts a faster loop.
+
+Each stage awards up to three stars, which the title screen remembers: no ship lost, no Star
+Burst used, and 90% of enemies defeated (75% in sideways stages).
+
+You start with 3 ships and earn more by score. When you're hit you lose one power level, which
+floats out as a bell you can win back.
 
 ## Code map
 
@@ -81,18 +98,19 @@ sideways stages you see the world from the side, and bombs drop onto the ground 
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |
 | `src/bosses.ts` | The boss life cycle, and the three top-down bosses |
 | `src/sidebosses.ts` | Bosses and mid-bosses of the sideways stages |
-| `src/roster.ts` | Which boss guards which stage, and boss health |
+| `src/latebosses.ts` | Bosses and mid-bosses of stages 6 to 10 |
+| `src/roster.ts` | Which boss guards which stage |
 | `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
 | `src/scenery.ts` | Scrolling terrain, and the wisps between ground and sky |
-| `src/cosmetics.ts` | Hangar catalogue, ships, trails, wingman formations |
+| `src/ship.ts` | The ship and its wingmen |
 | `src/haptics.ts` | Vibration |
 | `src/grid.ts` | Spring-physics background |
 | `src/audio.ts` | Synthesised effects and music |
 | `src/input.ts` | Keyboard, touch and mouse |
 | `src/ui.ts`, `src/style.css` | Menus and touch buttons |
 | `src/draw.ts`, `src/font.ts` | Palettes, glow drawing, the vector font |
-| `src/storage.ts` | High score, Star Shards, unlocks, settings |
+| `src/storage.ts` | High score, unlocked stages, stars, settings |
 | `sw.js`, `manifest.json` | PWA files; `vite.config.ts` fills in the precache list |
 
 ### Visual rules
@@ -108,16 +126,13 @@ sideways stages you see the world from the side, and bombs drop onto the ground 
 
 ### Tuning
 
-Start with `src/config.ts`: shadows, bomb scale, graze radius, chain timer, gems, power
-loss, extra ships, mid-boss health, shard rates and haptics all live there. Beyond that:
+Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace
+and how often enemies fire; gems, boss health, star targets, extra ships, bells, upgrades and
+haptics are there too. Beyond that:
 
 - **Waves:** each stage is a list of timed calls in `src/stages.ts`.
 - **Enemy health and score:** `DEFS` in `src/entities.ts`.
-- **Overall bullet speed:** `World.speedMul` in `src/entities.ts`.
-- **Boss health:** `BOSS_HP` in `src/roster.ts`.
-- **Bell lock distance and upgrade strength:** `bell` and `charms` in `src/config.ts`.
 - **Starting ships:** `START_LIVES` in `src/entities.ts`.
-- **Hangar prices:** `CATALOG` in `src/cosmetics.ts`.
 
 In development, `window.polybell` exposes the world and a `step(dt)` function, so
 a script can simulate play much faster than real time.

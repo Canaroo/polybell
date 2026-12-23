@@ -2,7 +2,6 @@ import { audio } from './audio';
 import type { Boss } from './bosses';
 import { TUNING } from './config';
 import { COURSE } from './course';
-import { drawShip, drawTrail, drawWingman, shipShade, wingSlot } from './cosmetics';
 import {
   C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, setTint, shade, stamp,
   type G, type Palette,
@@ -12,11 +11,12 @@ import { Grid } from './grid';
 import { buzz } from './haptics';
 import type { Input } from './input';
 import { Scenery } from './scenery';
+import { SHIP_SHADE, drawShip, drawWingman, wingSlot } from './ship';
 
 export const W = 600;
 /** Speed of the ground plane; ground targets and scenery ride on it. */
 export const GROUND = 55;
-export const START_LIVES = 4;
+export const START_LIVES = 3;
 const BOMB_REACH = 190;
 
 /** Fixed-size store: things are recycled by swapping, never garbage collected. */
@@ -178,15 +178,15 @@ export function drawBell(g: G, kind: number, spin: number) {
 
 // --- records -----------------------------------------------------------------
 interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; kind: 0 | 1 | 2 }
-interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number; grazed: boolean;
+interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number;
   /** Downward pull, for lobbed shots in side views. */
   fall: number }
 interface Bomb { x0: number; y0: number; x: number; y: number; t: number; dur: number; target: Enemy | null }
 interface Bell { x: number; y: number; vx: number; vy: number; kind: number; hits: number; safe: number; floor: number; sq: number; t: number; gift: number;
   /** The ship is close: shots pass through and the colour stays put. */
   locked: boolean }
-/** Score medals: `big` ones come from close-range kills. */
-interface Medal { x: number; y: number; vx: number; vy: number; t: number; big: boolean }
+/** `fly` counts up once caught, as the gem sails to the Star Burst meter. */
+interface Gem { x: number; y: number; vx: number; vy: number; t: number; fly: number }
 interface Scar { x: number; y: number; t: number; rot: number }
 interface Cloud { x: number; y: number; vx: number; vy: number; t: number; s: number }
 interface Bit { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; max: number; size: number; color: string; shape: 0 | 1 | 2 | 3 | 4 }
@@ -198,12 +198,16 @@ export type Kind =
   | 'dart' | 'puff' | 'cube' | 'plane' | 'star' | 'mini' | 'heart' | 'cater' | 'guard'
   | 'tank' | 'tile' | 'turret' | 'factory'
   // side-view stages
-  | 'gull' | 'fish' | 'balloon' | 'brolly' | 'kite' | 'crab' | 'popper';
+  | 'gull' | 'fish' | 'balloon' | 'brolly' | 'kite' | 'crab' | 'popper'
+  // stages 6 to 10
+  | 'jelly' | 'bee' | 'flake' | 'invader' | 'note';
 
 export interface Enemy {
   kind: Kind; x: number; y: number; vx: number; vy: number; hp: number; t: number;
   /** Meaning depends on the kind: side, index, heading, chosen height... */
   a: number; b: number; cd: number; flash: number; sq: number; seen: boolean;
+  /** Part of the stage's own waves, so it counts toward Sharpshooter. */
+  wave: boolean;
 }
 interface Def {
   r: number; hp: number; score: number; color: string; ground?: boolean;
@@ -296,7 +300,23 @@ function puffPath(r: number): Path2D {
   return p;
 }
 const BOMB = reg(5, 11), BOSS_SHADE = poly(-46, -44, 46, -44, 76, 0, 50, 46, -50, 46, -76, 0);
-const GEM = poly(0, -11, 7, -4, 7, 4, 0, 11, -7, 4, -7, -4), GEM_FACE = poly(0, -11, 7, -4, 0, 0, -7, -4);
+const GEM = poly(-8, -9, 8, -9, 14, -2, 0, 13, -14, -2), GEM_FACE = poly(-8, -9, 8, -9, 5, -2, -5, -2);
+/** The one and only gem: it fills the Star Burst, and nothing else looks like it. */
+export function drawCrystal(g: G) {
+  g.lineJoin = 'round';
+  g.strokeStyle = '#140c30';
+  g.lineWidth = 5;
+  g.stroke(GEM);
+  g.fillStyle = mix(C.cyan, '#3a2f8a', 0.35);
+  g.fill(GEM);
+  g.fillStyle = '#ffffff';
+  g.globalAlpha = 0.55;
+  g.fill(GEM_FACE);
+  g.globalAlpha = 1;
+  g.strokeStyle = C.cyan;
+  g.lineWidth = 1.8;
+  g.stroke(GEM);
+}
 const PUFF = puffPath(25), CLOUD = puffPath(34);
 
 const tri = (t: number) => 4 * Math.abs((((t % 1) + 1) % 1) - 0.5) - 1;
@@ -563,7 +583,7 @@ const DEFS: Record<Kind, Def> = {
           e.a = 0;
           e.sq = 1;
           w.grid.blast(e.x, e.y, 5, 70);
-          if (w.canFire(e)) w.ring(e.x, e.y, w.look ? 6 : 4, e.t, 105);
+          if (w.canFire(e)) w.ring(e.x, e.y, w.stage ? 6 : 4, e.t, 105);
         }
       }
     },
@@ -604,7 +624,7 @@ const DEFS: Record<Kind, Def> = {
       if (e.t > e.cd && (w.side ? e.x < W - 30 && e.x > 230 : e.y > 20 && e.y < w.H * 0.6)) {
         e.cd = e.t + 2.4;
         e.sq = 1;
-        const kind: Kind = w.look === 2 || w.look === 4 ? 'heart' : 'cube';
+        const kind: Kind = w.stage > 2 ? 'heart' : 'cube';
         const m = w.spawn(kind, e.x + 27, e.y - 44);
         m.vy = 95;
         m.a = kind === 'heart' ? -Math.PI / 2 : 0;
@@ -623,7 +643,6 @@ const DEFS: Record<Kind, Def> = {
       g.translate(-6, 8);
       face(g, 17, 'grin', e.t);
     },
-    onDeath: (e, w) => w.addBell(e.x, e.y),
   },
   // -- side view: air --
   gull: {
@@ -702,7 +721,7 @@ const DEFS: Record<Kind, Def> = {
       if (e.t > e.cd) {
         e.cd = e.t + 2.2;
         e.sq = 1;
-        w.aim(e, w.look === 4 ? 3 : 1, 0.28);
+        w.aim(e, w.stage > 2 ? 3 : 1, 0.28);
       }
     },
     draw(g, e) {
@@ -803,7 +822,7 @@ const DEFS: Record<Kind, Def> = {
       if (e.t > e.cd) {
         e.cd = e.t + 2.3;
         e.sq = 1;
-        const n = w.look === 4 ? 4 : 3;
+        const n = w.stage > 2 ? 4 : 3;
         if (w.canFire(e)) for (let i = 0; i < n; i++) w.fire(e.x - 9, e.y - 24, -1.65 - i * 0.36, 125);
       }
     },
@@ -816,6 +835,158 @@ const DEFS: Record<Kind, Def> = {
       neon(g, poly(-24, 20, -18, -2, 18, -2, 24, 20), C.magenta, 3);
       g.translate(0, 9);
       face(g, 12, 'wow', e.t, -1);
+    },
+  },
+  // -- stages 6 to 10 --
+  jelly: {
+    r: 21, hp: 3, score: 250, color: C.magenta,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      // Swims in pulses: a kick upward, then a slow sink.
+      const k = (e.t * 0.8 + e.a) % 1;
+      e.x -= 58 * dt;
+      e.y = clamp(e.y + (k < 0.3 ? -190 : 72) * dt, 95 + w.safeTop, w.floor - 40);
+      if (e.t > e.cd) {
+        e.cd = e.t + 2.5;
+        e.sq = 1;
+        if (w.canFire(e)) w.ring(e.x, e.y, 6, e.t, 112);
+      }
+    },
+    draw(g, e) {
+      const k = (e.t * 0.8 + e.a) % 1, p = k < 0.3 ? 1 - k * 2 : 0.4 + (k - 0.3) * 0.86;
+      g.strokeStyle = C.violet;
+      g.lineWidth = 3;
+      g.lineCap = 'round';
+      for (let i = -2; i <= 2; i++) {
+        g.beginPath();
+        g.moveTo(i * 7, 4);
+        g.quadraticCurveTo(i * 7 + Math.sin(e.t * 6 + i) * 6, 16, i * 8, 24 + p * 10);
+        g.stroke();
+      }
+      neon(g, poly(-24, 6, -20, -12, -8, -23, 8, -23, 20, -12, 24, 6, 12, 2, 0, 8, -12, 2), C.magenta, 3);
+      g.translate(-3, -7);
+      face(g, 13, 'sleepy', e.t, -1);
+    },
+  },
+  bee: {
+    r: 18, hp: 2, score: 220, color: C.lemon,
+    shade: reg(8, 20),
+    update(e, dt, w) {
+      if (e.a === 0) {
+        // Hover and line up...
+        e.y += (e.b - e.y) * Math.min(1, dt * 2.4);
+        e.x = clamp(e.x + (clamp(w.player.x - e.x, -90, 90) + Math.sin(e.t * 9) * 60) * dt, 24, W - 24);
+        if (e.t > e.cd - 0.5) e.a = 1;
+      } else if (e.a === 1) {
+        // ...stop and wind up (the warning)...
+        e.y -= 34 * dt;
+        if (e.t > e.cd) {
+          const a = Math.atan2(Math.max(120, w.player.y - e.y), w.player.x - e.x);
+          e.a = 2;
+          e.vx = Math.cos(a) * 400 * lerp(1, w.speedMul, 0.5);
+          e.vy = Math.sin(a) * 400 * lerp(1, w.speedMul, 0.5);
+        }
+      } else {
+        // ...then dive in a straight line.
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+      }
+    },
+    tell: (e) => (e.a === 1 ? e.cd - e.t : 9),
+    draw(g, e) {
+      const f = Math.sin(e.t * 60) * 0.3;
+      if (e.a === 2) g.rotate(Math.atan2(e.vy, e.vx) - Math.PI / 2);
+      for (const k of [-1, 1]) {
+        g.save();
+        g.scale(k, 1);
+        g.rotate(f - 0.2);
+        neon(g, poly(8, -6, 32, -18, 34, -4), C.cyan, 2.2);
+        g.restore();
+      }
+      neon(g, poly(-4, 16, 0, 27, 4, 16), C.white, 2);
+      neon(g, reg(8, 19), C.lemon, 3);
+      g.fillStyle = '#3a1f52';
+      g.fillRect(-15, 5, 30, 5);
+      g.translate(0, -5);
+      face(g, 12, e.a ? 'cross' : 'smile', e.t);
+    },
+  },
+  flake: {
+    r: 24, hp: 4, score: 320, color: C.cyan,
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      e.x -= (e.x > e.a ? 95 : 26) * dt;
+      e.y = e.b + Math.sin(e.t * 0.9) * 44;
+      if (e.t > e.cd) {
+        e.cd = e.t + 2.1;
+        e.sq = 1;
+        // Six arms, so six shots, always along the arms.
+        if (w.canFire(e)) w.ring(e.x, e.y, 6, e.t * 0.7, 128);
+      }
+    },
+    draw(g, e) {
+      g.save();
+      g.rotate(e.t * 0.7);
+      for (let i = 0; i < 6; i++) {
+        g.save();
+        g.rotate((i / 6) * TAU);
+        neon(g, poly(10, -4, 28, -3, 28, 3, 10, 4), C.white, 2.2);
+        neon(g, poly(20, -9, 24, 0, 20, 9, 17, 0), C.cyan, 1.8);
+        g.restore();
+      }
+      neon(g, reg(6, 16), C.cyan, 3);
+      g.restore();
+      face(g, 13, 'cross', e.t, -1);
+    },
+  },
+  invader: {
+    r: 18, hp: 2, score: 160, color: C.mint,
+    shade: poly(-18, -14, 18, -14, 18, 14, -18, 14),
+    tell: (e) => e.cd - e.t,
+    update(e, dt, w) {
+      // The whole block shares one clock, so it marches in step: across, down, back.
+      const step = Math.floor(e.t * 3.2) / 3.2;
+      e.x = clamp(e.b + Math.sin(step * 0.85) * 95, 20, W - 20);
+      e.y += (e.y < 60 ? 90 : 40) * dt;
+      if (e.t > e.cd) {
+        e.cd = e.t + rand(4.6, 3);
+        if (w.canFire(e)) w.fire(e.x, e.y + 14, Math.PI / 2, 178);
+      }
+    },
+    draw(g, e) {
+      const up = Math.floor(e.t * 3.2) % 2;
+      for (const k of [-1, 1]) {
+        neon(g, poly(k * 6, 10, k * 14, 10, k * (up ? 18 : 10), 20, k * (up ? 12 : 4), 20), C.mint, 2);
+        neon(g, poly(k * 6, -12, k * 12, -22, k * 15, -20, k * 10, -11), C.mint, 2);
+      }
+      neon(g, poly(-20, -4, -12, -13, 12, -13, 20, -4, 20, 6, 12, 12, -12, 12, -20, 6), C.mint, 3);
+      face(g, 13, 'grin', e.t);
+    },
+  },
+  note: {
+    r: 19, hp: 3, score: 280, color: C.tangerine,
+    tell: (e) => (e.vy < 3 ? e.cd - e.t : 9),
+    update(e, dt, w) {
+      // Slides in, plays three quick notes at you, then rides the melody out.
+      const playing = e.vy < 3 || e.vy === 90;
+      if (e.vy === 90) e.vy = 0;
+      e.x -= (playing ? (e.x > e.a ? 210 : 8) : 230) * dt;
+      e.y = e.b + Math.sin(e.t * (playing ? 2 : 5)) * (playing ? 14 : 42);
+      if (playing && e.t > e.cd) {
+        e.cd = e.t + (++e.vy < 3 ? 0.24 : 99);
+        e.sq = 1;
+        w.aim(e, 1, 0, 185);
+      }
+    },
+    draw(g, e) {
+      g.rotate(Math.sin(e.t * 6) * 0.12);
+      neon(g, poly(10, 6, 15, 6, 15, -34, 10, -34), C.lemon, 2.4);
+      neon(g, poly(15, -34, 32, -24, 29, -10, 15, -20), C.lemon, 2.4);
+      const head = new Path2D();
+      head.ellipse(0, 6, 19, 15, -0.3, 0, TAU);
+      neon(g, head, C.tangerine, 3);
+      g.translate(-3, 6);
+      face(g, 12, 'grin', e.t, -1);
     },
   },
 };
@@ -839,8 +1010,6 @@ export class Player {
   /** Where the next bomb lands, and what it has locked on to. */
   aimX = 0; aimY = 0; lock: Enemy | null = null;
   readonly core = 5;
-  /** Recent positions, newest first, for the cosmetic trail. */
-  readonly wake: { x: number; y: number }[] = [];
 
   /** Centre of the hitbox, a little behind the nose. */
   get cx() {
@@ -867,7 +1036,6 @@ export class Player {
       this.dead -= dt;
       if (this.dead <= 0) {
         this.reset(w);
-        w.addCloud(rand(W - 150, 150), 60 + w.safeTop); // help is always on the way
       }
       return;
     }
@@ -919,7 +1087,8 @@ export class Player {
       input.shotFired();
       this.shoot(w);
     }
-    if (input.bomb && this.bombCd <= 0) {
+    // Auto-bomb waits for a target, so a falling bomb always means something.
+    if ((input.bomb || (input.autoBomb && this.lock)) && this.bombCd <= 0) {
       this.bombCd = 0.34;
       input.bombFired();
       w.bombs.push({ x0: this.x, y0: this.y - 12, x: this.aimX, y: this.aimY, t: 0, dur: w.side ? 0.32 + (w.floor - this.y) / 1500 : 0.46, target: this.lock });
@@ -945,8 +1114,8 @@ export class Player {
     }
     this.alt ^= 1;
     for (let i = 0; i < this.options; i++) {
-      const [ox, oy, angle] = wingSlot(i, w.time);
-      add(ox, angle, 0.45, 2, oy - 10);
+      const [ox, oy] = wingSlot(i, w.time);
+      add(ox, 0, 0.45, 2, oy - 10);
     }
     if (this.alt && this.side) w.grid.push(x + 60, y, 3.2, 0, 60);
     else if (this.alt) w.grid.push(x, y - 60, 0, -3.2, 60);
@@ -1020,7 +1189,7 @@ export class Player {
     g.save();
     g.translate(this.x, this.y);
     if (this.inv > 0 && Math.sin(w.time * 34) > 0.1) g.globalAlpha = 0.35;
-    drawShip(g, w.time, this.tilt, this.sq, this.speed, undefined, this.side);
+    drawShip(g, w.time, this.tilt, this.sq, this.speed, this.spread, this.side);
     g.globalAlpha = 1;
     if (this.shield > 0) {
       g.rotate(w.time * 0.8);
@@ -1052,7 +1221,7 @@ export class World {
   readonly grid = new Grid();
   readonly player = new Player();
   readonly shots = new Pool<Shot>(160, () => ({ x: 0, y: 0, vx: 0, vy: 0, dmg: 1, kind: 0 }));
-  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0, rise: 0, grazed: false, fall: 0 }));
+  readonly orbs = new Pool<Orb>(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, t: 0, style: 0, sway: 0, rise: 0, fall: 0 }));
   readonly bits = new Pool<Bit>(520, () => ({ x: 0, y: 0, vx: 0, vy: 0, rot: 0, vr: 0, life: 0, max: 1, size: 4, color: '', shape: 0 }));
   enemies: Enemy[] = [];
   clouds: Cloud[] = [];
@@ -1068,23 +1237,20 @@ export class World {
   multTimer = 0;
   /** Bells juggled or caught since one was last dropped. */
   chain = 0;
-  medals: Medal[] = [];
+  gems: Gem[] = [];
   scars: Scar[] = [];
-  /** Step on the medal ladder, and medals caught this run. */
-  medalStep = 0;
-  medalCount = 0;
+  /** Gems caught this run, and where on screen the Star Burst meter sits. */
+  gemCount = 0;
+  meter = { x: 60, y: 740 };
+  /** This stage's wave enemies: how many came, and how many were defeated. */
+  waveSize = 0;
+  waveDown = 0;
   /** Star Burst charge, 0-1, and whether it was used this stage. */
   charge = 0;
   burstUsed = false;
+  shipsLost = 0;
   /** When the meter last filled (world time), to announce it. */
   chargedAt = -9;
-  grazes = 0;
-  private wakeT = 0;
-  private grazeRun = 0;
-  private grazeT = 0;
-  /** Seconds of extra clouds left after losing a ship. */
-  private pity = 0;
-  private pityCloud = 0;
   /** Set while a ground enemy acts, so its shots start on the ground. */
   private fromGround = false;
   private readonly scenery = new Scenery();
@@ -1140,8 +1306,8 @@ export class World {
     this.lives = START_LIVES;
     this.lifeStep = 0;
     this.nextLife = TUNING.extends.at[0];
-    this.medalStep = this.medalCount = this.charge = 0;
-    Object.assign(this.player, { speed: stage ? 1 : 0, spread: Math.ceil(stage / 2), options: 0, shield: 0, charms: [0, 0, 0] });
+    this.gemCount = this.charge = 0;
+    Object.assign(this.player, { speed: stage ? 1 : 0, spread: Math.min(2, Math.ceil(stage / 2)), options: stage > 4 ? 1 : 0, shield: 0, charms: [stage > 4 ? 1 : 0, 0, 0] });
   }
   beginStage(stage: number, loop: number) {
     this.stage = stage;
@@ -1153,8 +1319,9 @@ export class World {
     this.bg = null;
     this.scenery.bake(this.pal, look, side);
     this.clear();
-    this.kills = this.grazes = 0;
+    this.kills = this.waveSize = this.waveDown = 0;
     this.burstUsed = false;
+    this.shipsLost = 0;
     this.player.reset(this);
   }
   clear() {
@@ -1168,10 +1335,8 @@ export class World {
     this.popups = [];
     this.waves = [];
     this.tag = null;
-    this.medals = [];
+    this.gems = [];
     this.scars = [];
-    this.player.wake.length = 0;
-    this.pity = this.grazeRun = 0;
     this.boss = null;
     this.chain = this.yellows = 0;
     this.shake = this.freeze = this.slow = 0;
@@ -1182,13 +1347,13 @@ export class World {
   }
   /** Bullet and minion speed: rises by stage, then by loop. */
   get speedMul() {
-    return Math.min(2, (0.88 + this.stage * 0.065) * (1 + this.loop * 0.17));
+    return Math.min(2, (TUNING.difficulty.bullets + this.stage * TUNING.difficulty.perStage) * (1 + this.loop * 0.17));
   }
 
   // --- spawning ---
   spawn(kind: Kind, x: number, y = -40): Enemy {
     const d = DEFS[kind];
-    const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp: d.hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false };
+    const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp: d.hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false, wave: false };
     if (kind === 'plane') Object.assign(e, { vx: Math.PI / 2, vy: 235 * lerp(1, this.speedMul, 0.5), a: x < W / 2 ? -1 : 1, cd: rand(1.4, 0.7) });
     if (kind === 'puff') Object.assign(e, { a: rand(240, 130), b: clamp(x, 80, W - 80) });
     if (kind === 'guard') Object.assign(e, { b: rand(230, 130) });
@@ -1197,6 +1362,8 @@ export class World {
     if (kind === 'star') Object.assign(e, { a: rand(TAU), vy: 78 });
     if (kind === 'tile') e.b = rand(1.2, 0.3);
     if (kind === 'factory') e.cd = 0.6;
+    if (kind === 'bee') Object.assign(e, { a: 0, b: rand(330, 190), cd: 1.5 });
+    if (kind === 'invader') Object.assign(e, { b: x, cd: rand(4, 1.2) });
     this.enemies.push(e);
     return e;
   }
@@ -1208,6 +1375,9 @@ export class World {
     e.b = y;
     if (kind === 'balloon') Object.assign(e, { a: rand(470, 390), cd: rand(2.6, 1.8) });
     if (kind === 'gull') e.cd = 99;
+    if (kind === 'jelly') e.cd = rand(2, 1.2);
+    if (kind === 'flake') Object.assign(e, { a: rand(430, 350), cd: 1.8 });
+    if (kind === 'note') Object.assign(e, { a: rand(500, 420), cd: 1.5 });
     if (kind === 'crab') Object.assign(e, { b: 0, vx: -20 });
     // These two pick a spot along the ground or the sky instead of a height.
     if (kind === 'fish') Object.assign(e, { x: across, b: (this.floor - this.safeTop) * 0.58 });
@@ -1243,7 +1413,7 @@ export class World {
     const o = this.orbs.add();
     if (!o) return;
     const v = speed * this.speedMul;
-    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway, rise: this.fromGround ? TUNING.groundShot.rise : 0, grazed: false, fall });
+    Object.assign(o, { x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, style, sway, rise: this.fromGround ? TUNING.groundShot.rise : 0, fall });
   }
   /** Fires a fan at the player, if the shot would be fair. */
   aim(e: { x: number; y: number }, n: number, gap = 0.3, speed = 155) {
@@ -1258,7 +1428,12 @@ export class World {
   // --- juice ---
   bit(x: number, y: number, vx: number, vy: number, color: string, life: number, size: number, shape: Bit['shape']) {
     const b = this.bits.add();
-    if (!this.quiet && shape !== 3) life = Math.min(life, 0.7) * 0.7;
+    // In a fight, debris is only ever sparks: a loose triangle or square looks
+    // like something to collect. The confetti waits for the celebration.
+    if (!this.quiet && shape !== 3) {
+      shape = 2;
+      life = Math.min(life, 0.7) * 0.6;
+    }
     if (b) Object.assign(b, { x, y, vx, vy, color, life, max: life, size, shape, rot: rand(TAU), vr: rand(12, -12) });
   }
   /** Fewer bits while bullets are about; the full party once it's safe. */
@@ -1313,8 +1488,8 @@ export class World {
     this.chargedAt = this.time;
     audio.shield();
   }
-  dropMedal(x: number, y: number, big: boolean, kick = 1) {
-    if (this.medals.length < 40) this.medals.push({ x, y, vx: rand(70, -70) * kick, vy: rand(-70, -150) * kick, t: 0, big });
+  dropGem(x: number, y: number, kick = 1) {
+    if (this.charge < 1 && this.gems.length < 24) this.gems.push({ x, y, vx: rand(70, -70) * kick, vy: rand(-70, -150) * kick, t: 0, fly: 0 });
   }
   /** The panic button: wipes enemy fire and hits everything on screen. */
   starBurst() {
@@ -1328,22 +1503,22 @@ export class World {
     this.confetti(p.x, p.y, 60, 700);
     this.jolt(12);
     this.lasers = [];
-    for (const e of this.enemies) this.damage(e, damage, true);
+    for (const e of this.enemies) this.damage(e, damage);
     this.boss?.damage(bossDamage, this);
     audio.starBurst();
     buzz(TUNING.haptics.hurt);
   }
-  private kill(e: Enemy, remote: boolean) {
+  private kill(e: Enemy) {
     const d = DEFS[e.kind];
     e.hp = 0;
     this.addKills(1);
     this.multTimer = TUNING.chain.timer;
-    const p = this.player;
-    const close = !remote && p.dead <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < TUNING.closeKill.radius;
-    const pts = d.score * this.mult * (close ? TUNING.closeKill.multiplier : 1);
+    if (e.wave) this.waveDown++;
+    const pts = d.score * this.mult;
     this.addScore(pts);
-    this.pop(e.x, e.y, close ? `CLOSE! ${pts}` : String(pts), close ? C.white : d.color, d.score >= 500 || close ? 15 : 12);
-    if (d.score >= 150 || close) this.dropMedal(e.x, e.y, close);
+    // Only the big ones announce their score; the rest just add up.
+    if (d.score >= 500) this.pop(e.x, e.y, String(pts), d.color, 15);
+    if (d.score >= TUNING.gem.from) this.dropGem(e.x, e.y);
     this.burst(e.x, e.y, d.color, d.score >= 300 ? 20 : 12, 260);
     this.confetti(e.x, e.y, d.score >= 500 ? 16 : 5, 200);
     this.bit(e.x, e.y, 0, 0, d.color, 0.35, d.r * 2, 3);
@@ -1352,13 +1527,12 @@ export class World {
     audio.shatter(d.r / 12);
     d.onDeath?.(e, this);
   }
-  /** `remote` damage (Star Burst, boss finales) never counts as a close kill. */
-  damage(e: Enemy, dmg: number, remote = false) {
+  damage(e: Enemy, dmg: number) {
     if (e.hp <= 0) return;
     e.hp -= dmg;
     e.flash = 0.07;
     e.sq = Math.max(e.sq, 0.6);
-    if (e.hp <= 0) this.kill(e, remote);
+    if (e.hp <= 0) this.kill(e);
     else audio.tink();
   }
 
@@ -1376,6 +1550,7 @@ export class World {
       return;
     }
     this.lives--;
+    this.shipsLost++;
     // Forgiving: a hit costs one power level, and it floats out to be won back.
     for (let i = 0; i < TUNING.recovery.dropTiers; i++) {
       if (p.spread) this.dropGift(2, i);
@@ -1384,9 +1559,6 @@ export class World {
       else if (p.options) p.options--;
     }
     if (this.lives === 1) this.dropGift(4, 1); // last ship: throw in a shield
-    this.pity = TUNING.recovery.pityTime;
-    this.pityCloud = 1.2;
-    this.medalStep = Math.max(0, this.medalStep - TUNING.medal.missDrop);
     buzz(TUNING.haptics.hurt);
     this.kills = Math.floor(this.kills / 2);
     this.confetti(p.x, p.y, 40, 420);
@@ -1466,8 +1638,7 @@ export class World {
     this.updateShots(dt);
     this.updateBombs(dt);
     this.updateBells(dt);
-    this.updateMedals(dt);
-    this.updatePity(dt);
+    this.updateGems(dt);
     this.updateOrbs(dt);
     this.updateLasers(dt);
     this.updateFx(dt);
@@ -1485,7 +1656,9 @@ export class World {
         e.y = this.floor - (d.stand ?? 20);
       } else if (d.ground) e.y += GROUND * dt;
       this.fromGround = d.ground === true && !this.side;
+      const { cd } = e;
       d.update(e, dt, this);
+      if (e.cd > cd && e.cd < 50) e.cd = e.t + (e.cd - e.t) * TUNING.difficulty.reload;
       this.fromGround = false;
       const inside = e.x > -30 && e.x < W + 30 && e.y > -30 && e.y < this.H + 30;
       if (inside) e.seen = true;
@@ -1644,7 +1817,6 @@ export class World {
         return false;
       }
       if (b.y > (this.side ? this.floor - 12 : this.H + 30)) {
-        if (this.chain > 2) this.pop(b.x, (this.side ? this.floor : this.H) - 50, 'CHAIN LOST', C.violet);
         this.chain = this.yellows = 0;
         audio.drop();
         return false;
@@ -1667,11 +1839,19 @@ export class World {
     }
     return b.gift > 0;
   }
-  private updateMedals(dt: number) {
-    const p = this.player, { values, missDrop, charge } = TUNING.medal;
+  private updateGems(dt: number) {
+    const p = this.player, { fill, flight } = TUNING.gem;
     const magnet = TUNING.charms.magnet[p.charms[2]];
-    this.medals = this.medals.filter((m) => {
+    this.gems = this.gems.filter((m) => {
       m.t += dt;
+      if (m.fly) {
+        // Caught: off to the meter, so it is plain what gems are for.
+        m.fly += dt / flight;
+        if (m.fly < 1) return true;
+        this.addCharge(1 / fill);
+        audio.gem(this.charge);
+        return false;
+      }
       const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
       // Once the boss is beaten, everything left flies home by itself.
       if (p.dead <= 0 && m.t > 0.25 && (d < magnet || this.quiet)) {
@@ -1690,44 +1870,12 @@ export class World {
         m.vx = -this.scrollSpeed;
       } else if (!this.side) m.x = Math.max(14, m.x);
       if (p.dead <= 0 && d < 30) {
-        const worth = values[this.medalStep] * (m.big ? 2 : 1);
-        this.addScore(worth);
-        this.pop(m.x, m.y - 14, String(worth), m.big ? C.lemon : C.cyan, 11);
-        this.medalStep = Math.min(values.length - 1, this.medalStep + 1);
-        this.medalCount++;
-        this.addCharge(charge * (m.big ? 2 : 1));
-        audio.medal(this.medalStep);
-        return false;
+        this.gemCount++;
+        m.fly = 0.001;
+        return true;
       }
-      if (m.y < this.H + 20 && m.x > -15) return true;
-      this.medalStep = Math.max(0, this.medalStep - missDrop);
-      return false;
+      return m.y < this.H + 20 && m.x > -15;
     });
-  }
-  private updatePity(dt: number) {
-    this.grazeT -= dt;
-    if (this.grazeT <= 0) this.grazeRun = 0;
-    if (this.pity <= 0 || this.player.dead > 0 || this.quiet) return;
-    this.pity -= dt;
-    this.pityCloud -= dt;
-    if (this.pityCloud > 0) return;
-    this.pityCloud = TUNING.recovery.cloudEvery;
-    this.addCloud(rand(W - 90, 90), 50 + this.safeTop);
-  }
-  private graze(o: Orb) {
-    const { score, chainTime, kills, charge } = TUNING.graze;
-    const p = this.player;
-    o.grazed = true;
-    this.grazes++;
-    this.grazeRun++;
-    this.grazeT = 0.9;
-    this.addKills(kills);
-    if (this.mult > 1) this.multTimer = Math.min(TUNING.chain.timer, this.multTimer + chainTime);
-    this.addScore(score * this.mult);
-    this.addCharge(charge);
-    const a = Math.atan2(o.y - p.cy, o.x - p.cx);
-    for (const k of [-0.5, 0, 0.5]) this.bit(p.cx + Math.cos(a) * 14, p.cy + Math.sin(a) * 14, Math.cos(a + k) * 170, Math.sin(a + k) * 170, C.cyan, 0.32, 5, 2);
-    audio.graze(this.grazeRun);
   }
 
   private updateOrbs(dt: number) {
@@ -1757,7 +1905,7 @@ export class World {
       if (near < R * R) {
         orbs.remove(i);
         this.hurt();
-      } else if (!o.grazed && near < TUNING.graze.radius ** 2) this.graze(o);
+      }
     }
   }
   private updateLasers(dt: number) {
@@ -1800,17 +1948,6 @@ export class World {
       else s.y += this.scrollSpeed * dt;
     }
     this.scars = this.scars.filter((s) => s.t < TUNING.bomb.scorch);
-    const { wake } = this.player;
-    for (const q of wake) {
-      if (this.side) q.x -= 260 * dt;
-      else q.y += 260 * dt;
-    }
-    this.wakeT -= dt;
-    if (this.wakeT <= 0 && this.player.dead <= 0) {
-      this.wakeT = 1 / 60;
-      wake.unshift(this.side ? { x: this.player.x - 24, y: this.player.y } : { x: this.player.x, y: this.player.y + 24 });
-      if (wake.length > 22) wake.pop();
-    }
     for (const s of this.waves) s.r += (s.max - s.r) * dt * 5 + 90 * dt;
     this.waves = this.waves.filter((s) => s.r < s.max);
     for (const q of this.popups) q.t += dt;
@@ -1852,18 +1989,11 @@ export class World {
     //    ...then the flying enemies those effects must not cover
     this.boss?.draw(g, this);
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
-    // 4. Medals, clouds and bells
-    for (const m of this.medals) this.drawMedal(g, m);
+    // 4. Gems, clouds and bells
+    for (const m of this.gems) if (!m.fly) this.drawGem(g, m);
     for (const c of this.clouds) this.drawCloud(g, c);
     for (const b of this.bells) this.drawBellEntity(g, b);
     // 5. The player
-    if (this.player.dead <= 0 && !this.side) drawTrail(g, this.player.wake, this.time);
-    else if (this.player.dead <= 0) {
-      g.save();
-      g.rotate(Math.PI / 2); // trails are drawn for a ship pointing up
-      drawTrail(g, this.player.wake.map((q) => ({ x: q.y, y: -q.x })), this.time);
-      g.restore();
-    }
     this.player.draw(g, this);
     this.drawTag(g);
     // 6. Everything lethal, then the one point it can hit
@@ -1871,6 +2001,7 @@ export class World {
     this.drawLasers(g);
     this.drawOrbs(g, false);
     this.player.drawCore(g, this);
+    for (const m of this.gems) if (m.fly) this.drawGem(g, m);
     g.restore();
   }
 
@@ -2029,7 +2160,7 @@ export class World {
       cast(BELL_BODY, 24, b.x, b.y, 1 + up * bellLift.distance, 1.1 + up * bellLift.grow, 1 - up * bellLift.fade);
     }
     if (this.boss && this.boss.dying < 1.8) cast(BOSS_SHADE, 86, this.boss.x, this.boss.y, 2, this.boss.mini ? 0.75 : 1.15);
-    if (this.player.dead <= 0) cast(shipShade(), 38, this.player.x, this.player.y, 1.1);
+    if (this.player.dead <= 0) cast(SHIP_SHADE, 38, this.player.x, this.player.y, 1.1);
     for (const b of this.bombs) {
       const [x, y, size] = this.bombAt(b);
       g.save();
@@ -2058,25 +2189,22 @@ export class World {
     g.restore();
   }
   /** Faceted crystals: upright and cool, so never mistaken for round, hot bullets. */
-  private drawMedal(g: G, m: Medal) {
-    if (m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
-    const s = m.big ? 1.35 : 1, col = m.big ? C.lemon : C.cyan, turn = Math.cos(m.t * 5);
+  private drawGem(g: G, m: Gem) {
+    if (!m.fly && m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
+    const k = m.fly * m.fly;
     g.save();
-    g.translate(m.x, m.y);
-    g.scale(s * (0.45 + 0.55 * Math.abs(turn)), s);
-    g.lineJoin = 'round';
-    g.strokeStyle = '#140c30';
-    g.lineWidth = 5;
-    g.stroke(GEM);
-    g.fillStyle = mix(col, '#3a2f8a', 0.35);
-    g.fill(GEM);
-    g.fillStyle = '#ffffff';
-    g.globalAlpha = 0.55;
-    g.fill(GEM_FACE);
-    g.globalAlpha = 1;
-    g.strokeStyle = col;
-    g.lineWidth = 1.8;
-    g.stroke(GEM);
+    g.translate(lerp(m.x, this.meter.x, k), lerp(m.y, this.meter.y, k) - Math.sin(m.fly * Math.PI) * 40);
+    if (!m.fly) {
+      // A soft disc and a cut-stone outline keep it apart from your own thin shots.
+      g.fillStyle = C.cyan;
+      g.globalAlpha = 0.16;
+      g.beginPath();
+      g.arc(0, 1, 21, 0, TAU);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    g.rotate(m.fly ? 0 : Math.sin(m.t * 3) * 0.16);
+    drawCrystal(g);
     g.restore();
   }
   /** A dark, bolted-down pad under each ground target: square corners mean "bomb me". */

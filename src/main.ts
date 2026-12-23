@@ -1,7 +1,7 @@
 import { audio } from './audio';
 import { TUNING } from './config';
 import { COURSE, LAST } from './course';
-import { drawShip } from './cosmetics';
+import { drawShip } from './ship';
 import { C, TAU, THREAT, clamp, rand, type G } from './draw';
 import { BELLS, COLORS, W, World, bellIcon, drawBell } from './entities';
 import { text, textWidth } from './font';
@@ -26,11 +26,18 @@ let runner: StageRunner | null = null;
 let stateT = 0, stageT = 0;
 let livesAtStart = 0;
 let toast = { s: '', t: 9 };
+/** Stage time of the first gem ever caught, to explain it; -1 before that. */
+let gemHint = -1;
 let newBest = false;
 /** Boss Rush: every boss back to back, against the clock. */
 let rush = false, rushTime = 0;
-/** Star Shards already paid out for the current run. */
-let banked = 0;
+/** What each stage dares you to do. Bit i of `save.stars[stage]` is star i. */
+const need = () => TUNING.sharpshooter[world.side ? 'sideways' : 'up'];
+const STARS: [() => string, () => boolean][] = [
+  [() => 'NO SHIP LOST', () => world.shipsLost === 0],
+  [() => 'NO STAR BURST', () => !world.burstUsed],
+  [() => `${need() * 100}% DEFEATED`, () => world.waveDown >= world.waveSize * need()],
+];
 let scale = 1, left = 0, top = 0;
 /** Upper limit on canvas pixels per CSS pixel; lowered if the device struggles. */
 let quality = 3;
@@ -103,29 +110,22 @@ function resize() {
   world.safeBottom = sb / scale;
   // Side views keep the ground, and its targets, above the touch buttons.
   const touch = matchMedia('(pointer: coarse)').matches && !gutter;
-  world.dock = touch ? (Math.max(24 * scale, 18) + Math.max(116 * scale, 68)) / scale + 6 : 0;
+  world.dock = touch ? (Math.max(18 * scale, 14) + Math.max(96 * scale, 64)) / scale + 6 : 0;
   const corner = matchMedia('(pointer: coarse)').matches && !gutter ? 54 / scale : 0;
   noticeY = world.safeTop + Math.max(BAND, corner);
   const dpr = Math.min(px, quality, Math.max(1, Math.sqrt(MAX_PIXELS / (w * h))));
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   if (world.H !== H) world.setHeight(H);
+  // Where the Star Burst button really is, so gems can fly to it.
+  const b = ui.meterBox(), c = cabinet.getBoundingClientRect();
+  world.meter = { x: (b.x - c.x) / scale, y: (b.y - c.y) / scale };
 }
 addEventListener('resize', resize);
 addEventListener('orientationchange', resize);
 
 // --- flow ----------------------------------------------------------------------
-/** Pays out what the run has earned since the last payout; returns the run's total. */
-function bankShards() {
-  const { score, medals } = TUNING.shards;
-  const earned = Math.floor(world.score / score) + Math.floor(world.medalCount / medals);
-  save.shards += Math.max(0, earned - banked);
-  banked = Math.max(banked, earned);
-  persist();
-  return banked;
-}
 function recordScore() {
-  bankShards();
   newBest = false;
   if (rush) return; // timed runs have their own record
   newBest = world.score > save.hi;
@@ -142,14 +142,14 @@ function goTitle() {
   world.beginStage(0, 0);
   world.quiet = true;
   world.player.dead = Infinity;
-  world.score = world.medalCount = 0;
+  world.score = 0;
   audio.duck(false);
   audio.music('title');
   ui.title({ start: newGame, rush: startRush });
 }
 function startRush() {
   rush = true;
-  rushTime = banked = 0;
+  rushTime = 0;
   world.newGame(LAST);
   startStage(0, 0);
 }
@@ -157,12 +157,12 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padSta
 function rushDone() {
   const best = !save.rush || rushTime < save.rush;
   if (best) save.rush = rushTime;
-  const shards = bankShards();
+  persist();
   audio.music(null);
   audio.fanfare();
   ui.clear({
     title: 'BOSS RUSH CLEAR!',
-    rows: [[best ? 'NEW BEST TIME' : 'TIME', clock(rushTime)], ...(best ? [] : [['BEST', clock(save.rush)] as [string, string]]), ['STAR SHARDS', `+${shards}`]],
+    rows: [[best ? 'NEW BEST TIME' : 'TIME', clock(rushTime)], ...(best ? [] : [['BEST', clock(save.rush)] as [string, string]])],
     next: 'GO AGAIN',
     go: startRush,
     quit: goTitle,
@@ -170,13 +170,13 @@ function rushDone() {
 }
 function newGame(stage: number) {
   rush = false;
-  banked = 0;
   world.newGame(stage);
   startStage(stage, 0);
 }
 function startStage(stage: number, loop: number) {
   state = 'playing';
   stateT = stageT = 0;
+  gemHint = -1;
   paused = false;
   world.beginStage(stage, loop);
   world.quiet = false;
@@ -190,21 +190,21 @@ function startStage(stage: number, loop: number) {
 function showClear() {
   const { stage, loop } = world;
   const lives = world.lives * 5000, perfect = world.lives >= livesAtStart ? 25000 : 0;
-  const noBurst = world.burstUsed ? 0 : TUNING.starBurst.bonus;
-  world.addScore(lives + perfect + noBurst);
+  world.addScore(lives + perfect);
+  const won = STARS.map(([, test]) => test());
+  save.stars[stage] |= won.reduce((bits, w, i) => bits | (w ? 1 << i : 0), 0);
   if (stage < LAST) save.unlocked = Math.max(save.unlocked, stage + 2);
   recordScore();
   audio.music(null);
   audio.fanfare();
   const last = stage === LAST;
   const rows: [string, string][] = [['SHIPS', `+${lives}`]];
-  if (perfect) rows.push(['NO SHIPS LOST', `+${perfect}`]);
-  if (noBurst) rows.push(['NO STAR BURST', `+${noBurst}`]);
-  if (world.grazes) rows.push(['BULLETS SKIMMED', String(world.grazes)]);
-  rows.push(['SCORE', String(world.score)], ['STAR SHARDS THIS RUN', `+${banked}`]);
+  if (perfect) rows.push(['PERFECT BONUS', `+${perfect}`]);
+  rows.push(['ENEMIES DEFEATED', `${world.waveDown} OF ${world.waveSize}`], ['SCORE', String(world.score)]);
   ui.clear({
     title: last ? (loop ? `LOOP ${loop} CLEAR!` : 'YOU DID IT!') : 'STAGE CLEAR!',
     rows,
+    stars: STARS.map(([name], i) => ({ name: name(), won: won[i], had: !!(save.stars[stage] & (1 << i)) })),
     next: last ? `START LOOP+${loop + 1}` : 'NEXT STAGE',
     go: () => startStage(last ? 0 : stage + 1, last ? loop + 1 : loop),
   });
@@ -215,7 +215,7 @@ function togglePause() {
   input.release();
   audio.duck(paused);
   if (!paused) return ui.close();
-  ui.pause({ resume: togglePause, quit: goTitle, auto: () => input.autoShot });
+  ui.pause({ resume: togglePause, quit: goTitle });
 }
 function toggleMute() {
   const on = !(save.music || save.sfx);
@@ -256,12 +256,10 @@ function step(dt: number) {
     ui.over({
       score: world.score,
       best: newBest,
-      shards: banked,
       rush,
       stage: rush ? 'BOSS RUSH' : `STAGE ${stage + 1}`,
       retry: () => {
         if (rush) return startRush();
-        banked = 0;
         world.newGame(stage);
         startStage(stage, loop);
       },
@@ -290,13 +288,6 @@ function hud() {
   g.fillStyle = 'rgba(207,195,255,0.28)';
   g.fillRect(0, y + BAND - 1, W, 1);
 
-  // Star Burst charge runs along the band's lower edge, out of the way until it's full.
-  const full = world.charge >= 1;
-  g.fillStyle = 'rgba(207,195,255,0.14)';
-  g.fillRect(0, y + BAND - 4, W, 4);
-  g.fillStyle = full ? (Math.sin(world.time * 10) > 0 ? C.white : C.cyan) : C.violet;
-  g.fillRect(0, y + BAND - 4, W * world.charge, 4);
-
   // Left: score, ships, multiplier.
   text(g, String(world.score).padStart(7, '0'), 14, y + 9, 19, C.white, { edge: 'none' });
   if (world.lives > 4) {
@@ -324,26 +315,23 @@ function hud() {
     g.fillRect(mid - w / 2, y + 24, (w * b.hp) / b.max, 6);
   } else text(g, rush ? `BOSS RUSH ${clock(rushTime)}` : label(), mid, y + 11, 13, '#d9cfff', { align: 'center', edge: 'none' });
 
-  // Below it: bells in effect, with the same symbols and colours the bells carry.
+  // Below it: powers in effect, with the same symbols and colours the bells carry.
   const p = world.player;
-  const levels = [[0, world.chain], [1, p.speed], [2, p.spread], [3, p.options], [4, p.shield], ...p.charms.map((n, i) => [COLORS + i, n])].filter(([k, n]) => n > (k ? 0 : 1));
-  const wide = (k: number, n: number) => (k ? 32 : 30 + textWidth(String(n), 12));
-  let x = mid - levels.reduce((s, [k, n]) => s + wide(k, n), 0) / 2;
+  const levels = [[1, p.speed], [2, p.spread], [3, p.options], [4, p.shield], ...p.charms.map((n, i) => [COLORS + i, n])].filter(([, n]) => n > 0);
+  let x = mid - levels.length * 16;
   for (const [kind, n] of levels) {
     const { color } = BELLS[kind];
     g.save();
     g.translate(x + 12, y + 47);
     bellIcon(g, kind, 7, color, 2.2);
     g.fillStyle = color;
-    if (!kind) text(g, String(n), 13, -6, 12, color, { edge: 'none' });
-    else
-      for (let i = 0; i < n; i++) {
-        g.beginPath();
-        g.arc(14, 6 - i * 6, 2, 0, TAU);
-        g.fill();
-      }
+    for (let i = 0; i < n; i++) {
+      g.beginPath();
+      g.arc(14, 6 - i * 6, 2, 0, TAU);
+      g.fill();
+    }
     g.restore();
-    x += wide(kind, n);
+    x += 32;
   }
 }
 /** Flashing arrowheads under the band, where something big is about to enter. */
@@ -381,10 +369,11 @@ function captions() {
   const H = world.H;
   const since = world.time - world.chargedAt;
   if (inPlay() && since >= 0 && since < 2) {
-    const s = input.touch ? 'STAR BURST READY!' : 'STAR BURST READY · PRESS V';
+    const s = input.touch ? 'STAR BURST READY · TAP THE STAR' : 'STAR BURST READY · PRESS V';
     text(g, s, W / 2, noticeY + 14, 15, C.cyan, { align: 'center', alpha: clamp((2 - since) * 3, 0, 1) });
   }
   if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF ${COURSE.length}`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
+  const teaching = save.unlocked === 1 && world.stage === 0 && !world.loop && !rush;
   if (!rush && state === 'playing' && stageT < 2.8) {
     const a = clamp(Math.min(stageT * 4, (2.8 - stageT) * 3), 0, 1);
     const s = COURSE[world.stage].name, size = Math.min(34, (34 * (W - 60)) / textWidth(s, 34));
@@ -398,13 +387,14 @@ function captions() {
     g.fillRect(0, H * 0.36 - 26, W, 90);
     text(g, 'A BOSS APPROACHES!', W / 2, H * 0.36, 32, C.magenta, { align: 'center', alpha: a, weight: 1.25 });
   }
-  if (state === 'playing' && save.unlocked === 1 && world.stage === 0 && !world.loop && !rush) {
-    const touch = input.touch;
+  if (state === 'playing' && teaching) {
     const hints: [number, number, string, string][] = [
-      [3, 6.5, 'SHOOT CLOUDS TO FREE BELLS', touch ? 'DRAG ANYWHERE TO FLY' : 'ARROWS TO FLY · SPACE TO SHOOT'],
-      [7, 12.5, 'SHOOT A BELL TO CHANGE ITS COLOR', 'FLY CLOSE TO LOCK IT, THEN CATCH IT'],
-      [13.5, 20, 'BOMB THE TANKS BELOW', touch ? 'TAP BOMB' : 'PRESS X'],
+      [0.4, 3.4, input.touch ? 'DRAG ANYWHERE TO FLY' : 'ARROWS OR MOUSE TO FLY', 'SHOOTING AND BOMBING ARE AUTOMATIC'],
+      [3.6, 7, 'SHOOT THE CLOUD TO FREE A BELL', 'EACH SHOT CHANGES ITS POWER'],
+      [7.2, 11.5, 'FLY CLOSE TO LOCK ITS COLOR', 'THEN CATCH IT'],
     ];
+    if (world.gemCount && gemHint < 0) gemHint = stageT;
+    if (gemHint >= 0) hints.push([Math.max(gemHint, 11.7), Math.max(gemHint, 11.7) + 4.5, 'GEMS FILL YOUR STAR BURST', 'WHEN IT IS FULL, CLEAR THE SCREEN']);
     for (const [from, to, a, b] of hints) {
       if (stageT < from || stageT > to) continue;
       const alpha = clamp(Math.min((stageT - from) * 3, (to - stageT) * 3), 0, 1);
@@ -441,14 +431,14 @@ function render() {
   g.setTransform(k, 0, 0, k, 0, 0);
   world.draw(g);
   if (state === 'title') {
-    if (!document.querySelector('.menu.help, .menu.hangar')) logo(g);
+    if (!document.querySelector('.menu.help')) logo(g);
   } else if (state !== 'gameover' || stateT < 1.5) hud();
   if (!paused) {
     arrivals();
     captions();
   }
   const p = world.player;
-  ui.hud(inPlay(), input.touch, p.x > W - 180 && p.y > world.H - 200, world.charge >= 1, p.x < 180 && p.y > world.H - 200);
+  ui.hud(inPlay(), input.touch && !save.autoBomb, p.x > W - 180 && p.y > world.H - 200, world.charge, p.x < 180 && p.y > world.H - 200);
 }
 
 // --- main loop -----------------------------------------------------------------------
