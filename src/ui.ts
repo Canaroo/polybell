@@ -158,8 +158,10 @@ export class UI {
     more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'));
     els.push(more);
     if (save.hi) els.push(this.line(`BEST ${save.hi}`, 'gold'));
+    els.push(this.version());
     this.show(`title${save.unlocked > 5 ? ' tall' : ''}`, ...els);
   }
+  private version = () => this.line(`VERSION ${__APP_VERSION__}`, 'version');
   private count = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
   private pips(bits: number) {
     const d = document.createElement('span');
@@ -230,6 +232,7 @@ export class UI {
       ...(canBuzz ? [this.toggle('VIBRATION', () => save.haptics, (v) => (save.haptics = v))] : []),
       this.button('HOW TO PLAY', () => this.help(again), 'small'),
       this.button('QUIT TO TITLE', o.quit, 'small'),
+      this.version(),
     );
   }
 

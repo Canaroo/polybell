@@ -18,6 +18,9 @@ npm run preview   # serve dist/, including the service worker
 `dist/` is a static site that works from any folder or sub-path. Installing it
 and playing offline require HTTPS (or `localhost`).
 
+The version shown on the title and pause screens comes from `package.json`. To change it, run
+`npm version 1.3.0 --no-git-tag-version` before building.
+
 ## Controls
 
 | | Keyboard | Touch |

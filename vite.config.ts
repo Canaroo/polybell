@@ -33,9 +33,13 @@ function pwa(): Plugin {
   };
 }
 
+// The version players see comes from package.json: 1.2.0 shows as 1.2, 1.2.1 as 1.2.1.
+const version = (JSON.parse(readFileSync('package.json', 'utf8')).version as string).replace(/\.0$/, '');
+
 // A relative base lets the build run from any folder or sub-path.
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(version) },
   build: { target: 'es2020', assetsInlineLimit: 0 },
   plugins: [pwa()],
 });

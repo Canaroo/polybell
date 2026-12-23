@@ -122,6 +122,18 @@ canvas#game {
 .line.big {
   --h: 34;
 }
+#ui .line.version {
+  --h: 13;
+  display: block;
+  position: absolute;
+  top: calc(16 * var(--u) + env(safe-area-inset-top));
+  left: calc(16 * var(--u));
+  color: #c9bdf5;
+}
+#ui .panel .line.version {
+  top: auto;
+  bottom: calc(16 * var(--u) + env(safe-area-inset-bottom));
+}
 .line.tiny {
   --h: 12;
 }
