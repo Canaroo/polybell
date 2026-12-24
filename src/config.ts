@@ -14,7 +14,7 @@ export const TUNING = {
     /** Ground targets are drawn at this size (hit areas do not change)... */
     groundScale: 0.84,
     /** ...and pushed this far (0-1) toward a cool slate. */
-    groundMute: 0.24,
+    groundMute: 0.1,
     /** Speed of the wisps between the ground and you, as a multiple of the ground. */
     wispSpeed: 1.32,
     wispAlpha: 0.13,
@@ -41,7 +41,14 @@ export const TUNING = {
   },
   /** Side-view stages: scroll speed, and how far above the edge the ground sits. */
   /** Width of the dark edge around everything alive, so it never sinks into the scenery. */
-  outline: { ship: 7, air: 7, ground: 4, boss: 6 },
+  outline: { ship: 7, air: 7, ground: 5, boss: 6 },
+  /** Width of the bright line outside that dark edge. Nothing in the scenery has one. */
+  rim: 2.2,
+  /**
+   * How far each stage's scenery is faded toward the colour behind it (0-1), by
+   * look. The stages packed with bright props the size of an enemy need the most.
+   */
+  calm: { up: 0.26, side: 0.14, busy: { 0: 0.35, 2: 0.35, 15: 0.38, 16: 0.38, 19: 0.35 } as Record<number, number> },
   side: { speed: 72, ground: 88 },
   /** The falling bomb. Visual only: flight time and aim are unchanged. */
   bomb: { scaleFrom: 1.2, scaleTo: 0.5, shadowX: 30, shadowY: 44, scorch: 2.6 },

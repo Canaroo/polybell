@@ -1,6 +1,5 @@
 import { TAU, mix, poly, reg, type G } from './draw';
 import { CARD as P, Cut, arch, block, box, bush, cog, deck, disc, dome, flower, house, pad, petals } from './paper';
-import type { Mood } from './scenery';
 import type { Live } from './sets';
 
 /** Model landscapes for the stages seen from above, laid out one section at a time and never repeated. */
@@ -13,7 +12,7 @@ export interface Rider { reach: number; gap: number; speed: number; lane: number
 type Road = [col: string, trim: string, dash?: string];
 export interface Land {
   /** Ground, light and road for each of the three areas. */
-  ground: string[]; mood: Mood[]; road?: Road[];
+  ground: string[]; road?: Road[];
   cloud: string;
   /** Middle of the road at a height, and how wide it is. */
   path?: (y: number) => number; wide?: number;
@@ -172,7 +171,6 @@ const parasol = (c: Cut, i: number) => {
 };
 const town: Land = {
   ground: ['#4f8f86', '#5d9a78', '#cda57c'], cloud: '#ffffff',
-  mood: [{ tint: '#241a5c', wash: 0.28, lamps: 0.1 }, { tint: '#1c2458', wash: 0.28, lamps: 0 }, { tint: '#3a1c5c', wash: 0.28, lamps: 0.6 }],
   path: wave(262, 46, 1500, 14, 620), wide: 50,
   road: [['#7a6bb4', P.cream, P.cream], ['#b89a7c', P.cream], ['#8a6a70', '#f0d8b0', P.cream]],
   gate: [[P.coral, P.lemon], [P.sky, P.cream]],
@@ -291,7 +289,6 @@ const lotus = [P.coral, P.orange, P.pink].map((col, i): Toy => ({
 }));
 const canyon: Land = {
   ground: ['#4a98b4', '#3f82a8', '#3c5f9c'], cloud: '#ffffff',
-  mood: [{ tint: '#1a2260', wash: 0.28, lamps: 0 }, { tint: '#4a1e54', wash: 0.30, lamps: 0.2 }, { tint: '#180e48', wash: 0.42, lamps: 1 }],
   lay(l, z, s) {
     for (let y = 25; y < SECTION; y += 50) l.add(y, 30, 0, (c) => { for (let x = -20 + ((y / 50) % 2 | 0) * 34; x < W + 30; x += 68) c.line(poly(x, 0, x + 13, -7, x + 26, 0), '#a8d8e8', 2.2, 0.36); });
     l.patches(8, z === 2 ? ['#44699f', '#35568e'] : ['#5aa8c0', '#4490b0'], 80, 150);
@@ -369,7 +366,6 @@ const suds = [16, 11, 21].map((r, i): Toy => ({
 const pipe = (c: Cut, pts: number[], col: string) => { const open = new Path2D(); for (let i = 0; i < pts.length; i += 2) open.lineTo(pts[i], pts[i + 1]); c.at(4, 9, 1, () => c.line(open, '#1c0c40', 17, 0.32)); c.line(open, mix(col, '#1c0c40', 0.35), 17); c.line(open, col, 12); c.at(-2, -3, 1, () => c.line(open, '#ffffff', 2.6, 0.5)); for (let i = 0; i < pts.length; i += 2) c.put(disc(pts[i], pts[i + 1], 11), P.brass, undefined, 0.4); };
 const works: Land = {
   ground: ['#8a5096', '#8a4a94', '#5a7fae'], cloud: '#ffffff',
-  mood: [{ tint: '#1a0c4c', wash: 0.35, lamps: 0.9 }, { tint: '#260c44', wash: 0.32, lamps: 0.6 }, { tint: '#122a5c', wash: 0.30, lamps: 0.25 }],
   path: wave(306, 40, 1400, 14, 520), wide: 60,
   road: [['#6a3a44', '#f6d0b0'], ['#6a3a44', '#f6d0b0'], ['#8fc8e4', '#e8f6fa']],
   gate: [[P.pink, P.cream], [P.sky, P.mint]],
@@ -440,7 +436,6 @@ const SKATERS = [skater(P.coral, 0), skater(P.violet, 2.2), skater(P.mint, 4)];
 const bed = (c: Cut) => { c.stand(reg(8, 58), 7, '#8a6a52'); c.at(0, -7, 1, () => { for (const [r, n, col] of [[44, 13, P.pink], [29, 9, P.lemon], [14, 5, P.coral]] as const) for (let i = 0; i < n; i++) flower(c, Math.cos((i / n) * TAU) * r, Math.sin((i / n) * TAU) * r, 8, col); bush(c, 0, 0, 9, P.leaf); }); };
 const garden: Land = {
   ground: ['#3f8c94', '#5a8a5a', '#8ea6cc'], cloud: '#ffffff',
-  mood: [{ tint: '#0e2c50', wash: 0.32, lamps: 0.1 }, { tint: '#14264a', wash: 0.32, lamps: 0.15 }, { tint: '#26205e', wash: 0.40, lamps: 0.85 }],
   path: wave(304, 48, 1700, 12, 560), wide: 46,
   road: [['#a87a5c', '#6a4a44'], ['#d8c090', '#8a7458'], ['#c8d4ec', '#7088b4']],
   gate: [[HEDGE, P.brass], [P.sky, SNOW]],
@@ -510,7 +505,6 @@ const beam = (by: number): Toy => ({ reach: 190, move: (g, t) => { g.rotate(Math
 const BEAMS = [beam(0), beam(2.5)];
 const arcade: Land = {
   ground: ['#46488c', '#3f3486', '#5e2c62'], cloud: '#c8c0f0',
-  mood: [{ tint: '#120a44', wash: 0.35, lamps: 1 }, { tint: '#180a48', wash: 0.28, lamps: 1 }, { tint: '#2a0a3a', wash: 0.32, lamps: 1 }],
   path: wave(300, 52, 1600, 14, 540), wide: 46,
   road: [['#3a3a68', '#c8d0ec', '#ffd966'], ['#6a58b8', '#5fd8f0', '#ffd966'], ['#b0344e', P.brass]],
   gate: [['#5a4aa0', '#5fd8f0'], [P.brass, P.coral]],
@@ -624,7 +618,6 @@ const helper: Toy = { reach: 62, move: (g, t) => g.rotate(Math.sin(t * 0.9) * 0.
 const freighter: Toy = { reach: 104, roam: 30, move: float(0.35), draw(c) { c.line(poly(-15, 70, -44, 100), P.cream, 3, 0.4); c.line(poly(15, 70, 44, 100), P.cream, 3, 0.4); c.stand(poly(0, -92, 24, -66, 25, 74, 14, 86, -14, 86, -25, 74, -24, -66), 13, '#8a4c50'); c.at(0, -13, 1, () => { c.put(poly(0, -84, 18, -62, 19, 72, -19, 72, -18, -62), '#c8b8a8', undefined, 0); for (let y = -36; y < 44; y += 17) c.put(box(-13, y, 26, 12, 1), SMUT, undefined, 0.3); c.stand(box(-14, -64, 28, 17, 3), 12, P.cream); c.at(0, -12, 1, () => c.dab(box(-11, -50, 22, 4), P.night)); c.at(0, 60, 1, () => { c.stand(disc(0, 0, 6), 18, P.coral); }); c.bulb(0, -74, 3); }); } };
 const detroit: Land = {
   ground: ['#35658a', '#596080', '#56608c'], cloud: '#d8dce8',
-  mood: [{ tint: '#1c2458', wash: 0.24, lamps: 0.35 }, { tint: '#181c44', wash: 0.2, lamps: 0.75 }, { tint: '#141848', wash: 0.24, lamps: 1 }],
   path: wave(300, 22, 1900, 8, 760), wide: 78,
   road: [['#6c7488', STEEL, AMBER], ['#565c70', '#8a90a4', AMBER], ['#545a72', '#9aa0b8', P.cream]],
   gate: [[RUST, AMBER], [STEEL, TEAL]],

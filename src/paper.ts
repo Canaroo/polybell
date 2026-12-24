@@ -68,7 +68,7 @@ export const puffs = (s: number) => {
 /** A pair of scissors: draws paper onto one canvas, at one distance. */
 export class Cut {
   /** `haze` and `far` fade things toward the air colour; `k` is canvas pixels per unit. */
-  constructor(readonly g: G, readonly k: number, public r: Rand, private loop = 0, private haze = '#000000', private far = 0, private lamps: G | null = null) {}
+  constructor(readonly g: G, readonly k: number, public r: Rand, private loop = 0, public haze = '#000000', public far = 0, private lamps: G | null = null) {}
   /** Work put off, so a big picture can be drawn a little at a time. */
   private jobs: (() => void)[] | null = null;
   /** Areas of the previous, current and next tile, for the sideways stages. */
@@ -94,7 +94,8 @@ export class Cut {
     this.lit = true;
     const m = g.getTransform(), q = lamps.canvas.width / g.canvas.width;
     lamps.setTransform(m.a * q, m.b * q, m.c * q, m.d * q, m.e * q, m.f * q);
-    const c = this.ink(col), l = lamps.createRadialGradient(x, y, 0, x, y, r);
+    // Light keeps most of its colour, even from something that stands well back.
+    const c = this.ink(col, 0.35), l = lamps.createRadialGradient(x, y, 0, x, y, r);
     l.addColorStop(0, `${c}${Math.round(a * 255).toString(16).padStart(2, '0')}`);
     l.addColorStop(1, `${c}00`);
     lamps.fillStyle = l;
@@ -110,8 +111,8 @@ export class Cut {
     this.lamps.fillRect(x, y, w, h);
   }
   /** Later loops turn the colours, away from the reds that enemy fire owns. */
-  ink(col: string) {
-    const c = this.far ? mix(col, this.haze, this.far) : col;
+  ink(col: string, k = 1) {
+    const c = this.far ? mix(col, this.haze, this.far * k) : col;
     return this.loop ? shift(c, this.loop * -32, 1 + Math.min(this.loop, 4) * 0.08) : c;
   }
   pick<T>(...of: T[]): T {
@@ -133,7 +134,7 @@ export class Cut {
     const { g, k } = this;
     g.save();
     if (lift) {
-      g.shadowColor = 'rgba(14,5,40,0.5)';
+      g.shadowColor = `rgba(14,5,40,${0.5 * (1 - this.far * 0.7)})`;
       g.shadowBlur = 11 * k * lift;
       g.shadowOffsetX = 2 * k * lift;
       g.shadowOffsetY = 6 * k * lift;
@@ -144,7 +145,7 @@ export class Cut {
     if (half !== undefined) {
       g.save();
       g.clip(p);
-      g.fillStyle = 'rgba(28,10,64,0.2)';
+      g.fillStyle = `rgba(28,10,64,${0.2 * (1 - this.far * 0.7)})`;
       g.fillRect(half, -2000, 2000, 4000);
       g.restore();
     }
@@ -181,7 +182,7 @@ export class Cut {
     const { g } = this, side = this.ink(mix(col, SHADE, 0.45));
     g.save();
     g.translate(up * 0.55 + 3, up * 0.4 + 5);
-    g.fillStyle = 'rgba(14,5,40,0.34)';
+    g.fillStyle = `rgba(14,5,40,${0.34 * (1 - this.far * 0.7)})`;
     g.fill(p);
     g.restore();
     g.fillStyle = side;

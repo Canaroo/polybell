@@ -5,7 +5,7 @@ import type { Boss } from './bosses';
 import { TUNING } from './config';
 import { COURSE, tier, turning } from './course';
 import {
-  C, CONFETTI, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setCast, setFlash, setTint, shade, stamp,
+  C, CONFETTI, RIM, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setCast, setFlash, setTint, shade, stamp,
   type G, type Palette,
 } from './draw';
 import { text, textWidth } from './font';
@@ -1319,6 +1319,30 @@ export class Player {
     g.restore();
   }
 
+  /** Nothing can touch you for the moment: a ring that closes in as the time runs out. */
+  private drawSafe(g: G, time: number) {
+    const left = Math.min(1, this.inv / 1.5), p = new Path2D(), r = 34 + left * 12;
+    for (let i = 0; i < 6; i++) {
+      const a = time * 2.4 + (i / 6) * TAU;
+      p.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      p.arc(0, 0, r, a, a + (TAU / 6) * 0.64);
+    }
+    g.save();
+    g.globalAlpha = 0.16 * left;
+    g.fillStyle = C.cyan;
+    g.beginPath();
+    g.arc(0, 0, r, 0, TAU);
+    g.fill();
+    g.lineCap = 'round';
+    for (const [col, lw, a] of [['#0d0524', 7, 0.6], [C.cyan, 3.4, 1]] as const) {
+      g.globalAlpha = a * Math.min(1, this.inv * 5);
+      g.strokeStyle = col;
+      g.lineWidth = lw;
+      g.stroke(p);
+    }
+    g.restore();
+  }
+
   draw(g: G, w: World) {
     if (this.dead > 0) return;
     if (this.flow > 0) {
@@ -1341,9 +1365,10 @@ export class Player {
     }
     g.save();
     g.translate(this.x, this.y);
-    if (this.inv > 0 && Math.sin(w.time * 34) > 0.1) g.globalAlpha = 0.35;
-    for (const edge of [TUNING.outline.ship, 0]) {
-      setCast(edge);
+    // The ship itself never fades: the moment after a hit is when you most need to see it.
+    if (this.inv > 0) this.drawSafe(g, w.time);
+    for (const [edge, col] of [[TUNING.outline.ship + TUNING.rim, RIM], [TUNING.outline.ship, undefined], [0, undefined]] as const) {
+      setCast(edge, col);
       drawShip(g, w.time, this.tilt, this.sq, this.speed, this.spread, this.side);
     }
     g.globalAlpha = 1;
@@ -1556,6 +1581,10 @@ export class World {
   /** Tells the scenery how long the flight to the boss is, and how much of it is already behind. */
   route(seconds: number, from: number) {
     this.scenery.route(seconds * this.scrollSpeed, from);
+  }
+  /** Past the turn in the middle of the stage, when day has become night. */
+  get second() {
+    return this.scenery.second;
   }
   clear() {
     this.spirit = null;
@@ -2091,7 +2120,10 @@ export class World {
     if (this.boss?.gone) {
       const { mini } = this.boss;
       this.boss = null;
-      if (mini) this.hooks.midDown();
+      if (mini) {
+        this.scenery.nightfall();
+        this.hooks.midDown();
+      }
       else this.hooks.bossDown();
     }
     updateGates(this, dt);
@@ -2480,8 +2512,10 @@ export class World {
     this.drawOrbs(g, true);
     //    ...then the flying enemies those effects must not cover
     if (this.boss && this.boss.dying < 0.01) {
-      setCast(TUNING.outline.boss);
-      this.boss.draw(g, this);
+      for (const [edge, col] of [[TUNING.outline.boss + TUNING.rim, RIM], [TUNING.outline.boss, undefined]] as const) {
+        setCast(edge, col);
+        this.boss.draw(g, this);
+      }
       setCast(0);
     }
     this.boss?.draw(g, this);
@@ -2817,8 +2851,11 @@ export class World {
       g.beginPath();
       g.rect(e.x - w, this.floor - 3, w * 2, 13);
       g.fill();
-      g.globalAlpha = 0.7;
       g.stroke();
+      // The same bright line as everything else that's live.
+      g.strokeStyle = RIM;
+      g.lineWidth = TUNING.rim;
+      g.strokeRect(e.x - w - 2, this.floor - 5, w * 2 + 4, 17);
       g.restore();
       return;
     }
@@ -2830,11 +2867,13 @@ export class World {
     g.fillStyle = 'rgba(8,4,24,0.4)'; // tight contact shadow: it touches the floor
     g.fill(p);
     g.translate(-1.5 / k, -2 / k);
-    g.fillStyle = 'rgba(16,9,40,0.62)';
+    g.strokeStyle = RIM;
+    g.lineWidth = 3 + TUNING.rim * 2;
+    g.stroke(p);
+    g.fillStyle = '#170d38';
     g.fill(p);
-    g.strokeStyle = mix(DEFS[e.kind].color, SLATE, 0.35);
-    g.globalAlpha = 0.5;
-    g.lineWidth = 1.4;
+    g.strokeStyle = DEFS[e.kind].color;
+    g.lineWidth = 3;
     g.stroke(p);
     g.restore();
   }
@@ -2850,9 +2889,10 @@ export class World {
     if (wound) setTint(HEAT, woundTint(wound, e.t), d.ground ? 0.8 : 1);
     else if (d.ground && !this.side) setTint(SLATE, groundMute, 0.8);
     const solid = d.solid?.(e) ?? true;
-    for (const edge of [d.ground ? TUNING.outline.ground : TUNING.outline.air, 0]) {
+    const dark = d.ground ? TUNING.outline.ground : TUNING.outline.air;
+    for (const [edge, col] of [[dark + TUNING.rim, RIM], [dark, undefined], [0, undefined]] as const) {
       if (edge && !solid) continue; // what can't touch you stays faint
-      setCast(edge);
+      setCast(edge, col);
       g.save();
       d.draw(g, e, this);
       g.restore();

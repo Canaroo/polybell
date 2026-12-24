@@ -98,11 +98,6 @@ const frond = (x: number, i: number): Live => ({
 
 export const losangeles: Stage = {
   soil: '#c89a7c', cloud: '#ffe0d0', sink: 330, bright: true,
-  mood: [
-    { tint: '#5a2c70', wash: 0.13, lamps: 0.15, sky: ['#7a86c8', '#c89cc4', '#ffb4a4', '#ffdca4'] },
-    { tint: '#5a2464', wash: 0.2, lamps: 0.6, sky: ['#6a64b0', '#b87cb4', '#f8968c', '#ffc88a'] },
-    { tint: '#2c1658', wash: 0.34, lamps: 1, sky: ['#3c3480', '#74509c', '#c87090', '#ffa87c'] },
-  ],
   heaven(c, H) {
     spots(c, 36, H * 0.4);
     c.at(300, H - 640, 1, () => {

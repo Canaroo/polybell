@@ -42,11 +42,6 @@ const eq = (x: number, i: number): Live => ({ x, y: -250, reach: 60, in: [2], mo
 
 export const festival: Stage = {
   soil: '#4a3a64', cloud: '#f8c8b8', sink: 260, bright: true,
-  mood: [
-    { tint: '#4a2468', wash: 0.12, lamps: 0.4, sky: ['#5c6cc0', '#a084c8', '#f0a0a8', '#ffd09c'] },
-    { tint: '#38185c', wash: 0.18, lamps: 0.9, sky: ['#3c3888', '#6c4a9c', '#b0609c', '#f09490'] },
-    { tint: '#180c44', wash: 0.2, lamps: 1, sky: ['#120e40', '#241868', '#44248c', '#7c3ca0'] },
-  ],
   heaven(c, H) { spots(c, 80, H * 0.6); c.at(210, H - 600, 1, () => { c.dab(disc(0, 0, 110), '#fff0c8', 0.16); c.put(disc(0, 0, 66), '#ffd890'); }); },
   layers: [
     {

@@ -1,7 +1,7 @@
 {
   "name": "polybell",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.13.0",
   "description": "A whimsical vector cute-'em-up. Installable, offline-ready, no trackers.",
   "type": "module",
   "scripts": {

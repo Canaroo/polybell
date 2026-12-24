@@ -54,11 +54,6 @@ const globe: Live = { x: 470, y: -106, reach: 46, in: [0], move: spin(0.12), dra
 
 export const storybook: Stage = {
   soil: '#5c3448', cloud: '', sink: 0, bright: true,
-  mood: [
-    { tint: '#3c1c4c', wash: 0.14, lamps: 1, sky: ['#4c2c58', '#744058', '#a4604c', '#d8985c'] },
-    { tint: '#2c3460', wash: 0.1, lamps: 0.5, sky: ['#5f9cb8', '#8fc4bc', '#c8dcb0', '#f8e4b0'] },
-    { tint: '#141448', wash: 0.2, lamps: 1, sky: ['#181c54', '#28387c', '#3c5c9c', '#7494b8'] },
-  ],
   heaven(c, H) { spots(c, 70, H * 0.7, PAGE); },
   layers: [
     { h: 70, speed: 0.1, haze: '#7a4c5c', far: 0.04, top: true, draw() {}, live: [candle(130, 60, 0, [0]), candle(430, 40, 1, [0]), candle(740, 66, 2, [0]), ...[..."ONCE UPON"].flatMap((ch, i) => (ch === ' ' ? [] : [letter(ch, 40 + i * 98, 110 + ((i * 53) % 130), i)]))] },

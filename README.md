@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.11.0 --no-git-tag-version` before building.
+`npm version 1.13.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -148,6 +148,12 @@ last round adds another. Later bosses take longer than early ones.
 Bosses match your power: a loaded ship still beats them sooner, but no burst of shots can skip a round. If a fight drags on
 well past its usual length, the boss tires and takes more damage.
 
+Beating the mid-boss turns the stage: the light has been warming towards evening, and now night is drawn across the screen
+like a torn sheet of paper, with lamps, windows and stars coming on behind it. Each stage has its own version (the lights go
+out in the arcade, the reef glows, the northern lights come up over the peaks), and the two that open in the dark, the
+carnival and the holiday mash-up, end at daybreak. The drums soften until the boss arrives. A retry from the checkpoint
+starts after the turn.
+
 Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
 score, or restart the whole stage.
 
@@ -216,6 +222,7 @@ and watched again from the Screening Room on the title screen.
 | `src/lands.ts`, `src/sets.ts` | The landscapes seen from above, and the sideways stage sets: three areas per stage |
 | `src/journey.ts` | The map the ship crosses between stages, and the paper ribbons |
 | `src/wear.ts` | The small hats enemies wear to match each stage |
+| `src/nightfall.ts` | The light of each stage before and after its mid-boss, and what hangs in the sky afterwards |
 | `src/paper.ts` | Cut-paper drawing tools the scenery is made with |
 | `src/trims.ts` | Studs, stitches and bulbs that decorate the bosses |
 | `src/ship.ts` | The ship and its wingmen |
@@ -230,10 +237,15 @@ and watched again from the Screening Room on the title screen.
 
 ### Visual rules
 
+After changing scenery or an enemy, run `node tools/contrast.mjs` with the dev server on port 5199. It plays every stage
+and fails if any enemy is hard to tell from what's behind it. It needs Playwright.
+
 - **Hot rim, bright core means danger.** The `THREAT` colours in `src/draw.ts` are reserved for enemy fire, lasers and attack warnings.
 - **Shape backs up colour.** Enemy fire is round, player fire is a thin streak or chevron, your hitbox is a cyan diamond, and ground targets sit on square pads.
 - **Paper is scenery, neon is alive.** Everything behind the fight is matt cut paper; ships, enemies and pick-ups glow and have a dark edge. Scenery never copies the shape of an enemy or pick-up from its own stage.
-- **Everything alive has a thick dark outline.** Widths are in `outline` in `src/config.ts`. Scenery never gets one, and a light wash keeps it calmer than the fight, most of all in the middle of the screen.
+- **A bright edge means it's live.** Your ship, enemies and bosses have a thick dark outline with a thin bright line outside it, so they stand out on pale and dark scenery alike. Widths are `outline` and `rim` in `src/config.ts`. Scenery never gets either.
+- **Scenery stands back.** Its colours are faded toward the ground or sky behind it by `calm` in `src/config.ts`, more in the stages packed with bright props. A light wash on top is strongest in the middle of the screen.
+- **The ship never fades.** While nothing can hurt it, a cyan ring turns around it and closes in as the time runs out.
 - **Busy edges, calm middle.** Large scenery keeps to the sides, where fewer shots need reading.
 - **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.

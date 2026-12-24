@@ -493,9 +493,23 @@ class Synth {
   private level() {
     if (this.ctx) this.leadBus.gain.value = LEVELS[SOLOS[this.track!]!] ?? 1;
   }
+  /** The second half of a stage: the same tune with the drums turned down, until the boss brings them back. */
+  evening(on: boolean) {
+    this.hush = on ? 0.62 : 1;
+  }
+  private hush = 1;
+  /** Night drawn across the stage: a long sheet of paper, and a few falling notes. */
+  turn() {
+    this.play('turn', 1, (t, b) => {
+      this.hiss(b, 'bandpass', 900, 3600, 1.1, 0.1, t);
+      this.hiss(b, 'bandpass', 3600, 700, 1.4, 0.08, t + 1);
+      [16, 12, 9, 7, 4, 0].forEach((s, i) => this.chime(b, hz(72 + s), 0.9, 0.07, t + 0.7 + i * 0.22, 2, 1));
+    });
+  }
   music(track: Track) {
     if (track === this.track) return;
     this.track = track;
+    this.hush = 1;
     this.level();
     this.step = 0;
     this.nextAt = 0;
@@ -523,7 +537,7 @@ class Synth {
     }
     for (const k in drums) {
       const bars = drums[k as Drum]!, hit = bars[(step >> 4) % bars.length][step & 15];
-      if (hit !== '.') this.drum(k as Drum, hit === 'o' ? 0.4 : 1, t);
+      if (hit !== '.') this.drum(k as Drum, (hit === 'o' ? 0.4 : 1) * this.hush, t);
     }
   }
   /** Two slightly detuned waves through a filter that opens and closes: horns, slaps, scratches and leads. */
@@ -709,11 +723,11 @@ class Synth {
       const f = hz(degree(s.key + (s.soft ? 0 : 12), root + arp));
       this.tone(b, s.soft ? 'sine' : 'triangle', f, f, len * (s.soft ? 2.5 : 1), s.soft ? 0.06 : 0.05, t);
     }
-    if (s.kick[i] === 'x') this.tone(b, 'sine', 150, 42, 0.14, 0.42, t);
-    if (s.snare[i] === 'x') { this.hiss(b, 'highpass', 1500, 2400, 0.11, 0.15, t); this.tone(b, 'triangle', 240, 140, 0.07, 0.12, t); }
+    if (s.kick[i] === 'x') this.tone(b, 'sine', 150, 42, 0.14, 0.42 * this.hush, t);
+    if (s.snare[i] === 'x') { this.hiss(b, 'highpass', 1500, 2400, 0.11, 0.15 * this.hush, t); this.tone(b, 'triangle', 240, 140, 0.07, 0.12 * this.hush, t); }
     if (s.hat[i] === 'x') {
-      if (s.tamb) this.drum('tamb', 1, t);
-      else this.hiss(b, 'highpass', 7500, 9000, 0.035, 0.06, t);
+      if (s.tamb) this.drum('tamb', this.hush, t);
+      else this.hiss(b, 'highpass', 7500, 9000, 0.035, 0.06 * this.hush, t);
     }
   }
 }

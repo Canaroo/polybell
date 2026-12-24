@@ -9,6 +9,7 @@ import { storybook } from './storybook';
 import { Crouton } from './crouton';
 import { Cut, puffs, seeded } from './paper';
 import { losangeles } from './losangeles';
+import { TURNS, drawMotes } from './nightfall';
 import { newyork } from './newyork';
 import { paso } from './paso';
 import { SETS as THEATRES, TILE, type Live } from './sets';
@@ -28,7 +29,14 @@ const AREAS = [0.34, 0.7];
 /** Seconds before a sheet's light is brought up to date. It drifts so slowly that the steps can't be seen. */
 const RETONE = 3;
 
-/** The light over an area: a wash of `tint`, and how brightly lamps burn (0-1). */
+/** Where along a stage (0-1) the mid-boss waits, near enough: a flight that starts beyond it starts in the second half. */
+const HALF = 0.5;
+/** How long the turn takes to cross the screen, in seconds. */
+const SWEEP = 2.8;
+/** Width of the strip its torn edge keeps to. */
+const BAND = 96;
+
+/** The light over a stage: a wash of `tint`, and how brightly lamps burn (0-1). */
 export interface Mood { tint: string; wash: number; lamps: number; sky?: string[] }
 
 function canvas(w: number, h: number, k: number, solid = false): [HTMLCanvasElement, G] {
@@ -53,7 +61,9 @@ const pigeon = (wing: string): Pick<Live, 'reach' | 'draw'> => ({
 });
 const PECK = pigeon('M-4-2C2-6 10-2 14 4L2 5Z'), FLAP = pigeon('M-4-3C-4-14 4-20 12-20L9-2Z'), GLIDE = pigeon('M-4 1C0 12 8 16 15 14L9 0Z');
 /** A stretch of scenery, finished job by job. */
-interface Sheet { cut: Cut; img: HTMLCanvasElement; lamps: HTMLCanvasElement; jobs: (() => void)[]; next: number; show?: HTMLCanvasElement; toned: number }
+interface Sheet { cut: Cut; img: HTMLCanvasElement; lamps: HTMLCanvasElement; jobs: (() => void)[]; next: number;
+  /** The finished picture in the light of each half, and when that light was laid on. */
+  show: (HTMLCanvasElement | undefined)[]; toned: number[] }
 const finish = (s: Sheet) => {
   while (s.next < s.jobs.length) s.jobs[s.next++]();
   if (s.jobs.length) s.jobs = [];
@@ -93,15 +103,23 @@ export class Scenery {
   /** Canvas pixels per unit the pictures were made for (0 = not made yet), and the screen height. */
   private baked = 0;
   private tall = 0;
-  private heaven: HTMLCanvasElement | null = null;
+  /** Sun or moon, one for each half. */
+  private heaven: (HTMLCanvasElement | null)[] = [null, null];
   /** Sky, sun and light flattened into one picture, and the moment it was made. The sun is slow, so once a second is plenty. */
-  private sky: HTMLCanvasElement | null = null;
-  private skyAt = -9;
+  private sky: (HTMLCanvasElement | null)[] = [null, null];
+  private skyAt = [-9, -9];
   private strips = new Map<number, Sheet>();
   private sections = new Map<number, { props: Prop[]; live: Live[] }>();
   private tiles: Map<string, Sheet>[] = [];
   private actors = new Map<object, HTMLCanvasElement>();
-  private toned = new Map<HTMLCanvasElement, { img: HTMLCanvasElement; at: number }>();
+  private toned = [new Map<HTMLCanvasElement, { img: HTMLCanvasElement; at: number }>(), new Map<HTMLCanvasElement, { img: HTMLCanvasElement; at: number }>()];
+  /** Which half is being painted: 0 before the mid-boss, 1 after. */
+  private half = 0;
+  /** How far the turn has crossed the screen: 0 not begun, 1 done. */
+  private turned = 0;
+  /** The mid-boss is beaten; the second half's pictures are being got ready, a few a frame. */
+  private due = false;
+  private readonly still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Set once a frame has brought one sheet's light up to date: the rest wait their turn. */
   private busy = false;
   private clouds: { img: HTMLCanvasElement; x: number; y: number; s: number }[] = [];
@@ -131,12 +149,23 @@ export class Scenery {
     this.baked = 0;
     this.travel = 0;
     this.far = 11000;
+    this.turned = 0;
+    this.due = false;
   }
   /** How far it is to the boss, and where along the way (0-1) this flight begins. */
   route(far: number, from: number) {
     this.far = far;
     this.travel = from * far;
+    this.turned = from > 0.3 ? 1 : 0;
+    this.due = false;
     this.baked = 0;
+  }
+  /** The mid-boss is down: day becomes night, or whatever this stage has instead. */
+  nightfall() {
+    if (!this.turned) this.due = true;
+  }
+  get second() {
+    return this.due || this.turned > 0;
   }
   private zone(at: number) {
     const f = at / this.far;
@@ -151,11 +180,12 @@ export class Scenery {
     this.strips.clear();
     this.sections.clear();
     this.actors.clear();
-    this.toned.clear();
-    this.heaven = this.sky = null;
+    for (const t of this.toned) t.clear();
+    this.heaven = [null, null];
+    this.sky = [null, null];
+    this.tear = null;
     this.tiles = this.side ? SETS[this.look].layers.map(() => new Map()) : [];
     const r = seeded(this.look * 97 + 11), mist = this.side ? SETS[this.look].cloud : LANDS[this.look].cloud;
-    if (this.side) this.bakeHeaven(k, H, r);
     this.clouds = Array.from({ length: mist ? 6 : 0 }, (_, i) => {
       const s = 0.55 + r() * 0.6, [img, g] = canvas(190, 110, k), c = new Cut(g, k, r, this.loop);
       c.at(95, 50, s, () => c.put(puffs(1), mist, undefined, 1, false));
@@ -166,7 +196,7 @@ export class Scenery {
   private sheet(w: number, h: number, k: number, r: () => number, haze?: string, far?: number, solid = false): [Sheet, Cut] {
     const [img, g] = canvas(w, h, k, solid), [lamps, l] = canvas(w, h, k * LAMP);
     const cut = new Cut(g, k, r, this.loop, haze, far, l);
-    return [{ cut, img, lamps, jobs: [], next: 0, toned: 0 }, cut];
+    return [{ cut, img, lamps, jobs: [], next: 0, show: [], toned: [0, 0] }, cut];
   }
   private actor(live: Pick<Live, 'reach' | 'draw'>, k: number, haze?: string, far?: number) {
     let img = this.actors.get(live);
@@ -185,6 +215,11 @@ export class Scenery {
     g.drawImage(img, -live.reach, -live.reach, live.reach * 2, live.reach * 2);
     g.restore();
   }
+  /** How far the scenery stands back: see `calm` in `config.ts`. */
+  private calm(k = 1) {
+    const { up, side, busy } = TUNING.calm;
+    return (this.side ? side : busy[this.look] ?? up) * k;
+  }
   /** Spends the rest of its allowance on sheets that aren't on screen yet. */
   private work(sheets: Iterable<Sheet>) {
     const end = performance.now() + BUDGET;
@@ -197,12 +232,106 @@ export class Scenery {
   }
 
   // --- the light -----------------------------------------------------------------
-  /** Between the moods of the areas, always on the move. */
+  /** The light of the half being painted, always on the move. */
   private mood(): Mood {
-    const all = (this.side ? SETS[this.look] : LANDS[this.look]).mood, f = clamp(this.travel / this.far, 0, 1);
-    const [a, b, k] = f < 0.5 ? [all[0], all[1], clamp((f - 0.12) / 0.38, 0, 1)] : [all[1], all[2], clamp((f - 0.5) / 0.4, 0, 1)];
+    const { first, then } = TURNS[this.look], f = clamp(this.travel / this.far, 0, 1);
+    const [a, b] = this.half ? then : first, k = this.half ? clamp((f - HALF) / 0.45, 0, 1) : clamp((f - 0.08) / 0.36, 0, 1);
     return { tint: mix(a.tint, b.tint, k), wash: a.wash + (b.wash - a.wash) * k, lamps: a.lamps + (b.lamps - a.lamps) * k, sky: a.sky?.map((c, i) => mix(c, b.sky![i], k)) };
   }
+  /**
+   * Paints the scenery in the light of whichever half it is. While one turns
+   * into the other, the new one is laid over the old like a sheet of paper with
+   * a torn edge, drawn across from where the flight is heading.
+   */
+  private halves(g: G, H: number, paint: (g: G, m: Mood) => void, top = -SPARE) {
+    this.half = this.turned >= 1 ? 1 : 0;
+    if (!(this.turned > 0 && this.turned < 1)) return paint(g, this.mood());
+    // Each half is painted only where it shows; just the strip along the tear needs both.
+    const k = this.baked, t = this.turned, long = (this.side ? H : W) + SPARE * 2, wide = this.side ? W : H;
+    const near = Math.round((-SPARE - BAND + (wide + SPARE * 2 + BAND) * t * t * (3 - 2 * t)) * k) / k, { mask, edge, strip } = (this.tear ??= this.bakeTear(long, k));
+    const within = (a: number, b: number, m: Mood) => {
+      this.shown = this.side ? [W - b, W - a] : [a, b];
+      g.save();
+      g.beginPath();
+      if (this.side) g.rect(W - b, top, b - a, H + SPARE - top);
+      else g.rect(-SPARE, a, long, b - a);
+      g.clip();
+      paint(g, m);
+      g.restore();
+    };
+    within(near - 2, wide + SPARE, this.mood());
+    this.half = 1;
+    const m = this.mood(), q = strip.getContext('2d')!, x = this.side ? W - near - BAND : -SPARE, y = this.side ? top : near, w = this.side ? BAND : long, h = this.side ? H + SPARE - top : BAND;
+    this.shown = this.side ? [x, x + BAND] : [y, y + BAND];
+    q.setTransform(1, 0, 0, 1, 0, 0);
+    q.globalCompositeOperation = 'source-over';
+    // Only as much of the strip as is asked for: `sy` pixels are left alone at its top.
+    const sy = this.side ? Math.round((top + SPARE) * k) : 0, sw = strip.width, sh = strip.height - sy;
+    q.clearRect(0, sy, sw, sh);
+    q.setTransform(k, 0, 0, k, -x * k, sy - y * k);
+    q.beginPath();
+    q.rect(x, y, w, h);
+    q.save();
+    q.clip();
+    paint(q, m);
+    q.restore();
+    q.globalCompositeOperation = 'destination-in';
+    q.drawImage(mask, 0, sy, sw, sh, x, y, w, h);
+    g.drawImage(strip, 0, sy, sw, sh, x, y, w, h);
+    if (near > -SPARE) within(-SPARE, near + 1, m);
+    this.shown = [-1e4, 1e4];
+    g.drawImage(edge, 0, sy, sw, sh, x, y, w, h);
+  }
+  /** The stretch of the screen being painted, along the way it is flown: nothing outside it needs drawing. */
+  private shown = [-1e4, 1e4];
+  private seen(at: number, reach: number) {
+    return at + reach > this.shown[0] && at - reach < this.shown[1];
+  }
+  /** The torn edge: what of the strip has turned, and the cut paper with its shadow. Drawn once, then only moved along. */
+  private tear: { mask: HTMLCanvasElement; edge: HTMLCanvasElement; strip: HTMLCanvasElement } | null = null;
+  private bakeTear(long: number, k: number) {
+    const [w, h] = this.side ? [BAND, long] : [long, BAND], [mask, g] = canvas(w, h, k), [edge, q] = canvas(w, h, k), [strip] = canvas(w, h, k), p = new Path2D();
+    const to = (d: number, u: number) => (this.side ? p.lineTo(BAND - d, u) : p.lineTo(u, d));
+    to(-60, -60);
+    for (let i = 0, u = -40; u < long + 60; i++, u += 26) to(36 + Math.sin(u * 0.013 + 1) * 22 + ((i * 37) % 11) * 1.7, u);
+    to(-60, long + 60);
+    p.closePath();
+    g.fill(p);
+    for (const [lw, col] of [[26, 'rgba(10,4,34,0.1)'], [16, 'rgba(10,4,34,0.12)'], [9, 'rgba(10,4,34,0.16)']] as const) {
+      q.strokeStyle = col;
+      q.lineWidth = lw;
+      q.stroke(p);
+    }
+    // The shadow falls only on what is still to turn.
+    q.globalCompositeOperation = 'destination-out';
+    q.fill(p);
+    q.globalCompositeOperation = 'source-over';
+    q.strokeStyle = 'rgba(255,240,216,0.9)';
+    q.lineWidth = 4;
+    q.stroke(p);
+    return { mask, edge, strip };
+  }
+  /** Lays the second half's light on the sheets in view, one a frame, so that the turn itself never stutters. */
+  private prepare(H: number, k: number, sheets: Iterable<Sheet>, y: (s: Sheet) => number, front: (s: Sheet) => boolean) {
+    if (!this.due) return;
+    this.half = 1;
+    const m = this.mood();
+    let waiting = false;
+    if (this.side && !this.sky[1]) {
+      this.paintSky(H, k, m);
+      waiting = true;
+    } else for (const s of sheets) {
+      if (s.show[1] || s.next < s.jobs.length) continue;
+      this.lit(s, m, k, y(s), front(s));
+      waiting = true;
+      break;
+    }
+    this.half = 0;
+    if (waiting) return;
+    this.due = false;
+    this.turned = this.still.matches ? 1 : 0.001;
+  }
+
   /** One wash over everything paper: strongest where the fighting is, lighter at the edges. */
   private veil(g: G, m: Mood, H: number) {
     g.fillStyle = this.wash(g, m, H);
@@ -215,21 +344,23 @@ export class Scenery {
    */
   private lit(s: Sheet, m: Mood, k: number, y: number, clear = false) {
     finish(s);
-    const stale = Math.abs(this.time - s.toned) > RETONE;
-    if (s.show && (!stale || this.busy)) return s.show;
-    if (s.show) this.busy = true;
+    const v = this.half, stale = Math.abs(this.time - s.toned[v]) > RETONE, have = s.show[v];
+    if (have && (!stale || this.busy)) return have;
+    if (have) this.busy = true;
     const { width, height } = s.img;
-    s.show ??= Object.assign(document.createElement('canvas'), { width, height });
-    s.toned = this.time;
-    const g = s.show.getContext('2d', { alpha: this.side })!, w = width / k, h = height / k;
+    const show = (s.show[v] ??= Object.assign(document.createElement('canvas'), { width, height }));
+    s.toned[v] = this.time;
+    const g = show.getContext('2d', { alpha: this.side })!, w = width / k, h = height / k;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, w, h);
     g.drawImage(s.img, 0, 0, w, h);
     const wash = () => {
-      if (clear) return;
+      // The front row stays clear by day, and only half goes into the dark with the rest.
+      if (clear && !this.half) return;
       g.save();
+      if (clear) g.globalAlpha = 0.6;
       g.globalCompositeOperation = 'source-atop';
       if (this.side) g.translate(0, -y);
       else g.translate(SPARE, 0);
@@ -237,8 +368,8 @@ export class Scenery {
       g.fillRect(this.side ? 0 : -SPARE, this.side ? y : 0, w, h);
       g.restore();
     };
-    // Lamps shine through the evening from above; in most theatres it settles over them too.
-    const over = this.side && !SETS[this.look].bright;
+    // Lamps shine through the evening from above; in most theatres it settles over them too, until the second half.
+    const over = this.side && !SETS[this.look].bright && !this.half;
     if (!over) wash();
     if (m.lamps > 0.02 && s.cut.lit) {
       g.globalAlpha = m.lamps;
@@ -246,11 +377,11 @@ export class Scenery {
       g.globalAlpha = 1;
     }
     if (over) wash();
-    return s.show;
+    return show;
   }
   /** The same wash over a moving toy. */
   private shaded(img: HTMLCanvasElement, m: Mood) {
-    let t = this.toned.get(img);
+    let t = this.toned[this.half].get(img);
     if (!t || Math.abs(this.time - t.at) > RETONE * 4) {
       const { width, height } = img;
       t ??= { img: Object.assign(document.createElement('canvas'), { width, height }), at: 0 };
@@ -263,7 +394,7 @@ export class Scenery {
       g.fillStyle = new Cut(g, 1, Math.random, this.loop).ink(m.tint);
       g.fillRect(0, 0, width, height);
       g.globalAlpha = 1;
-      this.toned.set(img, t);
+      this.toned[this.half].set(img, t);
     }
     return t.img;
   }
@@ -301,24 +432,33 @@ export class Scenery {
 
   update(dt: number, speed: number) {
     this.time += dt;
-    this.busy = false;
+    if (this.turned > 0 && this.turned < 1 && (this.turned = Math.min(1, this.turned + dt / SWEEP)) === 1) this.forget();
+    // While the stage turns there is enough to paint: the light can wait.
+    this.busy = this.turned > 0 && this.turned < 1;
     this.travel += speed * dt;
     this.drift = (this.drift + speed * TUNING.depth.wispSpeed * dt) % 1700;
   }
 
+  /** Lets go of the first half's pictures once it is over. */
+  private forget() {
+    this.heaven[0] = this.sky[0] = null;
+    this.toned[0].clear();
+    for (const s of [...this.tiles.flatMap((t) => [...t.values()]), ...this.strips.values()]) s.show[0] = undefined;
+  }
+
   // --- side views ------------------------------------------------------------------
-  private bakeHeaven(k: number, H: number, r: () => number) {
-    const set = SETS[this.look], rise = Math.abs(set.sink), [img, g] = canvas(W + SPARE * 2, H + SPARE * 2 + rise, k);
+  private bakeHeaven(k: number, H: number) {
+    const set = SETS[this.look], rise = Math.abs(set.sink), [img, g] = canvas(W + SPARE * 2, H + SPARE * 2 + rise, k), own = this.half ? TURNS[this.look].heaven : undefined;
     g.translate(SPARE, SPARE + (set.sink > 0 ? rise : 0));
-    set.heaven(new Cut(g, k, r, this.loop), H);
-    this.heaven = img;
+    (own ?? set.heaven)(new Cut(g, k, seeded(this.look * 97 + 11 + this.half), this.loop), H);
+    return (this.heaven[this.half] = img);
   }
   /** Tile `n` of a layer, drawn afresh only when a different area begins. */
   private tile(i: number, n: number, k: number): Sheet {
     const l = SETS[this.look].layers[i], at = (m: number) => this.zone((m * TILE - 150) / l.speed);
     const zones: [number, number, number] = [at(n - 1), at(n), at(n + 1)], key = zones.join(''), have = this.tiles[i].get(key);
     if (have) return have;
-    const [s, c] = this.sheet(TILE, l.h, k, seeded(this.look * 31 + i), l.haze, l.far);
+    const [s, c] = this.sheet(TILE, l.h, k, seeded(this.look * 31 + i), l.haze, l.far + (1 - l.far) * this.calm());
     c.zones = zones;
     s.jobs = c.plan(() => l.draw(c));
     s.jobs.push(() => fibre(c.g));
@@ -327,49 +467,68 @@ export class Scenery {
   }
   /** Everything behind the fight in a side view; `floor` is the ground line. */
   drawFar(g: G, floor: number, H: number, top: number) {
-    const k = this.ready(g, H), m = this.mood(), set = SETS[this.look], w = W + SPARE * 2, h = H + SPARE * 2;
-    if (!this.sky || Math.abs(this.time - this.skyAt) > 1) {
-      this.sky ??= document.createElement('canvas');
-      this.skyAt = this.time;
-      if (this.sky.width !== Math.ceil(w * k) || this.sky.height !== Math.ceil(h * k)) Object.assign(this.sky, { width: Math.ceil(w * k), height: Math.ceil(h * k) });
-      const q = this.sky.getContext('2d', { alpha: false })!, sky = q.createLinearGradient(0, 0, 0, H), c = new Cut(q, k, Math.random, this.loop);
-      q.setTransform(k, 0, 0, k, SPARE * k, SPARE * k);
-      m.sky!.forEach((col, i) => sky.addColorStop(i / (m.sky!.length - 1), c.ink(col)));
-      q.fillStyle = sky;
-      q.fillRect(-SPARE, -SPARE, w, h);
-      const sunk = clamp(this.travel / this.far, 0, 1) * set.sink;
-      q.drawImage(this.heaven!, -SPARE, -SPARE - (set.sink > 0 ? set.sink : 0) + sunk, this.heaven!.width / k, this.heaven!.height / k);
-      this.veil(q, m, H);
-    }
-    g.drawImage(this.sky, -SPARE, -SPARE, this.sky.width / k, this.sky.height / k);
-    for (let i = 0; i < set.layers.length - 1; i++) this.drawLayer(g, i, floor, top, k, m);
-    if (this.look === 11) this.pigeons(g, floor, k);
-    this.drawCat(g, k, m, (i) => { const x = W + 120 + Crouton.at(i, this.far) - this.travel; return x > -120 && x < W + 120 ? [x, floor] : null; });
+    const k = this.ready(g, H), set = SETS[this.look];
+    this.top = top;
+    this.halves(g, H, (g, m) => {
+      const v = this.half;
+      if (!this.sky[v] || (!this.busy && Math.abs(this.time - this.skyAt[v]) > 1)) this.paintSky(H, k, m);
+      g.drawImage(this.sky[v]!, -SPARE, -SPARE, this.sky[v]!.width / k, this.sky[v]!.height / k);
+      for (let i = 0; i < set.layers.length - 1; i++) this.drawLayer(g, i, floor, top, k, m);
+      if (this.look === 11) this.pigeons(g, floor, k);
+      this.drawCat(g, k, m, (i) => { const x = W + 120 + Crouton.at(i, this.far) - this.travel; return x > -120 && x < W + 120 ? [x, floor] : null; });
+    });
+    const motes = TURNS[this.look].motes;
+    if (motes && this.turned > 0) drawMotes(g, motes, floor, this.time, this.turned);
     this.work(this.tiles.flatMap((t) => [...t.values()]));
   }
-  drawFloor(g: G, floor: number, H: number) {
-    const k = this.ready(g, H), m = this.mood();
-    g.fillStyle = new Cut(g, k, Math.random, this.loop).ink(SETS[this.look].soil);
-    g.fillRect(-SPARE, floor + 1, W + SPARE * 2, H - floor + SPARE);
-    this.drawLayer(g, SETS[this.look].layers.length - 1, floor, 0, k, m);
+  private paintSky(H: number, k: number, m: Mood) {
+    const v = this.half, set = SETS[this.look], w = W + SPARE * 2, h = H + SPARE * 2, sky = (this.sky[v] ??= document.createElement('canvas'));
+    this.skyAt[v] = this.time;
+    if (sky.width !== Math.ceil(w * k) || sky.height !== Math.ceil(h * k)) Object.assign(sky, { width: Math.ceil(w * k), height: Math.ceil(h * k) });
+    const q = sky.getContext('2d', { alpha: false })!, fade = q.createLinearGradient(0, 0, 0, H), c = new Cut(q, k, Math.random, this.loop), heaven = this.heaven[v] ?? this.bakeHeaven(k, H);
+    q.setTransform(k, 0, 0, k, SPARE * k, SPARE * k);
+    m.sky!.forEach((col, i) => fade.addColorStop(i / (m.sky!.length - 1), c.ink(col)));
+    q.fillStyle = fade;
+    q.fillRect(-SPARE, -SPARE, w, h);
+    // The sun goes down over the first half. Whatever replaces it stays put.
+    const sunk = (v ? 0 : clamp(this.travel / this.far / HALF, 0, 1)) * set.sink, rise = set.sink > 0 ? set.sink : 0;
+    q.drawImage(heaven, -SPARE, -SPARE - rise + sunk, heaven.width / k, heaven.height / k);
+    this.veil(q, { ...m, wash: v ? m.wash * 0.35 : m.wash }, H);
   }
+  drawFloor(g: G, floor: number, H: number) {
+    const k = this.ready(g, H), layers = SETS[this.look].layers, front = layers.length - 1;
+    this.halves(g, H, (g, m) => {
+      g.fillStyle = new Cut(g, k, Math.random, this.loop).ink(SETS[this.look].soil);
+      g.fillRect(-SPARE, floor + 1, W + SPARE * 2, H - floor + SPARE);
+      this.drawLayer(g, front, floor, 0, k, m);
+    }, Math.min(this.level(front, floor, 0, k), Math.round(floor * k) / k));
+    const at = new Map(this.tiles.flatMap((t, i) => [...t.values()].map((s) => [s, i] as const)));
+    this.prepare(H, k, at.keys(), (s) => this.level(at.get(s)!, floor, this.top, k), (s) => at.get(s) === front);
+  }
+  /** Where the top of a layer is on the screen. */
+  private level(i: number, floor: number, top: number, k: number) {
+    const l = SETS[this.look].layers[i];
+    return Math.round(((l.top ? top : floor) + (l.top ? 0 : l.drop ?? 2 - l.h)) * k) / k;
+  }
+  private top = 0;
   private drawLayer(g: G, i: number, floor: number, top: number, k: number, m: Mood) {
     const l = SETS[this.look].layers[i], x = this.travel * l.speed, first = Math.floor((x - SPARE) / TILE), base = l.top ? top : floor;
-    const y = Math.round((base + (l.top ? 0 : l.drop ?? 2 - l.h)) * k) / k, last = Math.floor((x + W + SPARE) / TILE);
+    const y = this.level(i, floor, top, k), last = Math.floor((x + W + SPARE) / TILE);
     const front = i === SETS[this.look].layers.length - 1;
     // The next one along is started early, and pictures of areas gone by are let go.
     const keep = new Set<Sheet>([this.tile(i, last + 1, k)]);
     for (let n = first; n <= last; n++) {
       const s = this.tile(i, n, k), at = Math.round((n * TILE - x) * k) / k;
       keep.add(s);
+      if (!this.seen(at + TILE / 2, TILE / 2)) continue;
       g.drawImage(this.lit(s, m, k, y, front), at, y, s.img.width / k, s.img.height / k);
     }
     for (const [key, s] of this.tiles[i]) if (!keep.has(s)) this.tiles[i].delete(key);
     for (const live of l.live ?? []) for (let n = first - 1; n <= last; n++) {
       const at = n * TILE + live.x - x;
-      if (at + live.reach < -SPARE || at - live.reach > W + SPARE) continue;
+      if (at + live.reach < -SPARE || at - live.reach > W + SPARE || !this.seen(at, live.reach + (live.roam ?? 0) + 40)) continue;
       if (live.in && !live.in.includes(this.zone((n * TILE - 150) / l.speed))) continue;
-      const img = this.actor(live, k, live.haze ?? l.haze, live.far ?? l.far);
+      const img = this.actor(live, k, live.haze ?? l.haze, (live.far ?? l.far) + (1 - (live.far ?? l.far)) * this.calm());
       this.act(g, live, front ? img : this.shaded(img, m), at, base + live.y);
     }
   }
@@ -418,6 +577,9 @@ export class Scenery {
       }
     });
     for (const p of props) s.jobs.push(() => {
+      // Everything stands back toward the ground it is on, so nothing in the scenery is as bold as what flies over it.
+      c.haze = land.ground[zoneAt(Math.floor(-p.y / SECTION))];
+      c.far = this.calm(p.layer < 2 ? 0.7 : 1);
       const kept = c.r;
       c.r = seeded(p.seed);
       g.save();
@@ -425,28 +587,38 @@ export class Scenery {
       p.draw(c);
       g.restore();
       c.r = kept;
+      c.far = 0;
     });
     s.jobs.push(() => fibre(g));
     this.strips.set(n, s);
     return s;
   }
   drawGround(g: G, H: number) {
-    const k = this.ready(g, H), m = this.mood(), first = Math.max(0, Math.floor((this.travel - SPARE) / STRIP)), last = Math.floor((this.travel + H + SPARE) / STRIP);
+    const k = this.ready(g, H), first = Math.max(0, Math.floor((this.travel - SPARE) / STRIP)), last = Math.floor((this.travel + H + SPARE) / STRIP);
     const y = (n: number) => Math.round((H + this.travel - (n + 1) * STRIP) * k) / k;
     this.strip(last + 1, k);
     for (const n of this.strips.keys()) if (n < first || n > last + 1) this.strips.delete(n);
+    this.halves(g, H, (g, m) => this.ground(g, H, k, m, first, last, y));
+    const motes = TURNS[this.look].motes;
+    if (motes && this.turned > 0) drawMotes(g, motes, H, this.time, this.turned);
+    this.prepare(H, k, this.strips.values(), () => 0, () => false);
+    for (const s of this.sections.keys()) if ((s + 3) * SECTION < this.travel) this.sections.delete(s);
+    this.work(this.strips.values());
+  }
+  private ground(g: G, H: number, k: number, m: Mood, first: number, last: number, y: (n: number) => number) {
     for (let n = first; n <= last; n++) {
       const s = this.strip(n, k);
+      if (!this.seen(y(n) + STRIP / 2, STRIP / 2 + 2)) continue;
       g.drawImage(this.lit(s, m, k, 0), -SPARE, y(n), s.img.width / k, s.img.height / k);
     }
-    const land = LANDS[this.look], down = H + this.travel, shown = (at: number, r: number) => at + r > -SPARE && at - r < H + SPARE;
+    const land = LANDS[this.look], down = H + this.travel, shown = (at: number, r: number) => at + r > -SPARE && at - r < H + SPARE && this.seen(at, r);
     for (const r of land.riders ?? []) {
       // Traffic is spaced evenly along the road and keeps to its own area.
       const slip = this.time * r.speed, i0 = Math.floor((-down - 80 - slip) / r.gap), i1 = Math.ceil((H + 80 - down - slip) / r.gap);
       for (let i = i0; i <= i1; i++) {
         const Y = i * r.gap + slip + r.gap * (r.shift ?? 0), at = Y + down;
         if (Y > 0 || !shown(at, r.reach) || !r.in.includes(this.zone((Math.floor(-Y / SECTION) + 0.4) * SECTION))) continue;
-        const turn = Math.atan2(land.path!(Y - 6) - land.path!(Y + 6), 12) + (r.speed > 0 ? Math.PI : 0), img = this.shaded(this.actor(r, k), m);
+        const turn = Math.atan2(land.path!(Y - 6) - land.path!(Y + 6), 12) + (r.speed > 0 ? Math.PI : 0), img = this.shaded(this.actor(r, k, LANDS[this.look].ground[r.in[0]], this.calm()), m);
         g.save();
         g.translate(land.path!(Y) + r.lane, at);
         g.rotate(turn);
@@ -456,25 +628,24 @@ export class Scenery {
     }
     for (let s = Math.max(0, Math.floor((this.travel - 200) / SECTION)); s <= Math.floor((this.travel + H + 200) / SECTION); s++) for (const live of this.section(s).live) {
       const at = live.y + down;
-      if (shown(at, live.reach + (live.roam ?? 0))) this.act(g, live, this.shaded(this.actor(live.as ?? live, k), m), live.x, at);
+      if (shown(at, live.reach + (live.roam ?? 0))) this.act(g, live, this.shaded(this.actor(live.as ?? live, k, land.ground[this.zone((s + 0.4) * SECTION)], this.calm()), m), live.x, at);
     }
     this.drawCat(g, k, m, (i) => { const q = this.haunts.get(i); return q && shown(q[1] + down, 120) ? [q[0], q[1] + down] : null; });
-    for (const s of this.sections.keys()) if ((s + 3) * SECTION < this.travel) this.sections.delete(s);
-    this.work(this.strips.values());
   }
   /** Paper clouds between the ground and the ship. Overhead they keep to the edges. */
   drawSky(g: G, H: number, busy: number) {
-    const k = this.ready(g, H);
+    const k = this.ready(g, H), night = this.turned;
     g.save();
     for (const c of this.clouds) {
-      const w = c.img.width / k, h = c.img.height / k;
-      if (this.side) {
-        g.globalAlpha = 0.6;
-        g.drawImage(c.img, W + 100 - ((c.y * 0.6 + this.drift) % 1020), 80 + c.x * H * 0.42, w, h);
-      } else {
-        const y = ((c.y + this.drift) % 1700) - 150;
-        g.globalAlpha = 0.45 * (1 - busy * 0.6);
-        if (y < H) g.drawImage(c.img, (c.x < 0.5 ? -70 : W - 120) + (c.x % 0.5) * 60, y, w, h);
+      const w = c.img.width / k, h = c.img.height / k, y = this.side ? 80 + c.x * H * 0.42 : ((c.y + this.drift) % 1700) - 150;
+      if (y > H) continue;
+      const x = this.side ? W + 100 - ((c.y * 0.6 + this.drift) % 1020) : (c.x < 0.5 ? -70 : W - 120) + (c.x % 0.5) * 60, a = this.side ? 0.6 : 0.45 * (1 - busy * 0.6);
+      // Clouds take the light of the half they are in, and fade across as it turns.
+      for (const v of [0, 1]) {
+        if (!(v ? night : 1 - night)) continue;
+        this.half = v;
+        g.globalAlpha = a * (v ? night * 0.8 : 1 - night);
+        g.drawImage(this.shaded(c.img, this.mood()), x, y, w, h);
       }
     }
     g.restore();
