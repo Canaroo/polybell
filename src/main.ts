@@ -19,6 +19,8 @@ const cabinet = document.getElementById('cabinet')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const g = canvas.getContext('2d', { alpha: false })!;
 
+/** A newer version has been downloaded: switch to it as soon as no game is running. */
+let stale = false;
 let state: State = 'title';
 let paused = false;
 let runner: StageRunner | null = null;
@@ -146,6 +148,7 @@ function goTitle() {
   audio.duck(false);
   audio.music('title');
   ui.title({ start: newGame, rush: startRush });
+  if (stale) location.reload();
 }
 function startRush() {
   rush = true;
@@ -475,9 +478,23 @@ requestAnimationFrame((now) => {
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {
-    /* offline play is a bonus; the game runs without it */
+  const sw = navigator.serviceWorker;
+  const updating = !!sw.controller; // false on the very first visit
+  sw.addEventListener('controllerchange', () => {
+    if (!updating) return;
+    stale = true;
+    if (state === 'title') location.reload();
   });
+  sw.register('./sw.js', { updateViaCache: 'none' })
+    .then((reg) => {
+      const check = () => document.hidden || reg.update().catch(() => {});
+      check();
+      // An installed app can sit in the background for days without reloading.
+      document.addEventListener('visibilitychange', check);
+    })
+    .catch(() => {
+      /* offline play is a bonus; the game runs without it */
+    });
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
