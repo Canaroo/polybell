@@ -59,6 +59,7 @@ const PALETTES: Palette[] = [
   { top: '#2c2c62', bottom: '#8a7fc0', glowA: '#6a78c8', glowB: '#c08ac0', grid: '#b8c4ff', hot: '#ffb0dc', decorA: '#ffffff', decorB: '#ffb0dc' },
   { top: '#100c26', bottom: '#241a5c', glowA: '#4a2f96', glowB: '#1f5a96', grid: '#7a5cff', hot: '#5ff2ff', decorA: '#5ff2ff', decorB: '#ff6fd0' },
   { top: '#2a0f33', bottom: '#7a3550', glowA: '#96406a', glowB: '#a8703a', grid: '#e0a070', hot: '#fff8ee', decorA: '#ffe85c', decorB: '#ff8f7d' },
+  { top: '#2c3a72', bottom: '#b0705a', glowA: '#6a6ab8', glowB: '#d08a5a', grid: '#e8b878', hot: '#8dffd0', decorA: '#ffe85c', decorB: '#5ff2ff' },
 ];
 export function palette(look: number, loop: number): Palette {
   const p = PALETTES[look];
@@ -338,4 +339,5 @@ export const SPR = {
   shot: streak('#6fe6ff', 8, 34),
   wing: chevron('#a9c8ff', 9, 11),
   mini: streak('#8dffd0', 5, 22),
+  ghost: streak('#f0ecff', 7, 30),
 };

@@ -183,8 +183,9 @@ export abstract class Boss {
     w.jolt(9);
     w.addScore(this.bonus);
     w.pop(this.x, this.y, fmt(this.bonus), C.lemon, 24);
-    for (let i = 0; i < TUNING.gem.midBoss; i++) w.dropGem(this.x, this.y, 1.8);
+    for (let i = 0; i < TUNING.heart.midBoss; i++) w.dropHeart(this.x, this.y, 1.8);
     w.cloudAt(this.x, this.y);
+    w.dropSpirit(this.x, this.y);
     audio.shatter(5);
     audio.bomb();
     buzz(TUNING.haptics.phase);

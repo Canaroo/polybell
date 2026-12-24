@@ -2,9 +2,9 @@ import { C, TAU, inner, neon, poly, reg, type G } from './draw';
 import type { Kind } from './entities';
 
 /** Who can carry something on their head: upright enemies with room for it. */
-const WEARERS = new Set<Kind>(['dart', 'puff', 'cube', 'star', 'cater', 'guard', 'tank', 'turret', 'popper', 'crab', 'gull', 'jelly', 'bee', 'flake', 'invader', 'ghost', 'urchin', 'sub']);
+const WEARERS = new Set<Kind>(['dart', 'puff', 'cube', 'star', 'cater', 'guard', 'tank', 'turret', 'popper', 'crab', 'gull', 'bat', 'chile', 'jelly', 'bee', 'flake', 'invader', 'ghost', 'urchin', 'sub']);
 /** Where each hat sits, when the top of the body isn't simply its radius. */
-const TOP: Partial<Record<Kind, number>> = { cube: 14, puff: 25, star: 20, cater: 17, guard: 26, dart: 19, gull: 11, jelly: 19, bee: 15, flake: 21, tank: 21, crab: 17, turret: 23, popper: 27, ghost: 27, urchin: 19, sub: 24, invader: 15 };
+const TOP: Partial<Record<Kind, number>> = { cube: 14, puff: 25, star: 20, cater: 17, guard: 26, dart: 19, gull: 11, bat: 13, chile: 27, jelly: 19, bee: 15, flake: 21, tank: 21, crab: 17, turret: 23, popper: 27, ghost: 27, urchin: 19, sub: 24, invader: 15 };
 
 const ring = (x: number, y: number, r: number, ry = r) => {
   const p = new Path2D();
@@ -71,6 +71,10 @@ const HATS: Record<number, (g: G, t: number) => void> = {
     neon(g, MUFF, C.cyan, 1.6);
     const on = Math.sin(t * 9) > 0 ? C.lemon : C.magenta;
     for (const s of [-1, 1]) neon(g, ring(s * 13, 11, 3.6, 5), on, 1.6);
+  },
+  10(g) { // a ten-gallon hat
+    neon(g, poly(-8, 0, -9, -9, -4, -12, 0, -9, 4, -12, 9, -9, 8, 0), C.peach, 1.8, '#a86a48');
+    neon(g, poly(-17, -3, -9, 0, 9, 0, 17, -3, 11, 4, -11, 4), C.peach, 1.8, '#a86a48');
   },
   9(g) { // a stage crown
     neon(g, CROWN, C.lemon, 1.8);

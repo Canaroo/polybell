@@ -2,8 +2,10 @@ import { TUNING } from './config';
 import { clamp, mix, type G } from './draw';
 import { LANDS, SECTION, Plot, type Prop } from './lands';
 import { Cut, puffs, seeded } from './paper';
-import { SETS, TILE, type Live } from './sets';
+import { paso } from './paso';
+import { SETS as THEATRES, TILE, type Live } from './sets';
 
+const SETS: typeof THEATRES = { ...THEATRES, 10: paso };
 const W = 600;
 const STRIP = 360;
 /** Spare width either side, so a shaken screen never shows an edge. */
@@ -90,7 +92,8 @@ export class Scenery {
 
   bake(look: number, loop: number, side: boolean) {
     this.look = look;
-    this.loop = loop;
+    // Later loops turn the colours. Desert sand would turn the red of enemy fire, so it goes the other way.
+    this.loop = look === 10 ? -loop : loop;
     this.side = side;
     this.baked = 0;
     this.travel = 0;
@@ -198,16 +201,18 @@ export class Scenery {
       if (this.side) g.translate(0, -y);
       else g.translate(SPARE, 0);
       g.fillStyle = this.wash(g, m, this.tall);
-      g.fillRect(-SPARE, this.side ? y : 0, w, h);
+      g.fillRect(this.side ? 0 : -SPARE, this.side ? y : 0, w, h);
       g.restore();
     };
-    if (!this.side) wash();
+    // Lamps shine through the evening from above; in most theatres it settles over them too.
+    const over = this.side && !SETS[this.look].bright;
+    if (!over) wash();
     if (m.lamps > 0.02 && s.cut.lit) {
       g.globalAlpha = m.lamps;
       g.drawImage(s.lamps, 0, 0, w, h);
       g.globalAlpha = 1;
     }
-    if (this.side) wash();
+    if (over) wash();
     return s.show;
   }
   /** The same wash over a moving toy. */
@@ -334,7 +339,8 @@ export class Scenery {
     const zoneAt = (q: number) => this.zone((Math.max(0, q) + 0.4) * SECTION), g = c.g;
     s.jobs.push(() => {
       g.fillStyle = c.ink(land.ground[zoneAt(sec - 1)]);
-      g.fillRect(0, 0, W + SPARE * 2, STRIP);
+      // A little past the end: a part-painted last row of pixels would show as a dark line.
+      g.fillRect(0, 0, W + SPARE * 2, STRIP + 2);
       // Where a new area begins, its sheet lies on top of the last one with a torn edge.
       for (const q of [sec, sec + 1]) {
         const y = -q * SECTION - top, p = new Path2D(), r = seeded(q * 5 + 3);

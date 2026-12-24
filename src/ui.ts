@@ -1,6 +1,7 @@
 import { audio } from './audio';
 import { COURSE } from './course';
-import { BELLS, COLORS, drawBell, drawCrystal, fmt } from './entities';
+import { BELLS, COLORS, drawBell, fmt } from './entities';
+import { drawHeart } from './spirit';
 import { svgText } from './font';
 import { canBuzz } from './haptics';
 import { persist, save } from './storage';
@@ -27,8 +28,8 @@ export class UI {
     this.bomb.innerHTML = `<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-14 13.3-4.3 8.2 11.3-8.2 11.3-13.3-4.3Z"/><path d="M0-6 5.7-1.9 3.5 4.9-3.5 4.9-5.7-1.9Z"/></svg>${svgText('BOMB')}`;
     this.burst = document.createElement('button');
     this.burst.className = 'bomb burst';
-    this.burst.setAttribute('aria-label', 'Star Burst');
-    this.burst.innerHTML = `<svg viewBox="-20 -20 40 40" class="star" aria-hidden="true"><path d="M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z"/></svg><span class="key">${svgText('V')}</span><span class="tap">${svgText('TAP')}</span>`;
+    this.burst.setAttribute('aria-label', 'Flow State');
+    this.burst.innerHTML = `<svg viewBox="-20 -20 40 40" class="star" aria-hidden="true"><path d="M0 14C-22-1-17-15-8-15-4-15-1-13 0-9 1-13 4-15 8-15 17-15 22-1 0 14Z"/></svg><span class="key">${svgText('V')}</span><span class="tap">${svgText('TAP')}</span>`;
     this.burst.prepend(Object.assign(document.createElement('i'), { className: 'fill' }));
     root.append(this.menu, this.bomb, this.burst, this.muteBtn, this.pauseBtn);
     this.syncMute();
@@ -62,10 +63,11 @@ export class UI {
     this.muteBtn.classList.toggle('muted', muted);
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
-  /** Shows the in-game buttons. The Star Burst meter is always there, filling up. */
-  hud(playing: boolean, bombButton: boolean, shipBehindBomb: boolean, charge: number, shipBehindBurst: boolean) {
+  /** Shows the in-game buttons. The Flow State meter is always there, filling up. */
+  hud(playing: boolean, bombButton: boolean, shipBehindBomb: boolean, charge: number, shipBehindBurst: boolean, flowing = false) {
     this.burst.hidden = !playing;
-    this.burst.classList.toggle('dim', shipBehindBurst);
+    this.burst.classList.toggle('dim', shipBehindBurst && charge < 1);
+    this.burst.classList.toggle('flowing', flowing);
     this.bomb.classList.toggle('dim', shipBehindBomb);
     this.pauseBtn.hidden = !playing;
     this.bomb.hidden = !playing || !bombButton;
@@ -73,12 +75,20 @@ export class UI {
     const up = charge > this.shown;
     this.shown = charge;
     this.burst.style.setProperty('--full', `${Math.round(charge * 100)}%`);
-    this.burst.classList.toggle('ready', charge >= 1);
-    this.burst.setAttribute('aria-label', charge >= 1 ? 'Star Burst, ready' : `Star Burst, ${Math.round(charge * 100)}% full`);
+    this.burst.classList.toggle('ready', charge >= 1 && !flowing);
+    this.burst.setAttribute('aria-label', charge >= 1 ? 'Flow State, ready' : `Flow State, ${Math.round(charge * 100)}% full`);
     if (up && playing) this.burst.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
   }
   private shown = -1;
-  /** Centre of the Star Burst meter in client pixels, even while it is hidden. */
+  /** Left edge of the pause button in client pixels, even while it is hidden. */
+  pauseEdge() {
+    const was = this.pauseBtn.hidden;
+    this.pauseBtn.hidden = false;
+    const { x } = this.pauseBtn.getBoundingClientRect();
+    this.pauseBtn.hidden = was;
+    return x;
+  }
+  /** Centre of the Flow State meter in client pixels, even while it is hidden. */
   meterBox() {
     const was = this.burst.hidden;
     this.burst.hidden = false;
@@ -189,20 +199,20 @@ export class UI {
     });
     const touch = matchMedia('(pointer: coarse)').matches;
     const keys: [string, string][] = touch
-      ? [['MOVE', 'DRAG ANYWHERE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['STAR BURST', 'TAP THE STAR WHEN FULL']]
-      : [['MOVE', 'ARROWS, WASD OR MOUSE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['STAR BURST', 'V WHEN FULL'], ['AUTO ON OR OFF', 'C'], ['PAUSE · MUTE', 'P · M']];
+      ? [['MOVE', 'DRAG ANYWHERE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['FLOW STATE', 'TAP THE HEART WHEN FULL']]
+      : [['MOVE', 'ARROWS, WASD OR MOUSE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['FLOW STATE', 'V WHEN FULL'], ['AUTO ON OR OFF', 'C'], ['PAUSE · MUTE', 'P · M']];
     const table = document.createElement('div');
     table.className = 'keys';
     for (const [a, b] of keys) table.append(this.line(a, 'dim'), this.line(b, ''));
-    const gem = document.createElement('canvas');
-    gem.width = gem.height = 110;
-    const g = gem.getContext('2d')!;
-    g.scale(2.4, 2.4);
-    g.translate(23, 23);
-    drawCrystal(g);
-    const gems = row();
-    gems.classList.add('gems');
-    gems.append(gem, this.line('GEMS FILL YOUR STAR BURST', ''));
+    const heart = document.createElement('canvas');
+    heart.width = heart.height = 110;
+    const g = heart.getContext('2d')!;
+    g.scale(1.7, 1.7);
+    g.translate(32, 32);
+    drawHeart(g, 0.2);
+    const hearts = row();
+    hearts.classList.add('hearts');
+    hearts.append(heart, this.line('BLUE HEARTS FILL YOUR FLOW STATE', ''));
     this.show(
       'panel help',
       this.line('HOW TO PLAY', 'head'),
@@ -213,7 +223,8 @@ export class UI {
       fixed,
       this.line('EVERY POWER HAS 3 LEVELS. ONE MORE STARTS', ''),
       this.line('AN OVERDRIVE AND PAYS BONUS POINTS.', 'gold'),
-      gems,
+      hearts,
+      this.line('BEAT A MID-BOSS TO WIN A GHOST PARTNER', ''),
       table,
       this.button('GOT IT', back, 'main'),
     );

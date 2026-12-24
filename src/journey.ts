@@ -1,4 +1,4 @@
-import { COURSE } from './course';
+import { COURSE, LAST } from './course';
 import { TAU, C, clamp, mix, poly, reg, setCast, type G } from './draw';
 import { text, textWidth } from './font';
 import { CARD as P, Cut, box, bush, cog, disc, dome, house, petals, seeded, tent, tree } from './paper';
@@ -7,30 +7,37 @@ import { drawShip } from './ship';
 /** The flight across the map from one stage to the next. */
 export const TRIP = 3.4;
 const W = 600;
-/** The colour of each country, bottom of the map to top. */
-const LAND = ['#5d9a78', '#5f9cc8', '#4a86b0', '#6a4aa8', '#8a4a94', '#4aa4b8', '#5f9464', '#a8b8dc', '#46408c', '#8a3564'];
+/** The colour of each country, by the stage's `look`. */
+const LAND: Record<number, string> = {
+  0: '#5d9a78', 10: '#cf9560', 3: '#5f9cc8', 1: '#4a86b0', 4: '#6a4aa8', 2: '#8a4a94', 5: '#4aa4b8', 6: '#5f9464', 7: '#a8b8dc', 8: '#46408c', 9: '#8a3564',
+};
+const land = (i: number) => LAND[COURSE[i].look];
 
 /** Where stage `i` sits. */
-const spot = (i: number, H: number): [number, number] => [300 + Math.sin(i * 1.35 + 0.6) * 158, H * 0.86 - i * ((H * 0.66) / 9)];
+const spot = (i: number, H: number): [number, number] => [300 + Math.sin(i * 1.35 + 0.6) * 158, H * 0.86 - i * ((H * 0.66) / LAST)];
 /** Along the dotted trail: whole numbers are stages. */
 function trail(u: number, H: number): [number, number] {
-  const i = clamp(Math.floor(u), 0, 8), k = u - i, q = [i - 1, i, i + 1, i + 2].map((n) => spot(n, H));
+  const i = clamp(Math.floor(u), 0, LAST - 1), k = u - i, q = [i - 1, i, i + 1, i + 2].map((n) => spot(n, H));
   const at = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
   return [at(q[0][0], q[1][0], q[2][0], q[3][0]), at(q[0][1], q[1][1], q[2][1], q[3][1])];
 }
 /** A tiny model of each stage, standing on its own round of card. */
-const MODELS: ((c: Cut) => void)[] = [
-  (c) => { house(c, -8, 6, 34, 24, 14, P.cream, P.coral); bush(c, 18, 10, 9, P.leaf); },
-  (c) => { c.put(poly(-2, 14, 2, 14, 2, -24, -2, -24), P.brown); c.put(poly(-4, 6, -4, -22, -22, 6), P.pink); c.put(poly(4, 6, 4, -16, 18, 6), P.cream); c.put(poly(-22, 10, 22, 10, 14, 22, -14, 22), P.coral); },
-  (c) => { for (let i = 0; i < 3; i++) c.at(0, 10 - i * 9, 1, () => c.stand(poly(-26 + i * 7, 0, -12 + i * 3, -11 + i * 2, 14 - i * 3, -10 + i * 2, 26 - i * 7, 2, 10 - i * 2, 12 - i * 3, -14 + i * 3, 11 - i * 3), 8, ['#a85a5a', '#e08a68', '#f8c898'][i])); },
-  (c) => tent(c, 0, 20, 0.36, P.coral, P.cream),
-  (c) => { c.put(box(-2.5, 2, 5, 22, 2), P.cream); c.put(disc(0, -6, 18), P.pink); const p = new Path2D(); for (let a = 0; a < 13; a += 0.3) p.lineTo(Math.cos(a) * a * 1.15, -6 + Math.sin(a) * a * 1.15); c.line(p, P.cream, 3.4, 0.9); },
-  (c) => { c.put(dome(0, 14, 25, false, 28), P.orange); for (let k = -2; k <= 2; k++) c.line(poly(0, 14, k * 10, -8 + Math.abs(k) * 5), P.cream, 2, 0.7); c.put(disc(0, 12, 6), P.cream); },
-  (c) => { c.put(cog(21, 10), P.brass); c.put(disc(0, 0, 14), P.leaf, undefined, 0.4); c.put(petals(5, 10), P.pink, undefined, 0.4); c.dab(disc(0, 0, 3), P.lemon); },
-  (c) => { c.put(poly(-26, 20, 0, -26, 26, 20), '#b890d0', 0); c.put(poly(-12, -5, 0, -28, 12, -5, 5, -1, 0, -7, -6, 0), P.cream); tree(c, 17, 22, 0.3, P.pine); },
-  (c) => { c.put(box(-14, -24, 28, 46, 4), P.sky, 4); c.dab(box(-10, -15, 20, 14, 2), P.night); c.dab(reg(5, 6, 0, 0.5), P.lemon); c.dab(box(-10, 4, 20, 5, 2), P.coral); },
-  (c) => { c.put(box(-24, 2, 48, 20, 4), P.brass); c.put(poly(-24, 2, 24, 2, 28, -22, -20, -22), '#a82f4c'); c.put(dome(0, 2, 12, false, 6), P.pink, undefined, 0.4); c.put(poly(-3, 0, 3, 0, 0, -16), P.cream, undefined, 0.4); c.put(disc(0, -17, 3.4), P.cream, undefined, 0.3); },
-];
+const MODELS: Record<number, (c: Cut) => void> = {
+  0: (c) => { house(c, -8, 6, 34, 24, 14, P.cream, P.coral); bush(c, 18, 10, 9, P.leaf); },
+  10: (c) => { // a mountain with a star on it, and a cactus
+    c.put(poly(-27, 20, -10, -22, 2, -10, 12, -24, 28, 20), '#b8705a', 2); c.put(reg(5, 9, 0, 0.45), P.cream, undefined, 0.5);
+    c.put(box(14, 0, 6, 24, 3), P.leaf); c.put(box(8, 6, 4, 9, 2), P.leaf, undefined, 0.4); c.put(box(9, 12, 7, 4, 2), P.leaf, undefined, 0.3); c.put(box(21, 3, 4, 8, 2), P.leaf, undefined, 0.4);
+  },
+  3: (c) => { c.put(poly(-2, 14, 2, 14, 2, -24, -2, -24), P.brown); c.put(poly(-4, 6, -4, -22, -22, 6), P.pink); c.put(poly(4, 6, 4, -16, 18, 6), P.cream); c.put(poly(-22, 10, 22, 10, 14, 22, -14, 22), P.coral); },
+  1: (c) => { for (let i = 0; i < 3; i++) c.at(0, 10 - i * 9, 1, () => c.stand(poly(-26 + i * 7, 0, -12 + i * 3, -11 + i * 2, 14 - i * 3, -10 + i * 2, 26 - i * 7, 2, 10 - i * 2, 12 - i * 3, -14 + i * 3, 11 - i * 3), 8, ['#a85a5a', '#e08a68', '#f8c898'][i])); },
+  4: (c) => tent(c, 0, 20, 0.36, P.coral, P.cream),
+  2: (c) => { c.put(box(-2.5, 2, 5, 22, 2), P.cream); c.put(disc(0, -6, 18), P.pink); const p = new Path2D(); for (let a = 0; a < 13; a += 0.3) p.lineTo(Math.cos(a) * a * 1.15, -6 + Math.sin(a) * a * 1.15); c.line(p, P.cream, 3.4, 0.9); },
+  5: (c) => { c.put(dome(0, 14, 25, false, 28), P.orange); for (let k = -2; k <= 2; k++) c.line(poly(0, 14, k * 10, -8 + Math.abs(k) * 5), P.cream, 2, 0.7); c.put(disc(0, 12, 6), P.cream); },
+  6: (c) => { c.put(cog(21, 10), P.brass); c.put(disc(0, 0, 14), P.leaf, undefined, 0.4); c.put(petals(5, 10), P.pink, undefined, 0.4); c.dab(disc(0, 0, 3), P.lemon); },
+  7: (c) => { c.put(poly(-26, 20, 0, -26, 26, 20), '#b890d0', 0); c.put(poly(-12, -5, 0, -28, 12, -5, 5, -1, 0, -7, -6, 0), P.cream); tree(c, 17, 22, 0.3, P.pine); },
+  8: (c) => { c.put(box(-14, -24, 28, 46, 4), P.sky, 4); c.dab(box(-10, -15, 20, 14, 2), P.night); c.dab(reg(5, 6, 0, 0.5), P.lemon); c.dab(box(-10, 4, 20, 5, 2), P.coral); },
+  9: (c) => { c.put(box(-24, 2, 48, 20, 4), P.brass); c.put(poly(-24, 2, 24, 2, 28, -22, -20, -22), '#a82f4c'); c.put(dome(0, 2, 12, false, 6), P.pink, undefined, 0.4); c.put(poly(-3, 0, 3, 0, 0, -16), P.cream, undefined, 0.4); c.put(disc(0, -17, 3.4), P.cream, undefined, 0.3); },
+};
 
 let map: HTMLCanvasElement | null = null, made = '';
 /** The whole world as one collage, torn sheet over torn sheet. */
@@ -48,38 +55,39 @@ function chart(k: number, H: number, loop: number) {
   g.fillRect(0, 0, W, H);
   for (let i = 0; i < 60; i++) c.dab(disc(c.num(0, W), c.num(0, H * 0.2), c.num(0.8, 2)), P.cream, 0.7);
   // From the farthest country to the nearest, each lapping over the last.
-  for (let i = 9; i >= 0; i--) {
-    const [, y] = spot(i, H), p = new Path2D(), top = y - H * 0.055;
+  for (let i = LAST; i >= 0; i--) {
+    const [, y] = spot(i, H), { look } = COURSE[i], p = new Path2D(), top = y - H * 0.055;
     p.moveTo(-20, H + 40);
     for (let x = -20; x <= W + 30; x += 24) p.lineTo(x, top + Math.sin(x * 0.012 + i * 2) * 20 + c.num(-5, 5));
     p.lineTo(W + 20, H + 40);
     p.closePath();
-    c.put(p, LAND[i], undefined, 1.4);
+    c.put(p, land(i), undefined, 1.4);
     for (let n = 0; n < 24; n++) {
       const deep = i ? H * 0.045 : H * 0.17, x = c.num(6, W - 6), v = y + ((n + c.r()) / 24 - 0.12) * deep;
       if (Math.abs(x - spot(i, H)[0]) < 74) continue;
-      if (i === 0 && n % 4 === 1) house(c, x, v, 30, 22, 13, P.cream, [P.coral, P.violet, P.sky, P.orange][(n >> 2) % 4]);
-      else if (i === 3 && n % 4 === 1) tent(c, x, v + 10, 0.22, [P.pink, P.sky][n % 8 === 1 ? 0 : 1], P.cream);
-      else if (i === 6 && n % 5 === 1) c.at(x, v, 1, () => { c.put(cog(11, 9), P.brass); c.dab(disc(0, 0, 4), P.brown); });
-      else if (i === 2 && n % 5 === 1) c.at(x, v + 8, 1, () => { c.put(poly(-24, 0, -8, -22, 6, -14, 24, 0), '#c8705f', 0); });
-      else if ((i === 1 || i === 2) && n % 7 === 2) { c.put(poly(x - 9, v, x + 9, v, x + 5, v + 6, x - 5, v + 6), P.cream, undefined, 0.4); c.put(poly(x, v - 1, x, v - 14, x + 9, v - 1), P.coral, undefined, 0.4); }
-      else if (i === 0 || i === 6) bush(c, x, v, c.num(8, 13), n % 2 ? P.leaf : P.pine);
-      else if (i === 1 || i === 2 || i === 5) c.line(poly(x - 10, v, x, v - 6, x + 10, v), P.cream, 2, 0.6);
-      else if (i === 7) tree(c, x, v, 0.32, P.pine);
-      else if (i === 8) c.bulb(x, v, 2.6, [P.sky, P.pink, P.lemon][n % 3]);
-      else if (i === 4) c.put(disc(x, v, 6), [P.pink, P.mint, P.lemon][n % 3], undefined, 0.4);
+      if (look === 10) c.at(x, v, 1, () => { if (n % 3) { c.put(box(-3, -14, 6, 20, 3), P.leaf, 0, 0.5); c.put(box(-9, -8, 4, 8, 2), P.leaf, undefined, 0.3); c.put(box(5, -11, 4, 8, 2), P.leaf, undefined, 0.3); c.dab(box(-9, -3, 17, 3, 1), P.leaf); } else c.put(poly(-14, 7, -8, -5, 6, -7, 13, 7), '#b8705a', 0, 0.5); });
+      else if (look === 0 && n % 4 === 1) house(c, x, v, 30, 22, 13, P.cream, [P.coral, P.violet, P.sky, P.orange][(n >> 2) % 4]);
+      else if (look === 4 && n % 4 === 1) tent(c, x, v + 10, 0.22, [P.pink, P.sky][n % 8 === 1 ? 0 : 1], P.cream);
+      else if (look === 6 && n % 5 === 1) c.at(x, v, 1, () => { c.put(cog(11, 9), P.brass); c.dab(disc(0, 0, 4), P.brown); });
+      else if (look === 1 && n % 5 === 1) c.at(x, v + 8, 1, () => { c.put(poly(-24, 0, -8, -22, 6, -14, 24, 0), '#c8705f', 0); });
+      else if ((look === 3 || look === 1) && n % 7 === 2) { c.put(poly(x - 9, v, x + 9, v, x + 5, v + 6, x - 5, v + 6), P.cream, undefined, 0.4); c.put(poly(x, v - 1, x, v - 14, x + 9, v - 1), P.coral, undefined, 0.4); }
+      else if (look === 0 || look === 6) bush(c, x, v, c.num(8, 13), n % 2 ? P.leaf : P.pine);
+      else if (look === 3 || look === 1 || look === 5) c.line(poly(x - 10, v, x, v - 6, x + 10, v), P.cream, 2, 0.6);
+      else if (look === 7) tree(c, x, v, 0.32, P.pine);
+      else if (look === 8) c.bulb(x, v, 2.6, [P.sky, P.pink, P.lemon][n % 3]);
+      else if (look === 2) c.put(disc(x, v, 6), [P.pink, P.mint, P.lemon][n % 3], undefined, 0.4);
       else c.at(x, v, 1, () => c.dab(reg(5, 6, 0, 0.5), P.lemon, 0.7));
     }
   }
   const way = new Path2D();
-  for (let u = 0; u <= 9; u += 0.05) way.lineTo(...trail(u, H));
+  for (let u = 0; u <= LAST; u += 0.05) way.lineTo(...trail(u, H));
   c.line(way, '#1c0c40', 13, 0.3);
   c.line(way, P.cream, 6, 0.95, [2, 13]);
-  for (let i = 0; i < 10; i++) c.at(...spot(i, H), 1, () => {
+  for (let i = 0; i <= LAST; i++) c.at(...spot(i, H), 1, () => {
     c.put(disc(0, 0, 38), P.cream, undefined, 1.3);
-    c.put(disc(0, 0, 33), mix(LAND[i], '#ffffff', 0.25), undefined, 0.3);
-    c.line(disc(0, 0, 35.5), LAND[i], 1.6, 0.7, [4, 4]);
-    MODELS[i](c);
+    c.put(disc(0, 0, 33), mix(land(i), '#ffffff', 0.25), undefined, 0.3);
+    c.line(disc(0, 0, 35.5), land(i), 1.6, 0.7, [4, 4]);
+    MODELS[COURSE[i].look](c);
   });
   return map;
 }
@@ -121,7 +129,7 @@ export function iris(g: G, x: number, y: number, k: number, H: number) {
 /** One frame of the flight to stage `to`, `t` seconds in. */
 export function drawJourney(g: G, k: number, H: number, to: number, loop: number, t: number, safeTop: number) {
   g.drawImage(chart(k, H, loop), 0, 0, W, H);
-  const u = clamp((t - 0.55) / 1.9, 0, 1), ease = u * u * (3 - 2 * u), at = to - 1 + ease, [x, y] = trail(at, H), [nx, ny] = trail(Math.min(9, at + 0.03), H);
+  const u = clamp((t - 0.55) / 1.9, 0, 1), ease = u * u * (3 - 2 * u), at = to - 1 + ease, [x, y] = trail(at, H), [nx, ny] = trail(Math.min(LAST, at + 0.03), H);
   // The part already flown turns gold.
   const done = new Path2D();
   for (let q = 0, on = false; q < at; q += 0.02) {

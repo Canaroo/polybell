@@ -90,6 +90,15 @@ export function text(g: CanvasRenderingContext2D, s: string, x: number, y: numbe
   g.restore();
 }
 
+/** The same lettering as one path, centred on 0 with its top at 0, for signs in the scenery. */
+export function wordPath(s: string, size: number): Path2D {
+  const p = new Path2D(), k = size / 6, x0 = -textWidth(s, size) / 2;
+  [...s.toUpperCase()].forEach((ch, i) => {
+    for (const l of strokes.get(ch) ?? []) l.forEach(([x, y], j) => p[j ? 'lineTo' : 'moveTo'](x0 + (x + i * ADVANCE) * k, y * k));
+  });
+  return p;
+}
+
 /** The same lettering as inline SVG, for buttons and menus. */
 export function svgText(s: string): string {
   const up = s.toUpperCase();

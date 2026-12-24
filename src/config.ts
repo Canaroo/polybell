@@ -59,7 +59,7 @@ export const TUNING = {
    * to the power of `bosses`, is what a boss divides your damage by: 0 ignores
    * upgrades, 1 cancels them out. `mercy` is the same for a weakened ship.
    * `enemies` is the extra health sturdy enemies get per extra ship's worth of
-   * guns, and `burst` caps a Star Burst at this share of a boss.
+   * guns, and `burst` caps the Flow State's screen clear at this share of a boss.
    */
   match: { bosses: 0.7, mercy: 0.5, enemies: 0.3, burst: 0.2 },
   /** Gates: width of the gap on the first stage, how much it narrows each stage, and its least. */
@@ -69,20 +69,26 @@ export const TUNING = {
   /** Kill chain: every `step` kills adds x1, until `timer` runs out. */
   chain: { timer: 4.5, step: 6, max: 8 },
   /**
-   * Gems do one thing: fill the Star Burst. Enemies worth `from` points or more
+   * Hearts do one thing: fill the Flow State. Enemies worth `from` points or more
    * drop one, and `fill` of them make a full meter. None drop while it is full.
    */
-  gem: { fill: 24, from: 200, midBoss: 5, flight: 0.45 },
-  /** The panic button. */
-  starBurst: { damage: 8, bossDamage: 28, safeTime: 1.2 },
+  heart: { fill: 16, from: 200, midBoss: 5, flight: 0.45 },
+  /**
+   * The Flow State: a screen clear, then `time` seconds in which nothing hurts
+   * and anything within `reach` pops. A boss inside the glow loses `grind` a
+   * second. `cue` is the pause that announces it is ready.
+   */
+  flow: { damage: 8, bossDamage: 28, time: 5, reach: 84, grind: 14, cue: 1.3 },
+  /** The ghost partner: how far away it flies, how long it waits to be fetched, and how close counts. */
+  ghost: { reach: 70, waits: 1.6, grab: 62 },
   /** Points on each stage for one, two and three stars. */
   stars: [
-    [135, 225, 335], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
+    [135, 225, 335], [115, 190, 285], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
     [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [225, 375, 560],
   ].map((s) => s.map((n) => n * 1000)),
   /** Points for finishing a stage: each ship still flying, and never losing one. */
   finish: { ship: 5000, noLoss: 25000 },
-  /** Points for each enemy shot a Star Burst wipes out. */
+  /** Points for each enemy shot the Flow State's screen clear wipes out. */
   sweep: 50,
   /** Score needed for each extra ship, then one more every `every`. */
   extends: { at: [250000, 750000, 1500000, 2500000], every: 1500000 },
@@ -97,8 +103,8 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [350, 270, 180, 280, 490, 500, 390, 540, 510, 720],
-  midBoss: { hp: [52, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
+  bossHp: [350, 470, 270, 180, 280, 490, 500, 390, 540, 510, 720],
+  midBoss: { hp: [46, 78, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
 
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },

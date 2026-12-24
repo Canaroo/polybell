@@ -2,7 +2,7 @@ import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
 
 interface Song {
   bpm: number;
@@ -45,6 +45,12 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
     bpm: 126, key: 62, chords: [0, 3, 0, 4, 5, 3, 4, 0],
     lead: ['4...2.4.7...4...', '5...7.9.a.9.7...', '4...2.4.7.9.7...', '8...6...4.......', '9...9.7.5...7...', 'a.9.7...5.7.9...', '8.7.6...8...b...', '7.......4...7...'],
     bass: '0...7.0.0...7.7.', kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
+  },
+  // A canter: gallop in the drums, two horns' worth of tune on top.
+  paso: {
+    bpm: 138, key: 57, chords: [5, 5, 3, 4, 5, 3, 1, 4],
+    lead: ['9...9.9.c.b.9...', 'e...c...b.9.b...', 'a...a.a.c.a.7...', 'b.a.8.a.b...8...', '9...9.9.c.b.c...', 'e.d.c.a.c...7...', '8...a...c.b.a...', 'b...8.b.d...b...'],
+    bass: '0...7.7.0...7.7.', kick: 'x...x...x...x...', snare: '..xx..xx..xx.xxx', hat: 'x...x...x...x...',
   },
   carnival: {
     bpm: 148, key: 57, chords: [5, 2, 3, 0, 5, 2, 4, 4],
@@ -232,15 +238,21 @@ class Synth {
       for (let i = 0; i < 3; i++) this.tone(b, 'triangle', base * (1 + Math.random() * 0.9), base * 0.4, 0.09 + size * 0.03, 0.07, t + i * 0.018);
     });
   }
-  /** A gem landing in the meter: the note climbs as the meter fills. */
-  gem(full: number) { this.play('gem', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.round(full * 12)]), 0.22, 0.08, t, 2, 0.8)); }
-  starBurst() {
-    this.play('burst', 0.3, (t, b) => {
+  /** A heart landing in the meter: the note climbs as the meter fills. */
+  heart(full: number) { this.play('heart', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.round(full * 12)]), 0.22, 0.08, t, 2, 0.8)); }
+  /** A great whoosh, then a shimmering run that lasts as long as the Flow State does. */
+  enterFlow(time: number) {
+    this.play('flow', 0.3, (t, b) => {
       this.tone(b, 'sine', 90, 30, 0.9, 0.36, t);
       this.hiss(b, 'bandpass', 500, 7000, 0.6, 0.24, t);
       [0, 4, 7, 11, 14, 19].forEach((s, i) => this.chime(b, hz(74 + s), 0.7, 0.12, t + i * 0.035, 2, 1.8));
+      for (let d = 0.5, i = 0; d < time - 0.3; d += 0.18, i++) this.chime(b, hz(72 + [0, 7, 12, 16, 19, 16, 12, 7][i % 8] + (i > 15 ? 2 : 0)), 0.3, 0.07, t + d, 2, 1.2);
     });
   }
+  flowEnd() { this.play('flowEnd', 0.2, (t, b) => { this.tone(b, 'triangle', 1040, 330, 0.4, 0.26, t); this.chime(b, hz(67), 0.5, 0.1, t + 0.1, 2, 1); }); }
+  /** A friendly spook: two gliding "oo"s, then a sparkle. */
+  ghost() { this.play('ghost', 0.3, (t, b) => { this.tone(b, 'sine', 420, 760, 0.28, 0.24, t); this.tone(b, 'sine', 760, 560, 0.4, 0.24, t + 0.28); [0, 7, 12].forEach((s, i) => this.chime(b, hz(79 + s), 0.6, 0.12, t + 0.5 + i * 0.07, 2, 1.4)); }); }
+  poof() { this.play('poof', 0.2, (t, b) => { this.hiss(b, 'lowpass', 2600, 300, 0.32, 0.4, t); this.tone(b, 'sine', 700, 210, 0.4, 0.2, t); }); }
   /** A bell's colour clicking into place. */
   lock() { this.play('lock', 0.1, (t, b) => { this.tone(b, 'triangle', 1050, 1050, 0.05, 0.14, t); this.tone(b, 'triangle', 1570, 1570, 0.08, 0.14, t + 0.05); }); }
   tink() { this.play('tink', 0.05, (t, b) => this.tone(b, 'triangle', 2100, 1700, 0.04, 0.035, t)); }
@@ -299,7 +311,7 @@ class Synth {
   /** The multiplier went up a step. */
   chain(n: number) { this.play('chain', 0.1, (t, b) => [0, 3].forEach((s, i) => this.tone(b, 'triangle', hz(72 + n * 2 + s), hz(72 + n * 2 + s), 0.09, 0.1, t + i * 0.06))); }
   star(n: number) { this.play('star', 0.2, (t, b) => [0, 4, 7, 12, 19].forEach((s, i) => this.chime(b, hz(74 + n * 2 + s), 0.7, 0.15, t + i * 0.06, 2, 1.6))); }
-  /** The Star Burst is full. */
+  /** The Flow State is ready. */
   charged() { this.play('charged', 0.3, (t, b) => { [0, 7, 12, 19, 24].forEach((s, i) => this.chime(b, hz(76 + s), 0.6, 0.12, t + i * 0.045, 3, 1.2)); this.tone(b, 'sine', 380, 1520, 0.3, 0.08, t); }); }
   checkpoint() { this.play('checkpoint', 0.5, (t, b) => [0, 7, 4, 12].forEach((s, i) => { this.chime(b, hz(65 + s), 0.6, 0.18, t + i * 0.12, 2, 1.4); this.tone(b, 'triangle', hz(53 + s), hz(53 + s), 0.2, 0.1, t + i * 0.12); })); }
 

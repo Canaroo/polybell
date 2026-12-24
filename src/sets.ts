@@ -12,17 +12,19 @@ export interface Live {
   draw(c: Cut): void;
   move(g: G, t: number): void;
 }
-interface Flat { h: number; speed: number; haze: string; far: number; drop?: number; top?: boolean; draw(c: Cut): void; live?: Live[] }
-interface Stage { soil: string;
+export interface Flat { h: number; speed: number; haze: string; far: number; drop?: number; top?: boolean; draw(c: Cut): void; live?: Live[] }
+export interface Stage { soil: string;
   /** Sky and light in each of the three areas. */
   mood: Mood[];
+  /** Lamps stay at full strength after dark. */
+  bright?: boolean;
   /** How far the sun or moon moves down over the stage; negative means it climbs. */
   sink: number;
   /** Colour of the drifting clouds; none where there is no sky. */
   cloud: string; heaven(c: Cut, H: number): void; layers: Flat[] }
 
 /** Draws a thing twice where needed, so the layer repeats without a seam. */
-function wrap(c: Cut, x: number, reach: number, fn: (area: number) => void, areas = [0, 1, 2]) {
+export function wrap(c: Cut, x: number, reach: number, fn: (area: number) => void, areas = [0, 1, 2]) {
   // Its neighbours may already belong to the next area, so each copy asks for its own.
   for (const [at, area] of [[x, c.zones[1]], [x - TILE, c.zones[0]], [x + TILE, c.zones[2]]]) {
     if (at + reach < 0 || at - reach > TILE || !areas.includes(area)) continue;
@@ -33,7 +35,7 @@ function wrap(c: Cut, x: number, reach: number, fn: (area: number) => void, area
   }
 }
 /** A rolling skyline made of whole waves, so both ends meet. */
-function hill(c: Cut, h: number, base: number, waves: [n: number, size: number, shift: number][], col: string) {
+export function hill(c: Cut, h: number, base: number, waves: [n: number, size: number, shift: number][], col: string) {
   const p = new Path2D();
   p.moveTo(-20, h + 20);
   for (let x = -20; x <= TILE + 20; x += 10) p.lineTo(x, base - waves.reduce((s, [n, size, by]) => s + Math.sin((x / TILE) * n * TAU + by) * size, 0));
@@ -58,7 +60,7 @@ function scallops(c: Cut, y: number, n: number, col: string, h: number, up = tru
   p.closePath();
   c.do(() => c.put(p, col));
 }
-const spots = (c: Cut, n: number, H: number, col = P.cream) => {
+export const spots = (c: Cut, n: number, H: number, col = P.cream) => {
   for (let i = 0; i < n; i++) c.dab(i % 7 ? disc(c.num(0, 600), c.num(0, H), c.num(0.7, 2)) : reg(4, c.num(4, 7), 0, 0.35), col, c.num(0.35, 0.95));
 };
 const stars = (c: Cut, n: number, H: number) => {
@@ -66,7 +68,7 @@ const stars = (c: Cut, n: number, H: number) => {
   for (let i = 0; i < 10; i++) c.at(c.num(0, 600), c.num(60, H), 1, () => c.dab(reg(4, c.num(5, 9), 0, 0.28), P.cream));
 };
 /** The strip you bomb: a bright lip, then whatever the stage is standing on. */
-function floor(speed: number, lip: string, under: (c: Cut) => void): Flat {
+export function floor(speed: number, lip: string, under: (c: Cut) => void): Flat {
   return {
     h: 110, speed, haze: '#000000', far: 0, drop: 0,
     draw(c) {
@@ -83,12 +85,12 @@ const planks = (a: string, b: string) => (c: Cut) => {
   for (let i = -1; i < 21; i++) c.dab(poly(i * 45, 0, i * 45 + 45, 0, i * 45 + 14, 110, i * 45 - 31, 110), i % 2 ? a : b);
   for (let i = -1; i < 21; i++) c.line(poly(i * 45, 0, i * 45 - 31, 110), '#1c0c40', 1.5, 0.25);
 };
-const spin = (rate: number) => (g: G, t: number) => g.rotate(t * rate);
-const bob = (size: number, rate: number, tilt = 0) => (g: G, t: number) => {
+export const spin = (rate: number) => (g: G, t: number) => g.rotate(t * rate);
+export const bob = (size: number, rate: number, tilt = 0) => (g: G, t: number) => {
   g.translate(0, Math.sin(t * rate) * size);
   g.rotate(Math.sin(t * rate + 1) * tilt);
 };
-const swing = (size: number, rate: number, by = 0) => (g: G, t: number) => g.rotate(Math.sin(t * rate + by) * size);
+export const swing = (size: number, rate: number, by = 0) => (g: G, t: number) => g.rotate(Math.sin(t * rate + by) * size);
 
 /** The front of a town house: gable, shutters, door and lit windows. */
 function gable(c: Cut, x: number, y: number, w: number, h: number, wall: string, roof: string, i: number) {

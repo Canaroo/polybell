@@ -11,6 +11,7 @@ export interface Leg {
 }
 export const COURSE: Leg[] = [
   { name: 'PASTEL PLAYGROUND', side: false, look: 0, music: 'stage0' },
+  { name: 'EL PASO, TEXAS', side: true, look: 10, music: 'paso' },
   { name: 'TOY BOX BAY', side: true, look: 3, music: 'bay' },
   { name: 'ORIGAMI SKYWAY', side: false, look: 1, music: 'stage1' },
   { name: 'MOONLIT CARNIVAL', side: true, look: 4, music: 'carnival' },
@@ -22,3 +23,8 @@ export const COURSE: Leg[] = [
   { name: 'THE GRAND MUSIC BOX', side: true, look: 9, music: 'finale' },
 ];
 export const LAST = COURSE.length - 1;
+/**
+ * How hard a stage pushes, 0-9. El Paso and Toy Box Bay share a step, so
+ * everything after them is as tough as it was tuned to be.
+ */
+export const tier = (stage: number) => (stage > 1 ? stage - 1 : stage);

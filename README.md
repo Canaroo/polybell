@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.5.0 --no-git-tag-version` before building.
+`npm version 1.6.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -28,9 +28,9 @@ The version shown on the title and pause screens comes from `package.json`. To c
 | Move | Arrows or WASD | Drag anywhere |
 | Shoot | Automatic (Space or Z) | Automatic |
 | Bomb the ground | Automatic (X or Shift) | Automatic |
-| Star Burst, when full | V | Tap the star |
+| Flow State, when full | V | Tap the blue heart |
 | Auto shot on/off | C | Pause menu |
-| Pause / mute | P or Esc / M | Top-right buttons |
+| Pause / mute | P or Esc / M | Top-right button; sound is in the pause menu |
 
 Dragging with the mouse works too. Auto shot and auto bomb start on; both can be turned off in
 the pause menu, and a bomb button then appears on touch screens. Auto bomb only drops when a
@@ -59,43 +59,53 @@ they last for the whole run.
 | --- | --- |
 | Orange | Rapid fire |
 | Lime | Bigger, stronger bombs |
-| Pink | Gems fly to you from further away |
+| Pink | Hearts fly to you from further away |
 
 ### Levels and overdrive
 
-Every power has three levels, shown as three steps under its icon at the top of the screen.
-Full ones turn gold. Catching a power that is already full starts an **overdrive**: about ten
+Every power you own has a big badge at the top of the screen with its name, level and three bars.
+At level 3 it turns gold and says MAX. Catching a power that is already full starts an **overdrive**: about ten
 seconds of something stronger (six for the shield, which makes you untouchable), with a countdown
-under the icon, plus 5,000 points that grow to 25,000 for each further one in the stage.
+on its badge, plus 5,000 points that grow to 25,000 for each further one in the stage.
 
-## Gems and the Star Burst
+## Hearts and the Flow State
 
-Gems do one thing: fill the star at the bottom left. Tougher enemies drop them, a caught gem
-flies into the star, and 24 fill it. The full star wipes enemy fire and hits everything on
-screen, and pays 50 points for every shot it wipes out.
+Neon blue hearts do one thing: fill the Flow State meter at the bottom left. Tougher enemies drop
+them, and 16 fill it. The game holds still for a moment to tell you it is ready; use it at once or
+save it. It clears the screen, paying 50 points for every shot it wipes out, and then for five
+seconds nothing can hurt you and anything your glow touches pops. A shrinking ring shows the time left.
+
+## The ghost partner
+
+Beat a mid-boss and a ghost of your own ship floats out. Catch it and it holds hands with you,
+copies every move and fires everything you fire, until you lose a ship. Then: poof.
 
 ## Stages
 
-Ten stages alternate between flying up and flying sideways, and get harder as they go:
+Eleven stages, some flown up the screen and some sideways, get harder as they go:
 
 1. Pastel Playground
-2. Toy Box Bay (sideways)
-3. Origami Skyway
-4. Moonlit Carnival (sideways)
-5. Neon Candy Factory
-6. Bathtub Reef (sideways)
-7. Clockwork Garden
-8. Frosting Peaks (sideways)
-9. Midnight Arcade
-10. The Grand Music Box (sideways)
+2. El Paso, Texas (sideways)
+3. Toy Box Bay (sideways)
+4. Origami Skyway
+5. Moonlit Carnival (sideways)
+6. Neon Candy Factory
+7. Bathtub Reef (sideways)
+8. Clockwork Garden
+9. Frosting Peaks (sideways)
+10. Midnight Arcade
+11. The Grand Music Box (sideways)
 
-Each has a mid-boss, a boss, and one new enemy that arrives alone with its name and a tip, then
+El Paso has a cast of its own: bats, tumbleweeds, hot chiles, roadrunners, armadillos and scorpions,
+then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their star.
+
+Every other stage has a mid-boss, a boss, and one new enemy that arrives alone with its name and a tip, then
 returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
 Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the title
-screen. Boss Rush opens after stage 5, and finishing stage 10 starts a faster loop.
+screen. Boss Rush opens after stage 5, and finishing stage 11 starts a faster loop.
 
 Each stage has three score targets, one star each, and the title screen remembers your best.
-Everything adds up: enemies, bells, overdrives, Star Bursts, ships left, and losing none.
+Everything adds up: enemies, bells, overdrives, Flow States, ships left, and losing none.
 
 Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
 sides or behind with an arrow to warn you, and walls with a single gap have to be threaded.
@@ -116,11 +126,14 @@ floats out as a bell you can win back.
 | `src/config.ts` | **Every balance number worth tweaking after a playtest** |
 | `src/course.ts` | The running order: each stage's name, direction, look and music |
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
-| `src/foes.ts` | The ten headline enemies and their name cards |
+| `src/foes.ts` | The headline enemies and their name cards |
+| `src/locals.ts`, `src/desert.ts`, `src/paso.ts` | El Paso: its enemies, its two bosses, its scenery |
+| `src/spirit.ts` | Hearts, the Flow State's glow, the ghost partner, the flying piggy and the rocket |
+| `src/badges.ts` | The power badges at the top of the screen |
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |
 | `src/bosses.ts` | The boss life cycle, and the three top-down bosses |
 | `src/sidebosses.ts` | Bosses and mid-bosses of the sideways stages |
-| `src/latebosses.ts` | Bosses and mid-bosses of stages 6 to 10 |
+| `src/latebosses.ts` | Bosses and mid-bosses of stages 7 to 11 |
 | `src/roster.ts` | Which boss guards which stage |
 | `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
@@ -158,7 +171,7 @@ floats out as a bell you can win back.
 ### Tuning
 
 Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace,
-how often enemies fire, how often they fire fans and how fast bosses are; gems, boss health, star targets, extra ships, bells, upgrades and
+how often enemies fire, how often they fire fans and how fast bosses are; hearts, the Flow State, the ghost, boss health, star targets, extra ships, bells, upgrades and
 haptics are there too. `match` sets how closely
 bosses keep up with a powered-up ship, and `gates` how tight the gaps are. Beyond that:
 

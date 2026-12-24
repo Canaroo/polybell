@@ -1,19 +1,25 @@
 import { C, TAU, THREAT, clamp, face, inner, lerp, mix, neon, poly, rand, reg, type G } from './draw';
 import type { Def, Enemy, World } from './entities';
+import { LOCALS, type Local } from './locals';
 
 /**
- * The ten headline enemies: one makes its debut in each stage, then turns up in
+ * The headline enemies: one makes its debut in each stage, then turns up in
  * tougher company later on. Every one asks for a different answer, and shows
  * what it is about to do before it does it.
  */
 export type Foe =
   | 'yoyo' | 'urchin' | 'pinwheel' | 'hat' | 'jaw' | 'sub' | 'dragonfly' | 'snowman' | 'ghost' | 'maestro'
   // things the ones above throw or break into
-  | 'jawlet' | 'torpedo' | 'snowball';
+  | 'jawlet' | 'torpedo' | 'snowball'
+  // everyone in El Paso: see locals.ts
+  | Local;
 
 /** What the name card says when one first appears. */
 export const CARDS: Partial<Record<Foe, [name: string, tip: string]>> = {
   yoyo: ['YO-YO', 'IT DROPS WHERE THE STRING HANGS'],
+  chile: ['HOT CHILE', 'IT SHIVERS, THEN BREATHES FIRE'],
+  roadrunner: ['ROADRUNNER', 'EACH SPRINT KICKS UP DUST. FLY HIGH'],
+  armadillo: ['ARMADILLO', 'ROLLED UP, IT BOUNCES BOMBS OFF'],
   urchin: ['SEA URCHIN', 'POP IT BEFORE IT SWELLS UP'],
   pinwheel: ['PINWHEEL', 'DROPS A ROW OF SHOTS. FIND THE GAP'],
   hat: ['MAGIC HAT', 'THE SPARKLES SHOW WHERE IT GOES'],
@@ -50,6 +56,7 @@ function lane(g: G, x0: number, y0: number, x1: number, y1: number, t: number, a
 }
 
 export const FOES: Record<Foe, Def> = {
+  ...LOCALS,
   // Hangs from a string, lines up with you, then drops down it and climbs back.
   yoyo: {
     r: 21, hp: 5, score: 350, color: C.coral,

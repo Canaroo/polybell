@@ -264,26 +264,26 @@ canvas#game {
 .line.danger {
   color: #ff8aa6;
 }
-.legend.gems {
+.legend.hearts {
   align-items: center;
   gap: calc(10 * var(--u));
 }
-.legend.gems canvas {
+.legend.hearts canvas {
   width: calc(46 * var(--u));
   height: calc(46 * var(--u));
 }
-.legend.gems .line {
+.legend.hearts .line {
   width: auto;
 }
 .stages {
   display: grid;
-  grid-template-columns: repeat(5, auto);
+  grid-template-columns: repeat(6, auto);
   gap: calc(14 * var(--u)) calc(12 * var(--u));
 }
 #ui .stages .btn {
   flex-direction: column;
   gap: calc(6 * var(--u));
-  min-width: max(44px, calc(82 * var(--u)));
+  min-width: max(44px, calc(72 * var(--u)));
   padding: calc(11 * var(--u)) 0 calc(9 * var(--u));
 }
 .pips {
@@ -406,6 +406,10 @@ canvas#game {
 .icon.mute:has(+ .pause[hidden]) {
   right: var(--gap);
 }
+/* In play the space is needed for the power badges; sound is in the pause menu, or M. */
+#cabinet:not(.gutter) .icon.mute:has(+ .pause:not([hidden])) {
+  display: none;
+}
 .icon .off,
 .icon.muted .on {
   display: none;
@@ -438,7 +442,7 @@ canvas#game {
 .bomb > svg {
   width: 56%;
 }
-/* The Star Burst meter: gems fly in, it fills from the bottom, and lights up when full. */
+/* The Flow State meter: hearts fly in, it fills from the bottom, and lights up when full. */
 #ui .burst {
   --full: 0%;
   right: auto;
@@ -458,15 +462,16 @@ canvas#game {
   position: absolute;
   inset: auto 0 0;
   height: var(--full);
-  background: rgba(95, 242, 255, 0.42);
-  border-top: 2px solid var(--cyan);
+  background: rgba(63, 168, 255, 0.62);
+  border-top: 2px solid #8fe0ff;
   transition: height 0.15s;
 }
 .burst .star {
   fill: rgba(16, 9, 40, 0.35);
 }
-#ui .burst.ready .star {
-  fill: var(--lemon);
+#ui .burst.ready .star,
+#ui .burst.flowing .star {
+  fill: #1f7dff;
 }
 .burst .star,
 .burst span {
@@ -477,9 +482,10 @@ canvas#game {
 }
 #ui .burst.ready {
   color: var(--white);
-  border-color: var(--cyan);
+  border-color: #8fe0ff;
   opacity: 1;
   cursor: pointer;
+  z-index: 3;
   animation: ready 0.7s ease-in-out infinite alternate;
 }
 .burst.ready .key {
@@ -495,7 +501,8 @@ canvas#game {
 }
 @keyframes ready {
   to {
-    box-shadow: 0 0 calc(26 * var(--u)) var(--cyan);
+    transform: scale(1.16);
+    box-shadow: 0 0 calc(34 * var(--u)) #3fa8ff, 0 0 calc(10 * var(--u)) #ffffff;
   }
 }
 #ui .bomb.dim {
@@ -547,4 +554,14 @@ canvas#game {
   #ui .burst {
     animation: none;
   }
+}
+/* Eleven stages in two rows, fitted to a phone held sideways. */
+.gutter #ui .stages {
+  column-gap: 2px;
+}
+.gutter #ui .menu.title .stages .btn {
+  box-sizing: border-box;
+  width: 40px;
+  min-width: 0;
+  padding-inline: 0;
 }

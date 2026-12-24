@@ -3,9 +3,11 @@ import { TUNING } from './config';
 import { COURSE, LAST } from './course';
 import { drawShip } from './ship';
 import { C, THREAT, clamp, rand, reg, type G } from './draw';
-import { BELLS, DEFS, TOP, W, World, bellIcon, drawBell, fmt } from './entities';
+import { DEFS, W, World, drawBell, fmt } from './entities';
 import { text, textWidth } from './font';
 import { TRIP, drawJourney, iris, ribbon } from './journey';
+import { drawBadges } from './badges';
+import { FLOW, drawHeart } from './spirit';
 import { Input } from './input';
 import { place } from './moves';
 import { StageRunner } from './stages';
@@ -16,7 +18,10 @@ type State = 'title' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
 
 const STEP = 1 / 120;
 /** Height of the HUD band, in game units. */
-const BAND = 64;
+const BAND = 96;
+/** Everything in the world is laid out for a band of 64, so the rest counts as part of the notch. */
+const EXTRA = BAND - 64;
+let notch = 0, badgeRight = W;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const cabinet = document.getElementById('cabinet')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -30,8 +35,8 @@ let runner: StageRunner | null = null;
 /** Seconds since the current state began, and since the stage began. */
 let stateT = 0, stageT = 0;
 let toast = { s: '', t: 9 };
-/** Stage time of the first gem ever caught, to explain it; -1 before that. */
-let gemHint = -1;
+/** Stage time of the first heart ever caught, to explain it; -1 before that. */
+let heartHint = -1;
 let newBest = false;
 /** Boss Rush: every boss back to back, against the clock. */
 let rush = false, rushTime = 0;
@@ -77,7 +82,7 @@ const input = new Input({
 });
 const ui = new UI(document.getElementById('ui')!, togglePause, toggleMute);
 input.bindBomb(ui.bomb);
-input.bindBurst(ui.burst);
+input.bindFlow(ui.burst);
 
 // --- layout --------------------------------------------------------------------
 /** Probes env(safe-area-inset-*), which only CSS can read. */
@@ -110,18 +115,20 @@ function resize() {
   cabinet.style.setProperty('--u', `${scale}px`);
   cabinet.style.setProperty('--st', `${st}px`);
   cabinet.style.setProperty('--sb', `${sb}px`);
-  world.safeTop = st / scale;
+  notch = st / scale;
+  world.safeTop = notch + EXTRA;
   world.safeBottom = sb / scale;
   // Side views keep the ground, and its targets, above the touch buttons.
   const touch = matchMedia('(pointer: coarse)').matches && !gutter;
   world.dock = touch ? (Math.max(18 * scale, 14) + Math.max(96 * scale, 64)) / scale + 6 : 0;
   const corner = matchMedia('(pointer: coarse)').matches && !gutter ? 54 / scale : 0;
-  noticeY = world.safeTop + Math.max(BAND, corner);
+  noticeY = notch + Math.max(BAND, corner);
   const dpr = Math.min(px, quality, Math.max(1, Math.sqrt(MAX_PIXELS / (w * h))));
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   if (world.H !== H) world.setHeight(H);
-  // Where the Star Burst button really is, so gems can fly to it.
+  badgeRight = clamp((ui.pauseEdge() - cabinet.getBoundingClientRect().x) / scale - 2, 380, W);
+  // Where the Flow State button really is, so hearts can fly to it.
   const b = ui.meterBox(), c = cabinet.getBoundingClientRect();
   world.meter = { x: (b.x - c.x) / scale, y: (b.y - c.y) / scale };
 }
@@ -194,7 +201,7 @@ const skip = () => state === 'travel' && stateT > 0.5 && (stateT = Math.max(stat
 function startStage(stage: number, loop: number, checkpoint = false) {
   state = 'playing';
   stateT = stageT = 0;
-  gemHint = -1;
+  heartHint = -1;
   paused = false;
   world.beginStage(stage, loop);
   world.quiet = false;
@@ -310,7 +317,7 @@ const mini = (x: number, y: number) => {
  */
 const awning = { y: -1, p: new Path2D() };
 function hud() {
-  const y = world.safeTop;
+  const y = notch;
   // A strip of card along the top, scalloped and stitched like the rest of the set.
   if (awning.y !== y) {
     const p = new Path2D(), n = 20, w = W / n;
@@ -364,63 +371,90 @@ function hud() {
       g.restore();
     }
   }
-  if (world.lives > 4) {
-    mini(24, y + 48);
-    text(g, `×${world.lives}`, 40, y + 41, 14, C.white, { edge: 'none' });
-  } else for (let i = 0; i < world.lives; i++) mini(23 + i * 25, y + 48);
+  if (world.lives > 3) {
+    mini(222, y + 19);
+    text(g, `×${world.lives}`, 236, y + 12, 14, C.white, { edge: 'none' });
+  } else for (let i = 0; i < world.lives; i++) mini(218 + i * 23, y + 19);
   const m = world.mult;
   if (m > 1) {
     const col = m >= 8 ? C.magenta : m >= 4 ? C.tangerine : C.lemon;
-    text(g, `×${m}`, 126, y + 38, 15, col, { edge: 'none', weight: 1.25 });
+    text(g, `×${m}`, 288, y + 8, 15, col, { edge: 'none', weight: 1.25 });
     g.fillStyle = 'rgba(255,248,238,0.18)';
-    g.fillRect(126, y + 57, 30, 3);
+    g.fillRect(288, y + 26, 28, 3);
     g.fillStyle = col;
-    g.fillRect(126, y + 57, 30 * clamp(world.multTimer / TUNING.chain.timer, 0, 1), 3);
+    g.fillRect(288, y + 26, 28 * clamp(world.multTimer / TUNING.chain.timer, 0, 1), 3);
   }
 
-  // Centre: where you are, or who you're fighting.
-  const mid = 316, b = world.boss;
+  // Right: where you are, or who you're fighting.
+  const wide = Math.min(210, badgeRight - 330), mid = badgeRight - wide / 2 - 4, b = world.boss;
+  const line = (s: string, at: number, size: number, col: string) => text(g, s, mid, y + at, Math.min(size, (size * wide) / textWidth(s, size)), col, { align: 'center', edge: 'none' });
   if (b && !b.dying) {
-    text(g, b.name.replace('THE ', ''), mid, y + 7, 12, C.white, { align: 'center', edge: 'none' });
-    const w = 232 * Math.min(1, b.t / 1.6);
+    line(b.name.replace('THE ', ''), 6, 12, C.white);
+    const w = wide * Math.min(1, b.t / 1.6);
     g.fillStyle = 'rgba(255,248,238,0.18)';
-    g.fillRect(mid - w / 2, y + 24, w, 6);
+    g.fillRect(mid - w / 2, y + 22, w, 7);
     g.fillStyle = b.hp / b.max > 0.34 ? C.tangerine : THREAT.rim;
-    g.fillRect(mid - w / 2, y + 24, (w * b.hp) / b.max, 6);
-  } else text(g, rush ? `BOSS RUSH ${clock(rushTime)}` : label(), mid, y + 11, 13, '#d9cfff', { align: 'center', edge: 'none' });
+    g.fillRect(mid - w / 2, y + 22, (w * b.hp) / b.max, 7);
+  } else line(rush ? `BOSS RUSH ${clock(rushTime)}` : label(), 11, 13, '#d9cfff');
 
-  // Below it: every power as an icon over three steps. Full ones turn gold, and
-  // in overdrive the steps become a countdown.
-  const p = world.player;
-  let x = 178;
-  for (let kind = 1; kind < BELLS.length; kind++, x += 40) {
-    const n = p.level(kind), over = p.over[kind], { color } = BELLS[kind];
+  // Below: a badge for every power you have.
+  const { tag } = world;
+  drawBadges(g, world.player, 8, y + 33, badgeRight - 4, tag?.kind ?? 0, tag ? clamp(1 - (world.time - tag.t) * 1.6, 0, 1) : 0);
+}
+/** Blue light all round the screen for as long as the Flow State lasts. */
+function flowGlow() {
+  const { flow } = world.player;
+  if (flow <= 0) return;
+  g.save();
+  g.strokeStyle = FLOW;
+  const pulse = 0.8 + 0.2 * Math.sin(world.time * 10);
+  for (const [w, a] of [[120, 0.14], [70, 0.2], [26, 0.5]] as const) {
+    g.globalAlpha = a * pulse * Math.min(1, flow * 2);
+    g.lineWidth = w;
+    g.strokeRect(0, 0, W, world.H);
+  }
+  g.restore();
+}
+/** The pause that says the Flow State is ready, and points at the button. */
+function flowReady() {
+  const left = world.flowCue, t = TUNING.flow.cue - left;
+  if (left <= 0) return;
+  const H = world.H, a = clamp(Math.min(t * 7, left * 5), 0, 1), k = calm.matches ? 1 : 1 + Math.max(0, 0.18 - t) * 3, { x, y } = world.meter;
+  g.save();
+  g.globalAlpha = a * 0.62;
+  g.fillStyle = '#0a0830';
+  g.fillRect(0, 0, W, H);
+  g.globalAlpha = a;
+  // Rings closing in on the button, and hearts on their way to it.
+  g.strokeStyle = '#8fe0ff';
+  for (let i = 0; i < 3; i++) {
+    const q = (t * 1.3 + i / 3) % 1;
+    g.lineWidth = 2 + q * 4;
+    g.globalAlpha = a * q;
+    g.beginPath();
+    g.arc(x, y, 62 + (1 - q) * 110, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.globalAlpha = a;
+  for (let i = 0; i < 5; i++) {
+    const q = (t * 0.9 + i / 5) % 1;
     g.save();
-    g.translate(x, y + 37);
-    // A quick swell shows which one just went up.
-    const swell = world.tag?.kind === kind ? clamp(1 - (world.time - world.tag.t) * 1.6, 0, 1) : 0;
-    g.scale(1 + swell * 0.45, 1 + swell * 0.45);
-    if (over > 0) {
-      g.fillStyle = 'rgba(255,225,90,0.28)';
-      g.beginPath();
-      g.roundRect(-17, -11, 34, 34, 5);
-      g.fill();
-    }
-    g.globalAlpha = n ? 1 : 0.28;
-    bellIcon(g, kind, 8, over > 0 ? C.lemon : color, 2.4);
-    g.globalAlpha = 1;
-    if (over > 0) {
-      const all = kind === 4 ? TUNING.overdrive.shieldTime : TUNING.overdrive.time;
-      g.fillStyle = 'rgba(255,248,238,0.2)';
-      g.fillRect(-15, 14, 30, 6);
-      g.fillStyle = C.lemon;
-      g.fillRect(-15, 14, 30 * (over / all), 6);
-    } else for (let i = 0; i < TOP; i++) {
-      g.fillStyle = i >= n ? 'rgba(255,248,238,0.2)' : n === TOP ? C.lemon : color;
-      g.fillRect(-15 + i * 10.4, 14, 9.2, 6);
-    }
+    g.translate(W / 2 + (x - W / 2) * q, H * 0.42 + 90 + (y - H * 0.42 - 90) * q * q);
+    g.scale(0.7, 0.7);
+    drawHeart(g, t + i, false);
     g.restore();
   }
+  g.translate(W / 2, H * 0.42);
+  g.scale(k, k);
+  ribbon(g, 0, 32, 556, 116, '#1a4fc4');
+  g.save();
+  g.translate(0, -74);
+  g.scale(2.7, 2.7);
+  drawHeart(g, t);
+  g.restore();
+  text(g, 'FLOW STATE READY!', 0, -6, 32, C.white, { align: 'center', weight: 1.35, edge: 'none' });
+  text(g, input.touch ? 'TAP THE BLUE HEART WHEN YOU WANT IT' : 'PRESS V WHEN YOU WANT IT', 0, 48, 14, '#bfeaff', { align: 'center', edge: 'none' });
+  g.restore();
 }
 /** The whole edge of the screen glows red for a moment when a ship is lost. */
 function hitFlash() {
@@ -492,7 +526,7 @@ function flankArrow(from: 'left' | 'right' | 'rear', at: number, k: number) {
   const dir = world.side ? (rear ? 0 : from === 'left' ? Math.PI / 2 : -Math.PI / 2) : rear ? -Math.PI / 2 : from === 'left' ? 0 : Math.PI;
   const bob = Math.sin(world.time * 16) * 5;
   g.save();
-  g.translate(clamp(x, 34, W - 34), clamp(y, world.safeTop + BAND + 40, world.H - world.safeBottom - 120));
+  g.translate(clamp(x, 34, W - 34), clamp(y, notch + BAND + 40, world.H - world.safeBottom - 120));
   g.rotate(dir);
   g.lineCap = g.lineJoin = 'round';
   g.fillStyle = THREAT.rim;
@@ -515,11 +549,6 @@ function flankArrow(from: 'left' | 'right' | 'rear', at: number, k: number) {
 /** Big stage-name cards, the boss alarm, and first-flight hints. */
 function captions() {
   const H = world.H;
-  const since = world.time - world.chargedAt;
-  if (inPlay() && since >= 0 && since < 2) {
-    const s = input.touch ? 'STAR BURST READY · TAP THE STAR' : 'STAR BURST READY · PRESS V';
-    text(g, s, W / 2, noticeY + 14, 15, C.cyan, { align: 'center', alpha: clamp((2 - since) * 3, 0, 1) });
-  }
   if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF ${COURSE.length}`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
   const teaching = save.unlocked === 1 && world.stage === 0 && !world.loop && !rush;
   if (!rush && state === 'playing' && stageT < 2.8) {
@@ -541,8 +570,8 @@ function captions() {
       [3.6, 7, 'SHOOT THE CLOUD TO FREE A BELL', 'EACH SHOT CHANGES ITS POWER'],
       [7.2, 11.5, 'FLY CLOSE TO LOCK ITS COLOR', 'THEN CATCH IT. EACH POWER HAS 3 LEVELS'],
     ];
-    if (world.gemCount && gemHint < 0) gemHint = stageT;
-    if (gemHint >= 0) hints.push([Math.max(gemHint, 11.7), Math.max(gemHint, 11.7) + 4.5, 'GEMS FILL YOUR STAR BURST', 'WHEN IT IS FULL, CLEAR THE SCREEN']);
+    if (world.heartCount && heartHint < 0) heartHint = stageT;
+    if (heartHint >= 0) hints.push([Math.max(heartHint, 11.7), Math.max(heartHint, 11.7) + 4.5, 'BLUE HEARTS FILL YOUR FLOW STATE', 'CATCH THEM. NOTHING CAN HURT YOU IN IT']);
     for (const [from, to, a, b] of hints) {
       if (stageT < from || stageT > to) continue;
       const alpha = clamp(Math.min((stageT - from) * 3, (to - stageT) * 3), 0, 1);
@@ -556,7 +585,7 @@ function captions() {
 /** The wordmark: eight letters bouncing in a row, with a bell swinging above. */
 function logo(g: G) {
   const s = 'POLYBELL', size = 68, cols = [C.cyan, C.magenta, C.tangerine, C.lemon, C.mint, C.cyan, C.magenta, C.tangerine];
-  const adv = 5.9 * (size / 6), y0 = 262 + world.safeTop * 0.5, x0 = W / 2 - textWidth(s, size) / 2;
+  const adv = 5.9 * (size / 6), y0 = 262 + notch * 0.5, x0 = W / 2 - textWidth(s, size) / 2;
   // Evening falls on the landscape, so the sign can light up.
   g.fillStyle = 'rgba(24,10,60,0.46)';
   g.fillRect(0, 0, W, world.H);
@@ -604,7 +633,7 @@ function render() {
   const k = canvas.width / W;
   g.setTransform(k, 0, 0, k, 0, 0);
   if (state === 'travel') {
-    drawJourney(g, k, world.H, next, world.loop, stateT, world.safeTop);
+    drawJourney(g, k, world.H, next, world.loop, stateT, notch);
     ui.hud(false, false, false, world.charge, false);
     return;
   }
@@ -612,15 +641,17 @@ function render() {
   if (state === 'title') {
     if (!document.querySelector('.menu.help')) logo(g);
   } else if (state !== 'gameover' || stateT < 1.5) hud();
+  if (inPlay()) flowGlow();
   hitFlash();
   if (!paused) {
     arrivals();
     captions();
     nameCard();
   }
+  if (inPlay()) flowReady();
   if (state === 'playing' && !calm.matches) iris(g, world.player.x, world.player.y, clamp(stageT * 1.7, 0, 1), world.H);
   const p = world.player;
-  ui.hud(inPlay(), input.touch && !save.autoBomb, p.x > W - 180 && p.y > world.H - 200, world.charge, p.x < 180 && p.y > world.H - 200);
+  ui.hud(inPlay(), input.touch && !save.autoBomb, p.x > W - 180 && p.y > world.H - 200, p.flow > 0 ? p.flow / TUNING.flow.time : world.charge, p.x < 180 && p.y > world.H - 200, p.flow > 0);
 }
 
 // --- main loop -----------------------------------------------------------------------

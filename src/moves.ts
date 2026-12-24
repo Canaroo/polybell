@@ -56,7 +56,7 @@ export function follow(e: Enemy, dt: number, w: World) {
   const vx = (e.x - x) / dt, vy = (e.y - y) / dt;
   // Each kind keeps its heading somewhere different.
   if (e.kind === 'plane') e.vx = Math.atan2(vy, vx);
-  else if (e.kind === 'heart') e.a = Math.atan2(vy, vx);
+  else if (e.kind === 'rocket') e.a = Math.atan2(vy, vx);
   else {
     e.vx = clamp(vx, -400, 400);
     e.vy = vy;
