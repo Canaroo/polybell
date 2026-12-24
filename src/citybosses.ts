@@ -7,7 +7,7 @@ import { MidBoss } from './minibosses';
 import { bow, bulbs, circle, fill, line, ring, shine, studs, within } from './trims';
 
 /** The six who run New York, Detroit and Los Angeles. */
-const STEEL = '#a9c4dc', DOVE = '#9fb4e8', BUN = '#e8b068', TRUNK = '#c98a5c', FROND = '#7be08a';
+const STEEL = '#a9c4dc', BUN = '#e8b068', TRUNK = '#c98a5c', FROND = '#7be08a';
 export const oval = (x: number, y: number, rx: number, ry: number, turn = 0) => {
   const p = new Path2D();
   p.ellipse(x, y, rx, ry, turn, 0, TAU);
@@ -105,113 +105,209 @@ export class HotDogCart extends MidBoss {
   }
 }
 
-const PERCH = 74;
-/** The boss: a pigeon the size of a block, on top of the tallest building in town. */
-export class PigeonKing extends Boss {
-  readonly name = 'THE PIGEON KING';
+const PIE = 104, SLICES = 8;
+/** The order they are lost in, so the pie never looks lopsided. */
+const EATEN = [6, 2, 4, 0, 7, 3, 5];
+/** One slice, pointing right from the middle of the pie. */
+const HALF = Math.PI / SLICES - 0.035;
+const WEDGE = (() => {
+  const p = new Path2D(), r = PIE - 9;
+  p.moveTo(9, 0);
+  p.lineTo(Math.cos(HALF) * r, Math.sin(HALF) * r);
+  p.arc(0, 0, r, HALF, -HALF, true);
+  p.closePath();
+  return p;
+})();
+const CRUST = (() => { const p = new Path2D(); p.arc(0, 0, PIE - 6, -HALF + 0.07, HALF - 0.07); return p; })();
+/** Where it is in its stroll down the avenue: seconds to drop, to roll out, to roll home, to climb. */
+const ROLL = [1.35, 1.25, 1.35, 0.8];
+/** The boss: a whole New York pie, hot out of the oven and not at all pleased. Count the slices to see how it is doing. */
+export class BigSlice extends Boss {
+  readonly name = 'THE BIG SLICE';
   protected readonly encore = 'cross';
   readonly bonus = 30000;
   protected berth = W - 138;
   protected cd = 1;
   private act = 0;
   private left = 3;
-  private flap = 0;
   private n = 0;
-  private floor = 1000;
+  private spin = 0;
+  /** Seconds into a roll along the street, or -1. */
+  private roll = -1;
+  private from = 0;
+  /** Seconds the cheese stays stretched; it holds still for that. */
+  private pull = 0;
+  private slices = SLICES;
+  /** Slices on their way off the screen. */
+  private flung: { x: number; y: number; vx: number; vy: number; turn: number; t: number }[] = [];
   private get mode() {
     return [0, 1, 0, 2][this.act % 4];
   }
-  private get head() {
-    // Pigeons can't move without nodding.
-    return { x: this.x - 44 + Math.sin(this.t * 5) * 9, y: this.y - 66 };
+  protected get occupied() {
+    return this.roll >= 0 || this.pull > 0;
+  }
+  private has(i: number) {
+    return EATEN.indexOf(i) < 0 || EATEN.indexOf(i) >= SLICES - this.slices;
   }
   protected fight(dt: number, w: World) {
-    const u = this.t - this.intro, mad = this.rage > 0.5;
-    this.floor = w.floor;
-    // The tower goes up and down like a lift.
-    this.y = this.midY(w) + Math.sin(u * 0.62) * Math.min(180, (w.floor - w.safeTop) * 0.25);
-    this.flap = Math.max(0, this.flap - dt);
+    const mad = this.rage > 0.5;
+    this.lose(w);
+    if (this.roll >= 0) return this.stroll(dt, w);
+    this.pull = Math.max(0, this.pull - dt);
+    this.spin += dt * (this.pull ? 0.15 : mad ? 1.5 : 1);
+    if (!this.pull) {
+      this.n += dt;
+      // Tossed up, caught, tossed up again.
+      const y = this.midY(w) + Math.sin(this.n * 0.8) * Math.min(170, (w.floor - w.safeTop) * 0.24);
+      this.y += clamp(y - this.y, -260 * dt, 260 * dt);
+    }
     this.cd -= dt;
     if (this.cd > 0) return;
-    const { x, y } = this.head;
     if (this.mode === 0) {
-      w.aim({ x: x - 30, y }, mad ? 5 : 3, 0.27, 152);
-      this.cd = mad ? 0.72 : 0.92;
+      // Pepperoni, flung off as it turns: a ring with a bite missing.
+      const n = mad ? 20 : 16;
+      const miss = Math.floor(rand(n));
+      for (let i = 3; i < n; i++) { const a = this.spin + ((miss + i) / n) * TAU; w.fire(this.x + Math.cos(a) * PIE * 0.8, this.y + Math.sin(a) * PIE * 0.8, a, 128); }
+      w.aim({ x: this.x - PIE, y: this.y }, mad ? 3 : 1, 0.24, 160);
+      this.cd = mad ? 1.05 : 1.3;
     } else if (this.mode === 1) {
-      // One beat of the wings: a wall of feathers with a door in it.
-      const top = w.safeTop + 80, n = Math.round((w.floor - 20 - top) / 44), gap = clamp(Math.round(n / 2 + Math.sin(this.n++ * 2.1 + this.act) * n * 0.32), 2, n - 2);
-      for (let i = 0; i <= n; i++) if (Math.abs(i - gap) > 1.6) w.fire(W + 8, top + i * 44, Math.PI, 122);
-      this.flap = 0.55;
-      w.grid.blast(this.x, this.y, 16, 260);
-      audio.launch();
-      this.cd = mad ? 1.35 : 1.6;
-    } else {
-      // Coo! The morning edition comes to help.
-      for (let i = 0; i < (mad ? 4 : 3); i++) {
-        const e = w.enter('gazette', 120 + i * 120);
-        Object.assign(e, { cd: 1 + i * 0.4, a: i });
+      // Strings of cheese, with room to fly between them. The next pull falls where the gaps were.
+      const n = mad ? 6 : 5, half = this.left % 2 ? 0.5 : 0, a = Math.atan2(w.player.cy - this.y, w.player.cx - this.x);
+      const base = clamp(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)), -0.5, 0.5) + Math.PI;
+      for (let i = 0; i < n; i++) {
+        const ang = base + (i - (n - 1) / 2 + half) * 0.34;
+        w.lasers.push({ x: this.x + Math.cos(ang) * 56, y: this.y + Math.sin(ang) * 56, ang, w: 30, warn: 1.1, dur: 0.6, t: 0, color: THREAT.alt });
       }
-      w.pop(x - 20, y - 60, 'COO!', C.lemon, 22);
-      audio.card();
-      this.cd = 2.4;
+      this.pull = 1.7;
+      if (this.left > 1) w.pop(this.x - 20, this.y - 118, 'CHEESE PULL!', C.lemon, 20);
+      audio.charge();
+      this.cd = 2.2;
+    } else {
+      this.roll = 0;
+      this.from = this.y;
+      w.pop(this.x - 10, this.y - 118, 'FLY HIGH!', C.lemon, 24);
+      audio.warn();
+      this.cd = 1;
     }
     if (--this.left > 0) return;
     this.act++;
-    this.left = [3, mad ? 4 : 3, 3, 1][this.act % 4];
-    this.cd = Math.max(this.cd, 1);
+    this.left = [3, 2, 3, 1][this.act % 4];
+    // The last ring gets time to clear before anything else fills the screen.
+    this.cd = Math.max(this.cd, this.mode ? 2 : 1);
+  }
+  /** Down to the street, all the way along it on its edge, and back. Stay high. */
+  private stroll(dt: number, w: World) {
+    const [drop, out, home, up] = ROLL, was = this.roll, low = w.floor - PIE - 2, x = this.x;
+    this.roll += dt;
+    const u = this.roll, ease = (k: number) => { const q = clamp(k, 0, 1); return q * q * (3 - 2 * q); };
+    if (u < drop) {
+      this.y = lerp(this.from, low, ease(u / 0.6));
+      this.x = this.berth + ease((u - 0.5) / 0.6) * 22;
+      this.spin += dt * 9 * ease((u - 0.4) / 0.5); // wheels turning, going nowhere yet
+      if (was < 0.6 && u >= 0.6) { w.jolt(7); w.burst(this.x, w.floor - 6, C.lemon, 14, 220); audio.bomb(); }
+      return;
+    }
+    if (u < drop + out + home) this.x = u < drop + out ? lerp(this.berth + 22, 96, ease((u - drop) / out)) : lerp(96, this.berth, ease((u - drop - out) / home));
+    else {
+      this.y = lerp(low, this.midY(w), ease((u - drop - out - home) / up));
+      this.n = 0;
+      if (u > drop + out + home + up) this.roll = -1;
+    }
+    this.spin += (this.x - x) / PIE;
+    if (Math.floor(u * 9) !== Math.floor(was * 9) && Math.abs(this.x - x) > dt * 80) w.burst(this.x, w.floor - 6, BUN, 3, 150);
+  }
+  /** It goes slice by slice. */
+  private lose(w: World) {
+    const left = clamp(Math.ceil((this.hp / this.max) * SLICES), 1, SLICES);
+    while (this.slices > left) {
+      const i = EATEN[SLICES - this.slices], a = this.spin + (i / SLICES) * TAU;
+      this.slices--;
+      this.flung.push({ x: this.x + Math.cos(a) * 20, y: this.y + Math.sin(a) * 20, vx: Math.cos(a) * 200 + 60, vy: Math.sin(a) * 200 - 260, turn: a, t: 0 });
+      w.burst(this.x + Math.cos(a) * 60, this.y + Math.sin(a) * 60, C.lemon, 18, 320);
+      audio.shatter(3);
+    }
+  }
+  update(dt: number, w: World) {
+    super.update(dt, w);
+    for (const s of this.flung) { s.t += dt; s.vy += 620 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.turn += dt * 5; }
+    this.flung = this.flung.filter((s) => s.t < 2);
   }
   protected shape(x: number, y: number): Hit {
-    const h = this.head, dx = (x - this.x - 12) / 78, dy = (y - this.y) / 60;
-    if (Math.hypot(x - h.x, y - h.y) < 38 || dx * dx + dy * dy < 1) return 1;
-    return Math.abs(x - this.x - 10) < 62 && y > this.y + PERCH ? 2 : 0;
+    const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy);
+    if (d < 44) return 1;
+    if (d > PIE) return 0;
+    // Shots sail through where a slice used to be.
+    const i = Math.round(((Math.atan2(dy, dx) - this.spin) / TAU) * SLICES);
+    return this.has(((i % SLICES) + SLICES) % SLICES) ? 1 : 0;
   }
   protected charging() {
-    return this.mode === 0 ? [{ x: this.head.x - 8, y: this.head.y, r: 44, left: this.cd }] : this.mode === 1 ? [{ x: this.x + 10, y: this.y, r: 92, left: this.cd }] : [];
+    return this.mode === 0 && !this.occupied ? [{ x: this.x, y: this.y, r: PIE + 14, left: this.cd }] : [];
   }
-  protected paint(g: G, w: World) {
-    this.floor = w.floor;
-    // The skyscraper it stands on, all the way to the street.
-    const foot = this.floor - this.y + 6;
-    neon(g, poly(-20, PERCH + 44, 40, PERCH + 44, 40, PERCH, -20, PERCH), STEEL, 3, '#3a5480');
-    neon(g, poly(-52, foot, -52, PERCH + 38, 72, PERCH + 38, 72, foot), STEEL, 3.6, '#2f4672');
-    for (let y = PERCH + 54, r = 0; y < foot - 16; y += 27, r++) for (let i = 0; i < 4; i++) fill(g, poly(-41 + i * 28, y, -26 + i * 28, y, -26 + i * 28, y + 15, -41 + i * 28, y + 15), (i * 3 + r * 5) % 7 > 2 ? C.lemon : '#1b2a50', 0.95);
-    for (const y of [PERCH + 38, PERCH + 2]) neon(g, poly(y > PERCH + 10 ? -60 : -30, y - 5, y > PERCH + 10 ? 80 : 50, y - 5, y > PERCH + 10 ? 80 : 50, y + 5, y > PERCH + 10 ? -60 : -30, y + 5), C.lemon, 2.4);
-    // Feet, tail, body.
-    for (const x of [-6, 26]) for (const k of [-10, 0, 10]) neon(g, poly(x - 2, 52, x + 2, 52, x + k + 2, 74, x + k - 2, 74), C.coral, 2);
-    neon(g, poly(70, -6, 134, 26, 126, 38, 118, 40, 112, 50, 62, 34), DOVE, 3.4, '#4a5c9c');
-    for (const k of [0, 1]) inner(g, poly(76, 8 + k * 10, 116, 34 + k * 6), C.white, 0.7, 2.6);
-    const body = new Path2D('M-46-44C-78 0-66 60 6 62C60 62 92 34 86 0C78-38 30-34 6-46C-10-54-32-60-46-44Z');
-    neon(g, body, DOVE, 4.6, '#5a6cb4');
-    within(g, body, () => {
-      fill(g, oval(-44, -26, 40, 26, 0.5), C.mint, 0.75);
-      fill(g, oval(-48, -8, 38, 14, 0.3), C.magenta, 0.7);
-      fill(g, oval(0, 60, 70, 20), C.white, 0.3);
-    });
-    mar(g, 'pigeon', this.hurt, this.t, body);
-    // The wing beats once for every wall of feathers.
-    const up = this.flap > 0 ? Math.sin((1 - this.flap / 0.55) * Math.PI) : 0;
+  drawTells(g: G, w: World) {
+    super.drawTells(g, w);
+    if (this.roll < 0 || this.roll > ROLL[0]) return;
+    // Which way it is about to go, and how much of the street it needs.
+    const y = w.floor - PIE - 2, k = this.roll / ROLL[0];
     g.save();
-    g.translate(10, -18);
-    g.rotate(-up * 1.5 + Math.sin(this.t * 2) * 0.04);
-    const wing = new Path2D('M-22-8C10-30 56-14 84 22L70 24L66 36L50 34L42 44L26 38C0 36-24 18-22-8Z');
-    neon(g, wing, mix(DOVE, C.white, 0.3), 3.8, '#6f82cc');
-    for (const k of [0, 1]) inner(g, new Path2D(`M${-4 + k * 6} ${4 + k * 10}C${20 + k * 4} ${2 + k * 10} ${40} ${10 + k * 8} ${62 - k * 10} ${24 + k * 7}`), '#2a3470', 0.9, 3.4);
-    mar(g, 'wing', this.hurt, this.t, wing);
+    g.fillStyle = THREAT.rim;
+    g.globalAlpha = 0.1 + 0.1 * k;
+    g.fillRect(0, y - PIE, this.x - PIE, PIE * 2);
+    g.globalAlpha = 0.6 + 0.4 * Math.sin(this.t * 26);
+    g.lineCap = g.lineJoin = 'round';
+    for (const [col, lw] of [['#1c0626', 11], [THREAT.rim, 5.5]] as const) {
+      g.strokeStyle = col;
+      g.lineWidth = lw;
+      g.beginPath();
+      for (const s of [0, 24, 48]) { const x = this.x - PIE - 30 - s - k * 26; g.moveTo(x + 12, y - 18); g.lineTo(x - 6, y); g.lineTo(x + 12, y + 18); }
+      g.stroke();
+    }
     g.restore();
-    // A gold chain, because it can.
-    studs(g, Array.from({ length: 7 }, (_, i) => [-70 + i * 9, -34 + Math.sin((i / 6) * Math.PI) * 15 + i * 1.5]).flat(), 4.4, C.lemon);
-    g.translate(this.head.x - this.x, this.head.y - this.y);
-    limb(g, new Path2D('M18 40C16 22 10 12 4 4'), 42, DOVE);
-    neon(g, circle(0, 0, 33), DOVE, 4.4, '#5a6cb4');
-    if (this.hurt > 1) mar(g, 'dovehead', this.hurt, this.t, circle(0, 0, 33));
-    neon(g, poly(-26, -4, -58, 8, -26, 16), C.tangerine, 3);
-    neon(g, oval(-28, -4, 8, 5), C.white, 2);
-    neon(g, poly(-22, -26, -28, -56, -10, -42, 2, -62, 13, -42, 31, -54, 24, -24), C.lemon, 3.4);
-    studs(g, [-28, -56, 2, -62, 31, -54], 4, C.magenta);
-    studs(g, [-10, -34, 2, -36, 14, -33], 3, C.cyan);
-    mar(g, 'crown', this.hurt, this.t, poly(-22, -26, -28, -56, -10, -42, 2, -62, 13, -42, 31, -54, 24, -24));
-    g.translate(-2, 0);
-    face(g, 24, this.dying ? 'wow' : this.mode === 2 ? 'grin' : 'cross', this.t, -1);
+  }
+  /** Cheese, sauce at the tip, toppings, and a crust with some bubbles in it. */
+  private slice(g: G, i: number) {
+    neon(g, WEDGE, C.lemon, 3.2, '#f0a23c');
+    within(g, WEDGE, () => {
+      fill(g, oval(16, 0, 26, 40), '#d8583c', 0.5);
+      for (const [x, y, r] of [[55, -8 + (i % 3) * 7, 11.5], [79, 14 - (i % 2) * 28, 12]]) { fill(g, circle(x, y, r + 1.5), '#8a2f2c'); fill(g, circle(x, y, r), '#e2553f'); fill(g, circle(x - 3, y - 3, r * 0.34), '#ff9a7a'); }
+      if (i % 2) fill(g, oval(70, i % 4 === 1 ? 17 : -18, 9, 4.5, 0.7), '#4fae62');
+      else { g.strokeStyle = '#43385e'; g.lineWidth = 3.6; g.beginPath(); g.arc(64, i % 4 ? 17 : -17, 5, 0, TAU); g.stroke(); }
+      fill(g, oval(30, i % 2 ? -6 : 7, 6, 3, 0.4), C.white, 0.55);
+    });
+    limb(g, CRUST, 15, BUN);
+    for (const a of [-0.2, 0.08, 0.24]) fill(g, circle(Math.cos(a) * (PIE - 5), Math.sin(a) * (PIE - 5), 3), '#a8683a', 0.7);
+  }
+  protected paint(g: G) {
+    for (const s of this.flung) { g.save(); g.translate(s.x - this.x, s.y - this.y); g.rotate(s.turn); g.scale(1 - s.t * 0.25, 1 - s.t * 0.25); this.slice(g, 0); g.restore(); }
+    // Tossed dough flexes; a wheel does not.
+    const flex = this.roll >= 0 ? 0 : Math.sin(this.t * 3.4) * 0.035, wide = this.pull > 0 ? 0.05 : 0;
+    g.save();
+    g.scale(1 + flex + wide, 1 - flex + wide);
+    g.rotate(this.spin);
+    for (let i = 0; i < SLICES; i++) if (this.has(i)) { g.save(); g.rotate((i / SLICES) * TAU); this.slice(g, i); if (i === 1 || i === 5) mar(g, 'pie', this.hurt, this.t + i, WEDGE); g.restore(); }
+    g.restore();
+    // What drips, and what is still attached.
+    if (this.roll < 0) for (const [x, l] of [[-34, 20], [-8, 34], [26, 24]]) limb(g, new Path2D(`M${x} ${30}V${46 + l * 0.4 + Math.sin(this.t * 2.6 + x) * 5}`), 7, C.lemon);
+    // The face stays the right way up whatever the rest is doing.
+    const mug = circle(0, 0, 42);
+    neon(g, mug, C.lemon, 4.4, '#f2a83e');
+    within(g, mug, () => { fill(g, oval(-14, -20, 24, 12, -0.4), C.white, 0.35); fill(g, oval(10, 40, 40, 14), '#d8583c', 0.45); });
+    mar(g, 'mug', this.hurt, this.t, mug);
+    g.save();
+    g.translate(-3, 4);
+    face(g, 31, this.dying ? 'wow' : this.roll >= 0 ? 'grin' : 'cross', this.t, -1);
+    g.restore();
+    // A ball cap, worn low.
+    g.save();
+    g.translate(0, -30);
+    g.rotate(-0.12 + Math.sin(this.t * 3.4) * 0.03);
+    const cap = new Path2D('M-35 2C-36-34-14-46 4-45C26-44 38-26 36 2Q0-9-35 2Z');
+    neon(g, new Path2D('M-30-4C-48-7-66-2-72 8Q-46 9-30 4Z'), C.cyan, 3.4, '#2a62a8');
+    neon(g, cap, C.cyan, 4, '#2f6fbe');
+    within(g, cap, () => { for (const x of [-16, 16]) inner(g, new Path2D(`M${x * 0.3}-46Q${x * 1.5}-26 ${x * 1.2} 4`), C.white, 0.45, 2); });
+    neon(g, circle(3, -46, 4.6), C.coral, 2);
+    fill(g, (() => { const p = new Path2D(); p.addPath(reg(5, 11, -Math.PI / 2, 0.45), new DOMMatrix().translate(1, -18)); return p; })(), C.white);
+    mar(g, 'cap', this.hurt, this.t, cap);
+    g.restore();
   }
 }
 

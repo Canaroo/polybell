@@ -101,6 +101,16 @@ export class Cut {
     lamps.fillStyle = l;
     lamps.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  /** Something that lights itself, like a screen: `fn` paints it again on the lamp sheet, so night can't dull it. */
+  own(fn: (c: Cut) => void) {
+    const { g, lamps } = this;
+    fn(this);
+    if (!lamps) return;
+    this.lit = true;
+    const m = g.getTransform(), q = lamps.canvas.width / g.canvas.width;
+    lamps.setTransform(m.a * q, m.b * q, m.c * q, m.d * q, m.e * q, m.f * q);
+    fn(new Cut(lamps, this.k * q, this.r, this.loop, this.haze, this.far * 0.6));
+  }
   /** A window: dull by day, lit in the evening. */
   pane(x: number, y: number, w: number, h: number, r = 1, on = true) {
     this.dab(box(x, y, w, h, r), on ? CARD.lemon : CARD.night, 0.95);

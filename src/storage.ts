@@ -30,7 +30,7 @@ export interface Save {
   run: Run | null;
 }
 
-const KEY = 'polybell.save.v1', COURSE = 20, RULES = 3;
+const KEY = 'polybell.save.v1', COURSE = 20, RULES = 4;
 /** Where the fourteen stages of 1.7 to 1.10 are now that six more stand between them. */
 const FOURTEEN = [0, 1, 2, 3, 4, 6, 7, 10, 11, 12, 13, 14, 15, 19];
 const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rules: RULES, rush: 0, intro: false, flow: 0, met: 0, cat: 0, run: null };
@@ -58,6 +58,8 @@ function load(): Save {
       const move = (v: number, base: number) => FOURTEEN.reduce((sum, to, i) => sum + (Math.floor(v / base ** i) % base) * base ** to, 0);
       s.met = now ? met : move(met, 4);
       s.cat = now ? cat : move(cat, 2);
+      // Somebody new runs New York as of 1.14, and nobody has seen them arrive yet.
+      if (raw.rules !== RULES && Math.floor(s.met / 16) % 2) s.met -= 16;
       if (now) s.run = tidyRun(raw.run);
       for (const k of ['music', 'sfx', 'haptics'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
       // Scores, times and auto-fire habits from the five-stage game don't carry over:
@@ -67,8 +69,9 @@ function load(): Save {
         for (const k of ['autoShot', 'autoBomb'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
         // Stars are for points now, and the bosses are tougher, so both start afresh.
         // Boss Rush times start again whenever the bosses change; stars only when the scoring does.
-        if (raw.rules !== RULES && raw.rules !== 2) return s;
-        if (raw.rules === RULES && now && Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
+        const same = raw.rules === RULES || raw.rules === 3;
+        if (!same && raw.rules !== 2) return s;
+        if (same && now && Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
         if (Array.isArray(raw.stars)) {
           const [one, ...rest] = raw.stars, paso = ten ? [0] : [rest.shift()];
           const old = last ? raw.stars : [one, ...paso, 0, 0, 0, ...rest];

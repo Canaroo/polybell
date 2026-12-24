@@ -1,3 +1,4 @@
+import { drawAlarm } from './alarm';
 import { audio } from './audio';
 import { TUNING } from './config';
 import { COURSE, LAST } from './course';
@@ -343,7 +344,7 @@ function startStage(stage: number, loop: number, checkpoint = false, from?: Run)
   show = null;
   foe.met = null;
   world.quiet = false;
-  runner = new StageRunner(stage, loop, rush, checkpoint);
+  runner = new StageRunner(stage, loop, rush, checkpoint, faced === `${stage}.${loop}`);
   world.route(runner.flight.seconds, runner.flight.from);
   fromCheckpoint = checkpoint;
   partial = checkpoint && !from;
@@ -354,6 +355,7 @@ function startStage(stage: number, loop: number, checkpoint = false, from?: Run)
   audio.evening(world.second);
 }
 function showClear() {
+  faced = '';
   const { stage, loop } = world;
   const { ship, noLoss } = TUNING.finish, goals = TUNING.stars[stage];
   const fought = world.stagePoints - world.bellPoints;
@@ -431,6 +433,8 @@ function step(dt: number) {
     return;
   }
   world.update(dt, input);
+  const dark = state !== 'playing' || !runner || world.boss ? 0 : runner.warning > 0.3 ? 1 : runner.near >= 0 ? 0.45 : 0;
+  world.dread += clamp(dark - world.dread, -dt * 1.6, dt * 0.9);
   if (show && ((show.t += dt), over(show) || !world.boss)) show = null;
   if (show && !show.mini && show.full && show.t >= beats(show).open && show.t - dt < beats(show).open) audio.music('boss');
   if (state === 'playing') {
@@ -594,6 +598,8 @@ function barBox(): Bar {
   return { x, y: world.H - world.safeBottom - h - 8, w, h, size: Math.min(20, (20 * (w - 108)) / textWidth(name || 'A', 20)) };
 }
 /** A boss has just turned up: the first meeting gets the whole performance. */
+/** The last stage boss to turn up and not be beaten yet: next time, its warning is shorter. */
+let faced = '';
 function openShow() {
   const b = world.boss!, bit = 2 ** (world.stage * 2 + (b.mini ? 1 : 0)), fresh = !rush && Math.floor(save.met / bit) % 2 === 0;
   if (fresh) {
@@ -604,6 +610,7 @@ function openShow() {
   b.hold = beats(show).wait;
   audio.entrance(world.look, show.full, b.mini);
   if (b.mini) return;
+  if (!rush) faced = `${world.stage}.${world.loop}`;
   world.orbs.clear();
   for (const e of [...world.enemies]) world.damage(e, 999, true);
 }
@@ -862,9 +869,9 @@ function captions() {
     text(g, s, W / 2, H * 0.36 + 36, size, C.white, { align: 'center', alpha: a, weight: 1.2 });
     if (world.side) text(g, 'FLY RIGHT!', W / 2, H * 0.36 + 108, 16, C.mint, { align: 'center', alpha: a });
   }
-  if (runner && runner.warning >= 0 && !world.boss && state === 'playing') {
-    const k = runner.warning, in_ = clamp(k * 5, 0, 1), beat = calm.matches ? 0 : Math.max(0, Math.sin(k * 8)) * 0.03;
-    notice(g, W / 2, H * 0.36 + 17, [{ s: 'WARNING', size: 15, color: C.lemon, weight: 1.35 }, { s: 'A BOSS APPROACHES!', size: 30, color: C.white, weight: 1.35 }], { col: '#8a2f78', trim: C.lemon, max: W - 56, alpha: in_, scale: 0.7 + in_ * 0.3 + beat, tilt: -0.018, pad: 34 });
+  if (runner && !world.boss && state === 'playing') {
+    const mini = runner.near >= 0;
+    if (mini || runner.warning >= 0) drawAlarm(g, { k: mini ? runner.near : runner.warning, lead: mini ? TUNING.lead.mid : runner.lead, mini, still: calm.matches }, noticeY, H);
   }
   if (state === 'playing' && teaching && !fromCheckpoint) {
     const hints: [number, number, string, string][] = [

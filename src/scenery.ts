@@ -168,8 +168,8 @@ export class Scenery {
     return this.due || this.turned > 0;
   }
   private zone(at: number) {
-    const f = at / this.far;
-    return f < AREAS[0] ? 0 : f < AREAS[1] ? 1 : 2;
+    const f = at / this.far, [a, b] = (this.side && SETS[this.look].areas) || AREAS;
+    return f < a ? 0 : f < b ? 1 : 2;
   }
   /** Drops every picture if the stage or the screen has changed. */
   private ready(g: G, H: number) {
@@ -528,8 +528,8 @@ export class Scenery {
       const at = n * TILE + live.x - x;
       if (at + live.reach < -SPARE || at - live.reach > W + SPARE || !this.seen(at, live.reach + (live.roam ?? 0) + 40)) continue;
       if (live.in && !live.in.includes(this.zone((n * TILE - 150) / l.speed))) continue;
-      const img = this.actor(live, k, live.haze ?? l.haze, (live.far ?? l.far) + (1 - (live.far ?? l.far)) * this.calm());
-      this.act(g, live, front ? img : this.shaded(img, m), at, base + live.y);
+      const img = this.actor(live.as ?? live, k, live.haze ?? l.haze, (live.far ?? l.far) + (1 - (live.far ?? l.far)) * this.calm());
+      this.act(g, live, front ? img : this.shaded(img, live.lit ? { ...m, wash: m.wash * 0.2 } : m), at, base + live.y);
     }
   }
 

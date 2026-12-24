@@ -50,6 +50,8 @@ export const TUNING = {
    */
   calm: { up: 0.26, side: 0.14, busy: { 0: 0.35, 2: 0.35, 15: 0.38, 16: 0.38, 19: 0.35 } as Record<number, number> },
   side: { speed: 72, ground: 88 },
+  /** Seconds of warning before the curtain: the first time, on a retry, in a Boss Rush, and before a mid-boss. */
+  lead: { boss: 8, again: 4.5, rush: 1.8, mid: 3 },
   /** The falling bomb. Visual only: flight time and aim are unchanged. */
   bomb: { scaleFrom: 1.2, scaleTo: 0.5, shadowX: 30, shadowY: 44, scorch: 2.6 },
   /** Shots from the ground climb for this long before they can touch you. */

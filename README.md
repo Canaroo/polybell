@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.13.0 --no-git-tag-version` before building.
+`npm version 1.14.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -115,7 +115,7 @@ Twenty stages, some flown up the screen and some sideways, get harder as they go
 El Paso has a cast of its own: bats, tumbleweeds, hot chiles, roadrunners, armadillos and scorpions,
 then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their star.
 
-The other cities do too: New York has the Hot Dog Cart and the Pigeon King, Detroit the Robot Arm and the
+The other cities do too: New York has the Hot Dog Cart and the Big Slice, a whole pizza that loses a slice every time you take an eighth of its health, Detroit the Robot Arm and the
 Muscle Car, and Los Angeles the Movie Camera and the Hollywood Diva.
 
 Six more places have three enemies each and two bosses of their own: the diner (Waffle Iron, Triple Decker), the cartridge
@@ -129,6 +129,10 @@ stage map. Boss Rush, also on the map, opens after stage 5, and finishing stage 
 
 Each stage has three score targets, one star each, and the stage map remembers your best.
 Everything adds up: enemies, bells, overdrives, Flow States, ships left, and losing none.
+
+A stage boss gives you a runway: the music winds down, a siren sounds, and for about 8 seconds the lights are low,
+the tension builds and a row of lamps counts down to the curtain, with a cloud to shoot for one last bell. On a retry it
+takes 4.5 seconds, a mid-boss gets 3, and a Boss Rush barely waits at all (`lead` in `src/config.ts`).
 
 Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
 sides or behind with an arrow to warn you, and the scenery itself pinches in, leaving one gap to thread: canyon cliffs in El Paso, scaffolding in New York,
@@ -198,11 +202,12 @@ and watched again from the Screening Room on the title screen.
 | `src/newlands.ts`, `src/cartridge.ts`, `src/festival.ts`, `src/storybook.ts` | Their scenery |
 | `src/instruments.ts` | Which instrument carries each stage's tune, and how loud |
 | `src/run.ts` | A game in progress, and save codes |
+| `src/alarm.ts` | The warning before a boss: tape across the screen, then a row of lamps counting down |
 | `src/theatre.ts` | Boss entrances |
 | `src/regalia.ts` | The rosette behind each boss |
 | `src/damage.ts` | Wear and tear: what breaks on each boss, and how |
 | `src/placard.ts` | The die-cut card behind every message |
-| `src/bands.ts` | The music for New York, Detroit and Los Angeles, written out in parts |
+| `src/bands.ts` | The music for New York, Detroit and Los Angeles, and the four bars before a boss, written out in parts |
 | `src/locals.ts`, `src/desert.ts`, `src/paso.ts` | El Paso: its enemies, its two bosses, its scenery |
 | `src/newyork.ts`, `src/losangeles.ts`, `src/lands.ts` | City scenery (Detroit is with the other top-down stages) |
 | `src/citizens.ts`, `src/citybosses.ts` | The three cities' enemies and bosses |

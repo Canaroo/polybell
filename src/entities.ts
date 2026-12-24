@@ -1424,6 +1424,8 @@ export class World {
   popups: Popup[] = [];
   waves: Wave[] = [];
   lasers: Laser[] = [];
+  /** How dark it has gone, waiting for a boss (0-1). */
+  dread = 0;
   boss: Boss | null = null;
   score = 0;
   lives = START_LIVES;
@@ -2487,6 +2489,13 @@ export class World {
       // The world cools to deep blue, so the Flow State can't be missed.
       g.globalAlpha = Math.min(1, this.player.flow * 2) * 0.34;
       g.fillStyle = '#0c1c8c';
+      g.fillRect(-20, -20, W + 40, this.H + 40);
+      g.globalAlpha = 1;
+    }
+    if (this.dread > 0.01) {
+      // The lights go down on everything but the players.
+      g.globalAlpha = this.dread * 0.42;
+      g.fillStyle = '#16052e';
       g.fillRect(-20, -20, W + 40, this.H + 40);
       g.globalAlpha = 1;
     }

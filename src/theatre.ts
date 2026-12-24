@@ -53,12 +53,13 @@ const PANELS: Record<number, Panel> = {
     }
     for (let y = 90; y < H; y += 210) c.at(90, y, 1.5, () => { c.put(box(-7, -40, 14, 62, 7), P.leaf, 1); c.put(box(-24, -18, 9, 24, 4), P.leaf); c.put(box(-24, -2, 20, 8, 4), P.leaf); c.put(box(15, -28, 9, 24, 4), P.leaf); c.put(box(4, -12, 20, 8, 4), P.leaf); c.put(petals(5, 7), P.pink); });
   },
-  11: (c, H) => { // two blocks of Midtown, on rails
-    for (const [x0, w, col, down] of [[0, 120, '#5c5c8c', 40], [96, 116, '#a8685c', 110], [196, 108, '#8c8aa8', 0]] as const) {
+  11: (c, H) => { // two blocks of Midtown, on rails, with theatre lights down the join
+    for (const [x0, w, col, down] of [[0, 120, '#5a7ab0', 40], [96, 116, '#6f9cb8', 110], [196, 108, '#5c5c94', 0]] as const) {
       c.put(box(x0, down, w, H + 40, 2), col, x0 + w * 0.7, 1.2); c.put(box(x0 - 5, down, w + 10, 14, 2), mix(col, P.cream, 0.5), undefined, 0.8);
       for (let y = down + 34; y < H; y += 36) for (let x = x0 + 14; x < x0 + w - 14; x += 24) c.pane(x, y, 13, 21, 1, (x * 3 + y * 7) % 5 > 1);
     }
-    for (let y = 30; y < H; y += 180) { c.put(box(EDGE - 14, y, 26, 7, 1), P.night); c.line(poly(EDGE - 10, y + 7, EDGE + 8, y + 90), P.night, 4); }
+    for (const [y, col] of [[H * 0.3, P.pink], [H * 0.62, P.mint]] as const) { c.put(box(26, y, 150, 104, 4), P.night, undefined, 1); c.dab(box(32, y + 6, 138, 92, 2), col); for (let i = 0; i < 7; i++) c.dab(box(42 + i * 18, y + 88 - ((i * 37) % 60) - 14, 12, ((i * 37) % 60) + 14), P.cream, 0.85); }
+    c.put(box(EDGE - 22, -20, 32, H + 40), P.coral, undefined, 1); for (let y = 6; y < H; y += 24) c.put(disc(EDGE - 6, y, 7), P.lemon, undefined, 0.4);
   },
   12: (c, H) => { // factory doors
     c.put(box(-20, -20, EDGE + 20, H + 40), '#56688a', undefined, 1.4);
