@@ -83,7 +83,7 @@ export const TUNING = {
   ghost: { reach: 70, waits: 1.6, grab: 62 },
   /** Points on each stage for one, two and three stars. */
   stars: [
-    [135, 225, 335], [115, 190, 285], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
+    [135, 225, 335], [95, 155, 235], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
     [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [225, 375, 560],
   ].map((s) => s.map((n) => n * 1000)),
   /** Points for finishing a stage: each ship still flying, and never losing one. */
