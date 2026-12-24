@@ -2,7 +2,7 @@ import { audio } from './audio';
 import { COURSE, turning } from './course';
 import { TAU, clamp, type G } from './draw';
 import { W, type Enemy, type World } from './entities';
-import { BULK, THICK, bulk, drawWall } from './walls';
+import { BULK, drawWall, reach } from './walls';
 
 /**
  * Choreography: flight paths for formations, walls with a gap to thread, and
@@ -80,6 +80,15 @@ export function addGate(w: World, u: number, width: number, sway: number) {
   u = 0.5 + (u - 0.5) * Math.min(1, 700 / (hi - lo));
   w.gates.push({ at: w.side ? W + BULK + 12 : -BULK - 12, mid: clamp(lo + u * (hi - lo), lo + room, hi - room), half: width / 2, sway, t: 0, done: false, v: w.gates.length ? 1 - w.gates[w.gates.length - 1].v : Math.floor(w.time) % 2 });
 }
+/** Past the end of a ship's nose, whatever the shape of the wall. */
+const PASSED = 27;
+/** Which cut-out stands on this side of the gap. */
+const piece = (w: World, q: Gate, near: boolean) => ({ v: q.v, hung: near && (w.side || COURSE[w.stage].look === 12) });
+/** Is a point `into` deep and `off` along from the middle inside the wall, give or take `room`? */
+function solid(w: World, q: Gate, near: boolean, into: number, off: number, room: number) {
+  const [lo, hi] = reach(COURSE[w.stage].look, piece(w, q, near), into), x = w.side || near ? off : -off;
+  return x > lo - room && x < hi + room;
+}
 const span = (w: World): [number, number] => (w.side ? [w.safeTop + 62, w.floor] : [0, W]);
 export function updateGates(w: World, dt: number) {
   const p = w.player, v = 150 * (0.75 + w.speedMul * 0.25);
@@ -88,8 +97,8 @@ export function updateGates(w: World, dt: number) {
     q.at += (w.side ? -v : v) * dt;
     const along = w.side ? p.cx : p.cy, across = w.side ? p.cy : p.cx;
     const into = Math.abs(across - gapOf(q)) - q.half + p.core;
-    if (p.dead <= 0 && into > 0 && Math.abs(along - q.at) < bulk(into) + p.core) w.hurt();
-    if (!q.done && (w.side ? q.at < along - THICK - 8 : q.at > along + THICK + 8)) {
+    if (p.dead <= 0 && into > 0 && solid(w, q, across < gapOf(q), into, along - q.at, p.core)) w.hurt();
+    if (!q.done && (w.side ? q.at < along - PASSED : q.at > along + PASSED)) {
       q.done = true;
       if (p.dead <= 0) w.threaded();
     }
@@ -99,8 +108,8 @@ export function updateGates(w: World, dt: number) {
 /** True when a shot has run into the solid part of a wall. */
 export const blocked = (w: World, x: number, y: number) =>
   w.gates.some((q) => {
-    const into = Math.abs((w.side ? y : x) - gapOf(q)) - q.half;
-    return into > 0 && Math.abs((w.side ? x : y) - q.at) < bulk(into);
+    const across = (w.side ? y : x) - gapOf(q), into = Math.abs(across) - q.half;
+    return into > 0 && solid(w, q, across < 0, into, (w.side ? x : y) - q.at, 0);
   });
 export function drawGates(g: G, w: World) {
   const { look } = COURSE[w.stage], loop = turning(look, w.loop), [lo, hi] = span(w);
@@ -117,7 +126,7 @@ export function drawGates(g: G, w: World) {
         g.translate(tip, q.at);
         g.rotate(near ? Math.PI / 2 : -Math.PI / 2);
       }
-      drawWall(g, look, loop, { v: q.v, hung: near && (w.side || look === 12) }, len);
+      drawWall(g, look, loop, piece(w, q, near), len);
       g.restore();
     }
   }

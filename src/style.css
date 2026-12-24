@@ -603,3 +603,17 @@ canvas#game {
   min-width: calc(80 * var(--u));
   padding-inline: 0;
 }
+#ui .stages .btn {
+  position: relative;
+}
+.stages .paw {
+  position: absolute;
+  top: calc(-8 * var(--u));
+  right: calc(-5 * var(--u));
+  width: calc(27 * var(--u));
+  padding: calc(4 * var(--u));
+  fill: #5a4a66;
+  background: #ffd9e4;
+  border-radius: 50%;
+  transform: rotate(14deg);
+}

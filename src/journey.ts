@@ -1,11 +1,12 @@
 import { COURSE, LAST } from './course';
-import { TAU, C, clamp, mix, poly, reg, setCast, type G } from './draw';
+import { TAU, C, clamp, lerp, mix, poly, reg, setCast, type G } from './draw';
 import { text, textWidth } from './font';
 import { CARD as P, Cut, box, bush, cog, disc, dome, house, petals, seeded, tent, tree } from './paper';
 import { drawShip } from './ship';
 
-/** The flight across the map from one stage to the next. */
-export const TRIP = 3.4;
+/** The flight across the map from one stage to the next, in seconds: a hop, a run along the trail with a loop in it, and a landing. */
+export const TRIP = 4.7;
+const OFF = 0.85, DOWN = 3.55;
 const W = 600;
 /** The colour of each country, by the stage's `look`. */
 const LAND: Record<number, string> = {
@@ -16,11 +17,22 @@ const land = (i: number) => LAND[COURSE[i].look];
 
 /** Where stage `i` sits. */
 const spot = (i: number, H: number): [number, number] => [300 + [-90, 118, -30, -168, -40, 128, 176, 44, -104, -176, -48, 92, 172, 20][i], H * 0.86 - i * ((H * 0.66) / LAST)];
-/** Along the dotted trail: whole numbers are stages. */
+/** Along the dotted trail: whole numbers are stages. Before the first one, it comes in from the corner. */
 function trail(u: number, H: number): [number, number] {
-  const i = clamp(Math.floor(u), 0, LAST - 1), k = u - i, q = [i - 1, i, i + 1, i + 2].map((n) => spot(n, H));
+  if (u < 0) {
+    const [x, y] = spot(0, H), k = 1 + u;
+    return [lerp(-70, x, k), lerp(H * 0.99, y, k) - Math.sin(k * Math.PI) * 34];
+  }
+  const i = clamp(Math.floor(u), 0, LAST - 1), k = u - i, q = [i - 1, i, i + 1, i + 2].map((n) => spot(clamp(n, 0, LAST), H));
   const at = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
   return [at(q[0][0], q[1][0], q[2][0], q[3][0]), at(q[0][1], q[1][1], q[2][1], q[3][1])];
+}
+/** Where the ship is `t` seconds into a trip: on the map, and in the air above it. */
+function flight(t: number, to: number, H: number) {
+  const u = clamp((t - OFF) / (DOWN - OFF), 0, 1), ease = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2, [x, y] = trail(to - 1 + ease, H), up = Math.sin(u * Math.PI) ** 0.7 * 30;
+  // Half way along, it can't resist a loop.
+  const k = clamp((u - 0.36) / 0.3, 0, 1), a = k * TAU, R = 34 * Math.max(0, Math.sin(k * Math.PI)) ** 0.5, way = trail(to, H)[0] > trail(to - 1, H)[0] ? 1 : -1;
+  return { u, ease, up, ground: [x, y] as const, x: x + way * Math.sin(a) * R, y: y - up - (1 - Math.cos(a)) * R };
 }
 /** A tiny model of each stage, standing on its own round of card. */
 const MODELS: Record<number, (c: Cut) => void> = {
@@ -136,40 +148,81 @@ export function iris(g: G, x: number, y: number, k: number, H: number) {
 /** One frame of the flight to stage `to`, `t` seconds in. */
 export function drawJourney(g: G, k: number, H: number, to: number, loop: number, t: number, safeTop: number) {
   g.drawImage(chart(k, H, loop), 0, 0, W, H);
-  const u = clamp((t - 0.55) / 1.9, 0, 1), ease = u * u * (3 - 2 * u), at = to - 1 + ease, [x, y] = trail(at, H), [nx, ny] = trail(Math.min(LAST, at + 0.03), H);
+  const f = flight(t, to, H), { u, ground: [x, y] } = f, at = to - 1 + f.ease;
   // The part already flown turns gold.
   const done = new Path2D();
-  for (let q = 0, on = false; q < at; q += 0.02) {
-    const [px, py] = trail(q, H), [sx, sy] = spot(Math.round(q), H), clear = Math.hypot(px - sx, py - sy) > 42;
+  for (let q = Math.min(0, to - 1), on = false; q < at; q += 0.02) {
+    const [px, py] = trail(q, H), [sx, sy] = spot(clamp(Math.round(q), 0, LAST), H), clear = Math.hypot(px - sx, py - sy) > 42;
     if (clear) done[on ? 'lineTo' : 'moveTo'](px, py);
     on = clear;
   }
-  g.lineCap = 'round';
+  g.lineCap = g.lineJoin = 'round';
   g.setLineDash([2, 13]);
-  g.lineWidth = 6.5;
+  g.lineWidth = 7.5;
   g.strokeStyle = C.lemon;
   g.stroke(done);
   g.setLineDash([]);
-  const [tx, ty] = spot(to, H), beat = 1 + Math.sin(t * 7) * 0.05;
-  g.lineWidth = 5;
+  // The stage ahead waits with a ring round it, then takes a bow as the ship touches down.
+  const [tx, ty] = spot(to, H), home = t - DOWN, beat = 1 + Math.sin(t * 7) * 0.05;
+  g.lineWidth = 6;
   g.beginPath();
-  g.arc(tx, ty, 44 * beat, 0, TAU);
+  g.arc(tx, ty, 45 * beat + (home > 0 ? Math.sin(Math.min(1, home * 3) * Math.PI) * 12 : 0), 0, TAU);
   g.stroke();
+  if (home > 0) for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU + 0.2, d = 44 + (1 - (1 - Math.min(1, home * 1.5)) ** 3) * (46 + (i % 3) * 16);
+    g.save();
+    g.globalAlpha = clamp(1.25 - home * 1.4, 0, 1);
+    g.translate(tx + Math.cos(a) * d, ty + Math.sin(a) * d + home * home * 40);
+    g.rotate(home * 6 + i);
+    g.fillStyle = [P.coral, P.lemon, P.mint, P.sky, P.pink][i % 5];
+    g.fill(i % 2 ? reg(5, 8, 0, 0.5) : box(-5, -3, 10, 6, 1));
+    g.restore();
+  }
+  // Puffs of paper smoke mark the way it came.
+  for (let q = Math.floor(t / 0.075) * 0.075, i = 0; i < 15; i++, q -= 0.075) {
+    if (q < OFF || q > DOWN - 0.1) continue;
+    const p = flight(q, to, H), age = (t - q) / 1.15, n = Math.round(q / 0.075);
+    g.globalAlpha = clamp(1 - age, 0, 1) * 0.9;
+    g.fillStyle = 'rgba(20,8,50,0.35)';
+    g.beginPath();
+    g.arc(p.x + 2, p.y + 4, 7 + age * 8, 0, TAU);
+    g.fill();
+    g.fillStyle = n % 3 ? P.cream : P.pink;
+    g.beginPath();
+    g.arc(p.x + Math.sin(n * 2.3) * 4, p.y, 6 + age * 8, 0, TAU);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  // Eager little hops before it sets off, and one last bounce when it lands.
+  const hop = to && t < OFF ? Math.abs(Math.sin((t / OFF) * TAU)) * (t < OFF / 2 ? 7 : 13) : home > 0 ? Math.abs(Math.sin(Math.min(1, home / 0.55) * TAU)) * 14 * Math.max(0, 1 - home / 0.55) : 0;
+  const high = f.up + hop;
   g.save();
-  g.fillStyle = 'rgba(10,3,30,0.35)';
+  g.fillStyle = 'rgba(10,3,30,0.38)';
   g.beginPath();
-  g.ellipse(x + 9, y + 16, 17, 8, 0, 0, TAU);
+  g.ellipse(f.x + 8 + high * 0.3, y + 18, 24 - high * 0.16, 10 - high * 0.06, 0, 0, TAU);
   g.fill();
-  g.translate(x, y - 14 - Math.sin(ease * Math.PI) * 20);
-  g.rotate(u > 0 && u < 1 ? Math.atan2(nx - x, y - ny) : 0);
-  for (const edge of [7, 0]) {
+  g.translate(f.x, f.y - 12 - hop);
+  let turn = 0;
+  if (u > 0 && u < 1) {
+    const p = flight(t + 0.02, to, H);
+    turn = Math.atan2(p.x - f.x, f.y - p.y);
+  } else if (home > 0) {
+    const p = flight(DOWN - 0.03, to, H), q = flight(DOWN - 0.01, to, H);
+    turn = Math.atan2(q.x - p.x, p.y - q.y) * (1 - clamp(home / 0.2, 0, 1));
+  }
+  g.rotate(turn);
+  const squash = hop < 3 && (t < OFF || home > 0) ? 0.5 : 0;
+  g.scale(1.35, 1.35);
+  for (const edge of [6, 0]) {
     setCast(edge);
-    drawShip(g, t, 0, 0, 2);
+    drawShip(g, t, 0, squash, u > 0 && u < 1 ? 2.4 : 0.4);
   }
   g.restore();
+  if (t > 1 && t < TRIP - 0.7) text(g, 'TAP TO SKIP', W / 2, H - 34, 13, C.white, { align: 'center', alpha: clamp((t - 1) * 2, 0, 0.8) });
   const name = COURSE[to].name, size = Math.min(27, (27 * 440) / textWidth(name, 27)), fade = clamp(t * 4, 0, 1);
   ribbon(g, W / 2, 104 + safeTop, Math.max(300, textWidth(name, size) + 56), 84, '#4a3494', fade);
   text(g, `NEXT: STAGE ${to + 1}`, W / 2, 76 + safeTop, 14, C.lemon, { align: 'center', alpha: fade, edge: 'none' });
   text(g, name, W / 2, 104 + safeTop, size, C.white, { align: 'center', alpha: fade, weight: 1.2, edge: 'none' });
-  iris(g, x, y, Math.min(clamp(t * 2.4, 0, 1), clamp((TRIP - t) * 2, 0, 1)), H);
+  const zoom = to || t > OFF ? [x, y] : [tx, ty];
+  iris(g, zoom[0], zoom[1], Math.min(clamp(t * 2.4, 0, 1), clamp((TRIP - t) * 2, 0, 1)), H);
 }

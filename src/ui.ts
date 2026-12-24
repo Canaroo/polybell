@@ -9,6 +9,9 @@ import { persist, save } from './storage';
 type Act = () => void;
 const STAR = 'M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z';
 
+/** Left on the button of every stage where Crouton has been found. */
+const PAW = '<svg viewBox="-12 -12 24 24" class="paw" aria-hidden="true"><path d="M0 0C5 0 8 4 7 7.500S2 9 0 9-6 10.500-7 7.500-5 0 0 0Z"/><ellipse cx="-8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="-3.200" cy="-6" rx="2.700" ry="3.700"/><ellipse cx="3.200" cy="-6" rx="2.700" ry="3.700"/></svg>';
+
 /** Menus and touch buttons: real DOM elements, lettered with the vector font. */
 export class UI {
   readonly bomb: HTMLButtonElement;
@@ -77,7 +80,7 @@ export class UI {
     this.burst.style.setProperty('--full', `${Math.round(charge * 100)}%`);
     this.burst.classList.toggle('ready', charge >= 1 && !flowing);
     this.burst.setAttribute('aria-label', charge >= 1 ? 'Flow State, ready' : `Flow State, ${Math.round(charge * 100)}% full`);
-    if (up && playing) this.burst.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
+    if (up && playing) this.burst.animate([{ transform: 'scale(1.3) rotate(-5deg)', filter: 'brightness(1.9)' }, { transform: 'scale(0.94) rotate(2deg)', filter: 'brightness(1.2)', offset: 0.55 }, { transform: 'none', filter: 'none' }], { duration: 300, easing: 'ease-out' });
   }
   private shown = -1;
   /** Left edge of the pause button in client pixels, even while it is hidden. */
@@ -162,6 +165,10 @@ export class UI {
         const b = this.button(String(i + 1), () => o.start(i), 'small'), n = this.count(save.stars[i]);
         b.setAttribute('aria-label', `Start at stage ${i + 1}, ${COURSE[i].name.toLowerCase()}, ${n} of 3 stars`);
         b.append(this.pips(save.stars[i]));
+        if (save.cat & (1 << i)) {
+          b.insertAdjacentHTML('beforeend', PAW);
+          b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, Crouton found`);
+        }
         grid.append(b);
       }
       els.push(this.line('START AT STAGE', 'dim'), grid);

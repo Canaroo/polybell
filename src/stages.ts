@@ -92,7 +92,6 @@ class Timeline {
       mid: true,
       run: (w) => {
         w.boss = midBoss(w.stage, w.loop);
-        audio.warn();
       },
     });
     return this;
@@ -1043,7 +1042,7 @@ export class StageRunner {
   update(dt: number, w: World): boolean {
     if (w.boss) return false;
     // Loop+ plays the same score faster.
-    this.t += dt * TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14);
+    this.t += dt * TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14) * (1 + w.load * TUNING.match.load);
     while (this.i < this.cues.length && this.cues[this.i].t <= this.t) this.cues[this.i++].run(w);
     if (this.i < this.cues.length) return false;
     if (this.warning < 0) {

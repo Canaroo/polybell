@@ -80,6 +80,16 @@ export class Plot {
       i++;
     }
   }
+  /** The roomiest place near height `y` for something of size `r`: clear of landmarks, the road and the edges. */
+  roomy(y: number, r: number): [number, number] {
+    let best: [number, number] = [100, y], most = -Infinity;
+    for (let v = Math.max(r, y - 340); v <= Math.min(SECTION - r, y + 340); v += 34) for (let x = r + 14; x <= W - r - 14; x += 22) {
+      const road = this.land.path ? Math.abs(this.at(v) - x) - this.land.wide! / 2 - r : 60;
+      const clear = Math.min(60, road, ...this.taken.map((t) => Math.hypot(t.x - x, t.y - v) - t.r - r)) - Math.abs(v - y) * 0.02;
+      if (clear > most) [best, most] = [[x, v], clear];
+    }
+    return best;
+  }
   /** Marks a spot as used without drawing anything. */
   hold(x: number, y: number, r: number) { this.taken.push({ x, y, r }); }
   /** A landmark at the left (-1) or right (1) edge, clear of the road. Returns where it went. */

@@ -15,31 +15,6 @@ export type Foe =
   // everyone in El Paso and the three cities after it: see locals.ts and citizens.ts
   | Local | Citizen;
 
-/** What the name card says when one first appears. */
-export const CARDS: Partial<Record<Foe, [name: string, tip: string]>> = {
-  yoyo: ['YO-YO', 'IT DROPS WHERE THE STRING HANGS'],
-  chile: ['HOT CHILE', 'IT SHIVERS, THEN BREATHES FIRE'],
-  roadrunner: ['ROADRUNNER', 'EACH SPRINT KICKS UP DUST. FLY HIGH'],
-  armadillo: ['ARMADILLO', 'ROLLED UP, IT BOUNCES BOMBS OFF'],
-  hydrant: ['FIRE HYDRANT', 'IT SPRAYS STRAIGHT UP. FLY AROUND'],
-  apple: ['THE BIG APPLE', 'WHEN THE WORM POPS OUT, IT SHOOTS'],
-  rat: ['PIZZA RAT', 'IT STOPS TO THROW PEPPERONI'],
-  piston: ['PISTON', 'EVERY STOMP SENDS OUT A RING'],
-  welder: ['WELDER', 'SPARKS FLY LEFT AND RIGHT. STAY CENTERED'],
-  tire: ['RUNAWAY TIRE', 'IT BOUNCES OFF THE WALLS'],
-  avocado: ['AVOCADO', 'IT THROWS ITS PIT HIGH IN THE AIR'],
-  snapper: ['PAPARAZZO', 'IT SHOOTS RIGHT AFTER THE FLASH'],
-  skater: ['SKATER', 'EVERY JUMP KICKS UP SHOTS. FLY HIGH'],
-  urchin: ['SEA URCHIN', 'POP IT BEFORE IT SWELLS UP'],
-  pinwheel: ['PINWHEEL', 'DROPS A ROW OF SHOTS. FIND THE GAP'],
-  hat: ['MAGIC HAT', 'THE SPARKLES SHOW WHERE IT GOES'],
-  jaw: ['JAWBREAKER', 'BIG ONES BREAK INTO TWO'],
-  sub: ['SUBMARINE', 'LEAVE THE RED LANE. TORPEDO!'],
-  dragonfly: ['DRAGONFLY', 'EVERY DASH LEAVES SHOTS BEHIND'],
-  snowman: ['SNOWMAN', 'SHOOT THE SNOWBALL BEFORE IT BURSTS'],
-  ghost: ['GHOST', 'YOU CAN ONLY HIT IT WHEN IT IS SOLID'],
-  maestro: ['MAESTRO', 'IT SHIELDS THE BAND. TAKE IT OUT FIRST'],
-};
 
 const YOYO = { wait: 1.25, drop: 0.42, hang: 0.55, back: 0.7 }, YOYO_LOOP = YOYO.wait + YOYO.drop + YOYO.hang + YOYO.back;
 const HAT = { stay: 1.9, away: 0.8 }, HAT_LOOP = HAT.stay + HAT.away;

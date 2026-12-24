@@ -20,10 +20,14 @@ export interface Save {
   intro: boolean;
   /** The Flow State lesson: 0 not given yet, 1 the button was pointed out, 2 it has been used. */
   flow: number;
+  /** Bosses met so far, two bits a stage (boss, mid-boss): each gets its full entrance once. */
+  met: number;
+  /** Stages where Crouton the cat has been spotted, one bit each. */
+  cat: number;
 }
 
 const KEY = 'polybell.save.v1', COURSE = 14, RULES = 2;
-const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rules: RULES, rush: 0, intro: false, flow: 0 };
+const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rules: RULES, rush: 0, intro: false, flow: 0, met: 0, cat: 0 };
 
 function load(): Save {
   const s: Save = { ...DEFAULTS, stars: Array(COURSE).fill(0) };
@@ -41,6 +45,8 @@ function load(): Save {
       // Anyone with a save has started playing already: no opening scene unless they ask for it.
       s.intro = typeof raw.intro === 'boolean' ? raw.intro : raw.course !== undefined;
       s.flow = whole(raw.flow, 0, 2);
+      s.met = whole(raw.met, 0, 2 ** (COURSE * 2) - 1);
+      s.cat = whole(raw.cat, 0, 2 ** COURSE - 1);
       for (const k of ['music', 'sfx', 'haptics'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
       // Scores, times and auto-fire habits from the five-stage game don't carry over:
       // hearts don't score, there are more bosses, and auto-fire is now on by default.

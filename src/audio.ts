@@ -1,3 +1,4 @@
+import { BANDS, unpack, type Band, type Drum, type Note, type Voice } from './bands';
 import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
@@ -20,7 +21,7 @@ interface Song {
 }
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
-const SONGS: Record<Exclude<Track, null>, Song> = {
+const SONGS: Record<Exclude<Track, null | keyof typeof BANDS>, Song> = {
   title: {
     bpm: 104, key: 60, soft: true, chords: [0, 4, 5, 3, 0, 4, 3, 4],
     lead: ['4.....7.9.......', '8.....6.4.......', '5.....7.9...b...', 'a...9...7.......', '4.....7.9...7...', '8...9...8...6...', '5...7...a...9...', '8.......6.......'],
@@ -51,24 +52,6 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
     bpm: 138, key: 57, chords: [5, 5, 3, 4, 5, 3, 1, 4],
     lead: ['9...9.9.c.b.9...', 'e...c...b.9.b...', 'a...a.a.c.a.7...', 'b.a.8.a.b...8...', '9...9.9.c.b.c...', 'e.d.c.a.c...7...', '8...a...c.b.a...', 'b...8.b.d...b...'],
     bass: '0...7.7.0...7.7.', kick: 'x...x...x...x...', snare: '..xx..xx..xx.xxx', hat: 'x...x...x...x...',
-  },
-  // A walking bass and a swung ride: rush hour.
-  nyc: {
-    bpm: 142, key: 58, chords: [0, 5, 1, 4, 0, 5, 1, 4],
-    lead: ['4..6.7..9..7....', '9..b.c..b..9.7..', '8..a.c..a..8....', '6..8.b..a..8.6..', '7..9.b..c..b....', 'e..c.b..9..7.9..', '8.a.c.e.c..a.8..', 'b..a.8..6.......'],
-    bass: '0...7.0.7...0.7.', kick: 'x.....x.x.......', snare: '....x..x....x..x', hat: 'x..xx..xx..xx..x',
-  },
-  // A stomp on every beat and tambourine on top.
-  detroit: {
-    bpm: 128, key: 60, chords: [0, 0, 3, 3, 1, 4, 0, 4],
-    lead: ['7.7.9.7.4...4...', '7.7.9.b.9.7.....', 'a.a.c.a.7...7...', 'a.a.c.e.c.a.....', '8.8.a.8.5...8...', 'b.b.a.8.6...b...', 'b.9.7.4.7.9.b...', 'b...a...8...6...'],
-    bass: '0.0.7.00..0.7.7.', kick: 'x...x...x...x...', snare: 'x...x...x...x.x.', hat: '..xx..xx..xx..xx',
-  },
-  // Top down, sun going down.
-  la: {
-    bpm: 118, key: 57, chords: [3, 0, 4, 5, 3, 0, 1, 4],
-    lead: ['a...c.a.7...9...', 'b...9...7.4.7...', '8.a.b...d...b...', 'c...9...b.c.....', 'a...c.e.c...a...', 'b.9.7...4...7...', '8...a.c.a...8...', 'b.....8.6...8...'],
-    bass: '0..0..7.0...7.0.', kick: 'x..x....x.x.....', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx',
   },
   // Dusk in the desert: slow and wide. The chase has its own sounds.
   intro: {
@@ -113,6 +96,8 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
   },
 };
 
+/** The cities' own bands, ready to play. */
+const SCORES = Object.fromEntries(Object.entries(BANDS).map(([k, band]: [string, Band]) => [k, { band, parts: band.parts.map((p) => ({ ...p, notes: unpack(p.bars) })), length: 16 * Math.max(...band.parts.map((p) => p.bars.length)) }]));
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 const degree = (key: number, d: number) => key + SCALE[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
 /** Pentatonic ladder: juggling a bell climbs it. */
@@ -366,6 +351,63 @@ class Synth {
   ui() { this.play('ui', 0.04, (t, b) => this.chime(b, 990, 0.2, 0.12, t, 2, 1)); }
   tick() { this.play('tick', 0.05, (t, b) => this.tone(b, 'square', 1500, 1200, 0.025, 0.035, t)); }
   warn() { this.play('warn', 0.3, (t, b) => [0, 0.36, 0.72].forEach((d) => { this.tone(b, 'square', 440, 660, 0.24, 0.07, t + d); this.tone(b, 'sine', 220, 330, 0.24, 0.16, t + d); })); }
+  /**
+   * A boss makes its entrance. Under every one: a rumble, then a thump as the
+   * scenery opens. On top: something from the stage itself.
+   */
+  entrance(look: number, full: boolean, mini: boolean) {
+    const at = full && !mini ? 1.55 : 0.5;
+    this.play('entrance', 0.5, (t, b) => {
+      this.snap(b, t);
+      if (full) {
+        this.hiss(b, 'lowpass', 90, 420, at, mini ? 0.5 : 0.95, t);
+        for (let i = 0; i < at * 9; i++) this.tone(b, 'sine', 62 + (i % 2) * 9, 44, 0.2, 0.22 + i * 0.012, t + i * 0.11);
+      }
+      this.tone(b, 'sine', 130, 34, 0.6, 0.5, t + at);
+      this.hiss(b, 'lowpass', 3600, 200, 0.5, 0.34, t + at);
+      if (full) this.herald(look, b, t + at);
+    });
+  }
+  /** Each stage's own flourish. */
+  private herald(look: number, b: GainNode, t: number) {
+    const run = (type: Wave, notes: number[], gap: number, dur: number, vol: number) => notes.forEach((n, i) => this.tone(b, type, hz(n), hz(n), dur, vol, t + i * gap));
+    const bells = (notes: number[], gap: number, vol = 0.16) => notes.forEach((n, i) => this.chime(b, hz(n), 0.7, vol, t + i * gap, 2, 1.6));
+    switch (look) {
+      case 12: // an engine turning over, catching, and roaring
+        for (let i = 0; i < 26; i++) { const k = i / 26, f = 46 + 90 * Math.sin(k * Math.PI) ** 1.5; for (const [q, v] of [[1, 0.24], [2.02, 0.13], [3.1, 0.07]]) this.tone(b, 'sawtooth', f * q, f * q * 1.06, 0.09, v, t + i * 0.055); }
+        this.hiss(b, 'bandpass', 300, 1500, 1.3, 0.4, t);
+        break;
+      case 11: // two cabs and a flock of pigeons
+        for (const [d, f] of [[0, 392], [0.28, 392], [0.62, 466]]) for (const q of [1, 1.26]) this.tone(b, 'square', f * q, f * q, d > 0.5 ? 0.42 : 0.18, 0.07, t + d);
+        for (let i = 0; i < 10; i++) this.hiss(b, 'bandpass', 1500, 900, 0.05, 0.22, t + 0.5 + i * 0.07);
+        break;
+      case 13: // a clapperboard, a crowd, and cameras
+        this.hiss(b, 'highpass', 2600, 1800, 0.05, 0.8, t); this.hiss(b, 'bandpass', 900, 1500, 1.5, 0.26, t + 0.1);
+        for (let i = 0; i < 6; i++) this.hiss(b, 'highpass', 6000, 8000, 0.03, 0.3, t + 0.3 + i * 0.17);
+        break;
+      case 10: // a rattle, and a horn call across the canyon
+        for (let i = 0; i < 24; i++) this.hiss(b, 'highpass', 7000, 6200, 0.026, 0.24, t + i * 0.036);
+        run('square', [69, 72, 76, 81], 0.14, 0.24, 0.07);
+        break;
+      case 3: for (const q of [1, 1.5]) this.tone(b, 'sawtooth', 87 * q, 82 * q, 1.2, 0.16, t); break; // a ship's horn
+      case 5: for (let i = 0; i < 12; i++) this.tone(b, 'sine', 320 + ((i * 97) % 400), 900 + ((i * 61) % 500), 0.09, 0.14, t + i * 0.08); break;
+      case 8: run('square', [72, 76, 79, 84, 88, 91, 96], 0.06, 0.08, 0.07); break;
+      case 9: bells([81, 77, 74, 69, 65, 62, 57], 0.12, 0.2); break;
+      case 7: for (let i = 0; i < 9; i++) for (const n of [96, 100, 103]) this.chime(b, hz(n), 0.2, 0.06, t + i * 0.12, 2, 1); break;
+      case 6: for (let i = 0; i < 3; i++) this.tone(b, 'sawtooth', 190, 250, 0.3, 0.1, t + i * 0.24); bells([74, 78, 81], 0.2); break;
+      case 4: for (let i = 0; i < 20; i++) this.hiss(b, 'bandpass', 1100, 700, 0.035, 0.12 + i * 0.012, t + i * 0.045); this.hiss(b, 'highpass', 5000, 9000, 0.7, 0.34, t + 0.95); break;
+      case 1: for (let i = 0; i < 6; i++) this.hiss(b, 'bandpass', 2400 + i * 300, 1400, 0.05, 0.34, t + i * 0.12); bells([76, 81, 86], 0.16); break;
+      case 2: bells([84, 81, 86, 83, 88], 0.09, 0.13); this.tone(b, 'sine', 300, 1100, 0.5, 0.12, t); break;
+      default: bells([72, 76, 79, 84], 0.12); run('triangle', [60, 64, 67, 72], 0.12, 0.16, 0.12);
+    }
+  }
+  /** A small, polite meow. */
+  meow() {
+    this.play('meow', 0.8, (t, b) => {
+      for (const [q, v] of [[1, 0.17], [2, 0.08], [3, 0.04]]) { this.tone(b, 'triangle', 540 * q, 860 * q, 0.13, v, t); this.tone(b, 'triangle', 860 * q, 470 * q, 0.34, v, t + 0.12); }
+      this.hiss(b, 'bandpass', 1500, 900, 0.3, 0.05, t + 0.1);
+    });
+  }
   charge() { this.play('charge', 0.2, (t, b) => this.tone(b, 'sine', 300, 1500, 0.9, 0.06, t)); }
   laser() { this.play('laser', 0.1, (t, b) => { this.tone(b, 'sawtooth', 190, 95, 0.6, 0.1, t); this.hiss(b, 'bandpass', 2600, 700, 0.5, 0.12, t); }); }
   bossDown() {
@@ -377,7 +419,18 @@ class Synth {
   }
   fanfare() { this.play('fanfare', 0.5, (t, b) => ([[0, 0], [4, 0.12], [7, 0.24], [12, 0.36], [11, 0.6], [12, 0.72], [16, 0.84]] as const).forEach(([s, d]) => { this.chime(b, hz(67 + s), 0.7, 0.16, t + d, 2, 1.5); this.tone(b, 'triangle', hz(55 + s), hz(55 + s), 0.3, 0.1, t + d); })); }
   /** Off across the map: a rising run of bells. */
-  voyage() { this.play('voyage', 0.5, (t, b) => [0, 4, 7, 9, 12, 16, 19, 24].forEach((s, i) => this.chime(b, hz(60 + s), 0.6, 0.12, t + 0.5 + i * 0.22, 2, 1.4))); }
+  /** Two hops, a swoop, a tune that climbs the trail with a trill where the loop is, and a landing. */
+  voyage() {
+    this.play('voyage', 0.5, (t, b) => {
+      for (const at of [0.02, 0.44]) this.tone(b, 'sine', 260, 620, 0.12, 0.12, t + at);
+      this.hiss(b, 'bandpass', 500, 3000, 0.5, 0.2, t + 0.85);
+      [0, 4, 7, 9, 12].forEach((s, i) => this.chime(b, hz(60 + s), 0.6, 0.12, t + 0.95 + i * 0.2, 2, 1.4));
+      [16, 19, 21, 24, 21, 19].forEach((s, i) => this.chime(b, hz(60 + s), 0.35, 0.08, t + 1.95 + i * 0.09, 2, 1.4));
+      [16, 14, 19, 21].forEach((s, i) => this.chime(b, hz(60 + s), 0.6, 0.12, t + 2.6 + i * 0.2, 2, 1.4));
+      [12, 16, 19, 24].forEach((s) => this.chime(b, hz(60 + s), 0.9, 0.09, t + 3.55, 2, 1.4));
+      this.tone(b, 'triangle', 180, 90, 0.12, 0.2, t + 3.55);
+    });
+  }
   over() { this.play('over', 0.5, (t, b) => [12, 9, 5, 4, 0].forEach((s, i) => this.chime(b, hz(60 + s), 0.9, 0.15, t + i * 0.2, 2, 1.2))); }
 
   // --- music ----------------------------------------------------------------
@@ -391,15 +444,82 @@ class Synth {
   tickMusic() {
     const ctx = this.ctx;
     if (!ctx || !this.track || !save.music || ctx.state !== 'running') return;
-    const song = SONGS[this.track];
-    const len = 60 / song.bpm / 4;
+    const score = SCORES[this.track], song = score ? null : SONGS[this.track as keyof typeof SONGS];
+    const len = 60 / (song?.bpm ?? score.band.bpm) / 4;
     // First note, or we fell behind (tab was asleep): restart the clock cleanly.
     if (this.nextAt < ctx.currentTime) this.nextAt = ctx.currentTime + 0.05;
     while (this.nextAt < ctx.currentTime + 0.18) {
-      this.playStep(song, this.step, this.nextAt, len);
-      this.step = (this.step + 1) % (song.chords.length * 16);
+      if (song) this.playStep(song, this.step, this.nextAt, len);
+      else this.playBand(score, this.step, this.nextAt + (this.step % 2 ? score.band.swing * len : 0), len);
+      this.step = (this.step + 1) % (song ? song.chords.length * 16 : score.length);
       this.nextAt += len;
     }
+  }
+  private playBand(s: (typeof SCORES)[string], step: number, t: number, len: number) {
+    const { key, drums } = s.band;
+    for (const p of s.parts) {
+      const n: Note | null = p.notes[step % p.notes.length];
+      if (n) for (const q of n.notes) this.voice(p.voice, hz(key + q), n.steps * len, p.vol / Math.sqrt(n.notes.length), t);
+    }
+    for (const k in drums) {
+      const bars = drums[k as Drum]!, hit = bars[(step >> 4) % bars.length][step & 15];
+      if (hit !== '.') this.drum(k as Drum, hit === 'o' ? 0.4 : 1, t);
+    }
+  }
+  /** Two slightly detuned waves through a filter that opens and closes: horns, slaps, scratches and leads. */
+  private reed(type: Wave, f: number, dur: number, vol: number, t: number, o: { from: number; peak: number; to: number; rise: number; attack: number; spread: number; q?: number; bend?: number }) {
+    const ctx = this.ctx!, filter = ctx.createBiquadFilter(), g = ctx.createGain(), end = t + dur;
+    filter.type = 'lowpass';
+    filter.Q.value = o.q ?? 1;
+    filter.frequency.setValueAtTime(o.from, t);
+    filter.frequency.linearRampToValueAtTime(o.peak, t + o.rise);
+    filter.frequency.exponentialRampToValueAtTime(o.to, Math.max(end, t + o.rise + 0.02));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + o.attack);
+    g.gain.setValueAtTime(vol, Math.max(t + o.attack, end - 0.03));
+    g.gain.linearRampToValueAtTime(0.0001, end + 0.05);
+    filter.connect(g).connect(this.musicBus);
+    for (const d of [-o.spread, o.spread]) {
+      const w = ctx.createOscillator();
+      w.type = type;
+      w.detune.value = d;
+      w.frequency.setValueAtTime(f * (o.bend ?? 1), t);
+      if (o.bend) w.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+      w.connect(filter);
+      w.start(t);
+      w.stop(end + 0.07);
+    }
+  }
+  private voice(v: Voice, f: number, dur: number, vol: number, t: number) {
+    const b = this.musicBus;
+    switch (v) {
+      case 'upright': // plucked gut: a round body and the finger leaving the string
+        this.tone(b, 'triangle', f, f * 0.995, Math.max(dur, 0.34), 0.3 * vol, t);
+        this.tone(b, 'sine', f * 2, f * 2, 0.14, 0.1 * vol, t);
+        this.hiss(b, 'bandpass', 900, 400, 0.03, 0.07 * vol, t);
+        break;
+      case 'finger': this.reed('triangle', f, Math.max(dur, 0.13), 0.066 * vol, t, { from: 500, peak: 1100, to: 300, rise: 0.01, attack: 0.004, spread: 3 }); this.tone(b, 'square', f * 2, f * 2, 0.05, 0.022 * vol, t); break;
+      case 'slap': this.reed('sawtooth', f, Math.max(dur, 0.12), 0.066 * vol, t, { from: 2400, peak: 2600, to: 220, rise: 0.004, attack: 0.003, spread: 4, q: 5 }); this.tone(b, 'sine', f, f, 0.18, 0.13 * vol, t); break;
+      case 'brass': this.reed('sawtooth', f, dur * 0.92, 0.075 * vol, t, { from: 500, peak: 3800, to: 1500, rise: 0.05, attack: 0.018, spread: 9, bend: 0.965 }); break;
+      case 'clav': this.reed('square', f, 0.06, 0.05 * vol, t, { from: 700, peak: 2800, to: 500, rise: 0.03, attack: 0.002, spread: 2, q: 6 }); break;
+      case 'lead': this.reed('sawtooth', f, dur * 0.95, 0.07 * vol, t, { from: 900, peak: 2900, to: 1300, rise: 0.07, attack: 0.012, spread: 6, q: 3, bend: 0.94 }); break;
+      case 'pad': this.reed('sawtooth', f, dur * 0.97, 0.03 * vol, t, { from: 400, peak: 1300, to: 600, rise: dur * 0.5, attack: 0.16, spread: 12 }); break;
+      case 'strings': this.reed('sawtooth', f, dur * 0.98, 0.024 * vol, t, { from: 1200, peak: 3000, to: 2200, rise: 0.2, attack: 0.12, spread: 10 }); break;
+      case 'vibes': this.chime(b, f, 0.7, 0.13 * vol, t, 4, 0.7); break;
+      case 'keys': this.chime(b, f, Math.max(dur, 0.32), 0.11 * vol, t, 1, 1.1); break;
+    }
+  }
+  private drum(d: Drum, vol: number, t: number) {
+    const b = this.musicBus;
+    if (d === 'kick') this.tone(b, 'sine', 150, 42, 0.15, 0.42 * vol, t);
+    else if (d === 'snare') { this.hiss(b, 'highpass', 1500, 2400, 0.11, 0.13 * vol, t); this.tone(b, 'triangle', 230, 140, 0.07, 0.1 * vol, t); }
+    else if (d === 'clap') for (const q of [0, 0.011, 0.024]) this.hiss(b, 'bandpass', 1500, 1200, q ? 0.09 : 0.02, 0.17 * vol, t + q);
+    else if (d === 'hat') this.hiss(b, 'highpass', 7500, 9000, 0.035, 0.05 * vol, t);
+    else if (d === 'open') this.hiss(b, 'highpass', 6500, 8000, 0.2, 0.06 * vol, t);
+    else if (d === 'ride') { this.hiss(b, 'highpass', 6800, 8200, 0.24, 0.035 * vol, t); this.chime(b, 3100, 0.12, 0.014 * vol, t, 1.41, 2); }
+    else if (d === 'tamb') { this.hiss(b, 'highpass', 9000, 10500, 0.05, 0.055 * vol, t); this.tone(b, 'triangle', 6200, 6100, 0.03, 0.01 * vol, t); }
+    else if (d === 'brush') this.hiss(b, 'bandpass', 2600, 3400, 0.13, 0.025 * vol, t);
+    else this.tone(b, 'sine', 210, 90, 0.16, 0.26 * vol, t);
   }
   private playStep(s: Song, step: number, t: number, len: number) {
     const bar = step >> 4, i = step & 15, b = this.musicBus, root = s.chords[bar];

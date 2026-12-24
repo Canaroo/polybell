@@ -62,8 +62,12 @@ export const TUNING = {
    * upgrades, 1 cancels them out. `mercy` is the same for a weakened ship.
    * `enemies` is the extra health sturdy enemies get per extra ship's worth of
    * guns, and `burst` caps the Flow State's screen clear at this share of a boss.
+   * `load` is how much thicker, faster-firing and sturdier waves get for a ship
+   * carrying `full` power levels beyond the usual (0.1 = 10%), sliding up from
+   * nothing. `flow` is the share of its health one Flow State can take off a
+   * boss or a mid-boss at full strength; past that it takes only `after` of it.
    */
-  match: { bosses: 0.7, mercy: 0.5, enemies: 0.3, burst: 0.2 },
+  match: { bosses: 0.7, mercy: 0.5, enemies: 0.3, burst: 0.2, load: 0.1, full: 14, flow: { boss: 0.28, mini: 0.42, after: 0.08 } },
   /** Gates: width of the gap on the first stage, how much it narrows each stage, and its least. */
   gates: { width: 142, narrows: 5, least: 104 },
   /** Seconds between a wounded boss's last-stand attacks. */
@@ -74,7 +78,7 @@ export const TUNING = {
    * Hearts do one thing: fill the Flow State. Enemies worth `from` points or more
    * drop one, and `fill` of them make a full meter. None drop while it is full.
    */
-  heart: { fill: 16, from: 200, midBoss: 5, flight: 0.45 },
+  heart: { fill: 16, from: 200, midBoss: 5, flight: 0.62 },
   /**
    * The Flow State: a screen clear, then `time` seconds in which nothing hurts
    * and anything within `reach` pops. A boss inside the glow loses `grind` a
@@ -91,6 +95,8 @@ export const TUNING = {
   ].map((s) => s.map((n) => n * 1000)),
   /** Points for finishing a stage: each ship still flying, and never losing one. */
   finish: { ship: 5000, noLoss: 25000 },
+  /** Points for the first hello from Crouton on each flight. */
+  cat: 2500,
   /** Points for each enemy shot the Flow State's screen clear wipes out. */
   sweep: 50,
   /** Score needed for each extra ship, then one more every `every`. */

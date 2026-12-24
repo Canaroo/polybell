@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.7.0 --no-git-tag-version` before building.
+`npm version 1.8.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -73,11 +73,12 @@ on its badge, plus 5,000 points that grow to 25,000 for each further one in the 
 
 ## Hearts and the Flow State
 
-Neon blue hearts do one thing: fill the Flow State meter at the bottom left. Tougher enemies drop
+Neon blue hearts do one thing: fill the Flow State meter at the bottom left. Each one you catch arcs over to it on a ribbon and lands with a pop. Tougher enemies drop
 them, and 16 fill it. The first time it is ready, the game slows a little and a paper tag points at the button; after
 that it never interrupts. Use it at once or save it. It clears the screen, paying 50 points for every shot it wipes out, and then for
 5.75 seconds nothing can hurt you and anything your glow touches pops. A folded paper frame pulses with your
-multiplier around the screen. A shrinking ring shows the time left.
+multiplier around the screen. A shrinking ring shows the time left. One Flow State takes a big bite out of a boss
+(around a third of its health, or half for a mid-boss), never the whole thing.
 
 ## The ghost partner
 
@@ -109,7 +110,7 @@ then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their st
 The other cities do too: New York has the Hot Dog Cart and the Pigeon King, Detroit the Robot Arm and the
 Muscle Car, and Los Angeles the Movie Camera and the Hollywood Diva.
 
-Every other stage has a mid-boss, a boss, and one new enemy that arrives alone with its name and a tip, then
+Every other stage has a mid-boss, a boss, and one new enemy that arrives alone, then
 returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
 Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the title
 screen. Boss Rush opens after stage 5, and finishing stage 14 starts a faster loop.
@@ -119,9 +120,12 @@ Everything adds up: enemies, bells, overdrives, Flow States, ships left, and los
 
 Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
 sides or behind with an arrow to warn you, and the scenery itself pinches in, leaving one gap to thread: canyon cliffs in El Paso, scaffolding in New York,
-steel beams in Detroit. Bright edges show exactly what is solid.
+palm trees in Los Angeles. Every stage has its own shapes, and the same bright edge shows exactly what is solid.
 
-A boss's name and health sit on a card along the bottom of the screen.
+Between stages, and when starting from the title, the ship flies the map to the next one. Tap to skip.
+
+Each boss gets an entrance with scenery from its own stage: the full show the first time you meet it, a short one
+after that. Its name card then slides down to become the health bar at the bottom of the screen.
 
 Bosses match your power: a loaded ship still beats them sooner, but never in seconds. When one is
 nearly beaten it makes a **last stand**, an extra attack it hasn't used before.
@@ -129,8 +133,16 @@ nearly beaten it makes a **last stand**, an extra attack it hasn't used before.
 Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
 score, or restart the whole stage.
 
+Waves come a little faster and tougher enemies last a little longer the more power levels you carry, up to 10%. Lose a
+power and it eases off.
+
 You start with 3 ships and earn more by score. When you're hit you lose one power level, which
 floats out as a bell you can win back.
+
+## Crouton
+
+A grey and white tabby lives in the background of every stage. Fly close and she looks up and meows, for a small bonus
+once a flight. Each stage where you have found her gets a paw print on the title screen.
 
 ## The Screening Room
 
@@ -144,11 +156,16 @@ and watched again from the Screening Room on the title screen.
 | `src/config.ts` | **Every balance number worth tweaking after a playtest** |
 | `src/course.ts` | The running order: each stage's name, direction, look and music |
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
-| `src/foes.ts` | The headline enemies and their name cards |
+| `src/foes.ts` | The headline enemies |
+| `src/crouton.ts` | The cat: her coat, her poses, and her places in every stage |
+| `src/theatre.ts` | Boss entrances |
+| `src/regalia.ts` | The rosette behind each boss, and the splits that open in it |
+| `src/placard.ts` | The die-cut card behind every message |
+| `src/bands.ts` | The music for New York, Detroit and Los Angeles, written out in parts |
 | `src/locals.ts`, `src/desert.ts`, `src/paso.ts` | El Paso: its enemies, its two bosses, its scenery |
 | `src/newyork.ts`, `src/losangeles.ts`, `src/lands.ts` | City scenery (Detroit is with the other top-down stages) |
 | `src/citizens.ts`, `src/citybosses.ts` | The three cities' enemies and bosses |
-| `src/walls.ts` | The themed obstacles for every stage, and how thick they are |
+| `src/walls.ts` | The obstacles for every stage: one outline each, used for both drawing and collisions |
 | `src/intro.ts` | The Marfa scene |
 | `src/spirit.ts` | Hearts, the Flow State's glow, the ghost partner, the flying piggy and the rocket |
 | `src/badges.ts` | The power badges at the top of the screen |
@@ -186,7 +203,7 @@ and watched again from the Screening Room on the title screen.
 - **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.
 - **Shots from the ground climb first.** Small and dim, they can't hurt you; at full size they can.
-- **Damage shows on the body.** Big enemies and bosses pale and crack below 50% health, and flicker below 20%.
+- **Damage shows on the body.** Big enemies crack below 50% health and flicker below 20%. Bosses split open at 75%, 48% and 22%.
 - **Sideways stages keep the same promises.** Ground targets stand on dark plinths, and flyers cast shade on the ground line.
 - **The HUD stays in the top band**, where the ship can't fly.
 

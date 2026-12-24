@@ -9,8 +9,9 @@ import {
   type G, type Palette,
 } from './draw';
 import { text, textWidth } from './font';
+import { notice, placard } from './placard';
 import { Grid } from './grid';
-import { CARDS, FOES, type Foe } from './foes';
+import { FOES, type Foe } from './foes';
 import { addGate, blocked, drawGates, follow, updateGates, type Gate, type March } from './moves';
 import { buzz } from './haptics';
 import type { Input } from './input';
@@ -23,7 +24,7 @@ export const W = 600;
 /** Speed of the ground plane; ground targets and scenery ride on it. */
 export const GROUND = 55;
 /** Room kept clear along the bottom for a boss's health while it is on screen. */
-export const BOSS_BAR = 54;
+export const BOSS_BAR = 76;
 export const START_LIVES = 3;
 const BOMB_REACH = 190;
 
@@ -1222,8 +1223,28 @@ export class Player {
   /** Bomb sight, lying on the ground plane ahead of the ship. */
   drawReticle(g: G, w: World) {
     if (this.dead > 0) return;
+    if (this.lock) {
+      // A dotted line from ship to target: bombs are going there, whatever the guns are doing.
+      const dx = this.aimX - this.x, dy = this.aimY - this.y, d = Math.hypot(dx, dy), a = 34 / d, b = 1 - 46 / d;
+      if (b > a) {
+        g.save();
+        g.setLineDash([3, 13]);
+        g.lineDashOffset = -w.time * 60;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(this.x + dx * a, this.y + dy * a);
+        g.lineTo(this.x + dx * b, this.y + dy * b);
+        for (const [col, lw, q] of [['#140c30', 8, 0.55], [C.lemon, 4, 0.85]] as const) {
+          g.strokeStyle = col;
+          g.lineWidth = lw;
+          g.globalAlpha = q;
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
     const lock = this.lock !== null, snap = lock ? Math.max(0, 1 - this.lockT * 5) : 0;
-    const r = (lock ? 31 : 19) * (1 + Math.sin(w.time * (lock ? 12 : 5)) * 0.07 + snap * 0.7);
+    const r = (lock ? Math.max(33, DEFS[this.lock!.kind].r + 15) : 19) * (1 + Math.sin(w.time * (lock ? 12 : 5)) * 0.06 + snap * 0.9);
     const p = new Path2D();
     if (lock) {
       // Locked: four corner brackets, square like the targets they frame.
@@ -1244,13 +1265,34 @@ export class Player {
     g.save();
     g.translate(this.aimX, this.aimY);
     g.lineCap = g.lineJoin = 'round';
+    if (lock) {
+      // Four teeth point in at it, so the shape alone says "this one".
+      for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const a = r * 1.22, b = r * 0.94;
+        p.moveTo(x * a + y * 7, y * a + x * 7);
+        p.lineTo(x * b, y * b);
+        p.lineTo(x * a - y * 7, y * a - x * 7);
+      }
+      // A soft pool of light under it, then dark, gold and white, each inside the last.
+      g.fillStyle = C.lemon;
+      g.globalAlpha = 0.2 + snap * 0.4;
+      g.fillRect(-r, -r, r * 2, r * 2);
+      for (const [col, lw, a] of [[C.lemon, 19, 0.22], ['#140c30', 13, 0.95], [C.lemon, 7.4, 1], ['#fffbe0', 2.2, 1]] as const) {
+        g.strokeStyle = col;
+        g.globalAlpha = a;
+        g.lineWidth = lw;
+        g.stroke(p);
+      }
+      g.restore();
+      return;
+    }
     g.strokeStyle = '#140c30';
-    g.globalAlpha = lock ? 0.8 : 0.5;
+    g.globalAlpha = 0.5;
     g.lineWidth = 6.5;
     g.stroke(p);
-    g.strokeStyle = lock ? C.lemon : C.mint;
-    g.globalAlpha = lock ? 1 : 0.8;
-    g.lineWidth = lock ? 3.4 : 2.4;
+    g.strokeStyle = C.mint;
+    g.globalAlpha = 0.8;
+    g.lineWidth = 2.4;
     g.stroke(p);
     g.restore();
   }
@@ -1366,6 +1408,8 @@ export class World {
   /** Hearts caught this run, and where on screen the Flow State meter sits. */
   heartCount = 0;
   meter = { x: 60, y: 740 };
+  /** Fades from 1 as a heart lands in the meter. */
+  fed = 0;
   /** This stage's wave enemies: how many came, and how many were defeated. */
   waveSize = 0;
   waveDown = 0;
@@ -1391,12 +1435,12 @@ export class World {
   banners: { title: string; sub: string; color: string; t: number }[] = [];
   /** Walls with a gap to fly through. */
   gates: Gate[] = [];
+  /** Crouton has said hello on this flight. */
+  private petted = false;
   /** The latest burst of points, for the counter in the corner. */
   scored = { n: 0, t: 9 };
   /** Fades from 1 after losing a ship: the red edge around the screen. */
   hit = 0;
-  /** Name card of an enemy making its debut. */
-  card: { kind: Kind; name: string; tip: string; t: number } | null = null;
   shipsLost = 0;
   /** Counts single aimed shots, to turn some into fans. */
   private singles = 0;
@@ -1484,6 +1528,7 @@ export class World {
     bakeWalls(look, turning(look, loop), side);
     this.clear();
     this.kills = this.waveSize = this.waveDown = 0;
+    this.petted = false;
     this.shipsLost = this.bellPoints = this.stars = this.maxed = 0;
     this.scoreFrom = this.score;
     this.player.reset(this);
@@ -1510,7 +1555,6 @@ export class World {
     this.scars = [];
     this.boss = null;
     this.banners = [];
-    this.card = null;
     this.hit = 0;
     this.player.over.fill(0);
     this.chain = this.yellows = 0;
@@ -1532,7 +1576,7 @@ export class World {
   spawn(kind: Kind, x: number, y = -40): Enemy {
     const d = DEFS[kind];
     // Small fry never change; anything sturdy keeps pace with your guns.
-    const hp = d.hp < 3 ? d.hp : d.hp * (1 + Math.max(0, this.firepower - 1) * TUNING.match.enemies);
+    const hp = d.hp < 3 ? d.hp : d.hp * (1 + Math.max(0, this.firepower - 1) * TUNING.match.enemies) * (1 + this.load * TUNING.match.load);
     const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp, max: hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false, wave: false, guarded: false };
     if (kind === 'plane') Object.assign(e, { vx: Math.PI / 2, vy: 235 * lerp(1, this.speedMul, 0.5), a: x < W / 2 ? -1 : 1, cd: rand(1.4, 0.7) });
     if (kind === 'puff') Object.assign(e, { a: rand(240, 130), b: clamp(x, 80, W - 80) });
@@ -1558,11 +1602,8 @@ export class World {
     this.enemies.push(e);
     return e;
   }
-  /** A headline enemy's first appearance: alone, with its name and its trick. */
+  /** A headline enemy's first appearance: alone, so its trick can be found out in peace. */
   debut(kind: Foe, across: number) {
-    const [name, tip] = CARDS[kind]!;
-    this.card = { kind, name, tip, t: 0 };
-    audio.card();
     return this.enter(kind, across);
   }
   /** Side view: `across` picks a height, and the thing enters from the right. */
@@ -1677,6 +1718,16 @@ export class World {
     if (!this.calm.matches) this.shake = Math.max(this.shake, this.quiet ? n * 0.7 : Math.min(5, n * 0.45));
   }
 
+  /**
+   * How much stronger than a plain ship you are, 0-1, counting every power you
+   * carry. Waves come a little thicker and sturdier as it rises, and ease off
+   * again the moment a power is lost.
+   */
+  get load() {
+    const { spread, options, charms, ghost } = this.player, kit = loadout(this.stage);
+    const all = spread + options + charms.reduce((a, b) => a + b, 0) + (ghost ? 3 : 0) - kit.spread - kit.options - kit.charms[0];
+    return clamp(all / TUNING.match.full, 0, 1);
+  }
   /** Points earned since this stage (or its checkpoint) began. */
   get stagePoints() {
     return this.score - this.scoreFrom;
@@ -1743,10 +1794,12 @@ export class World {
   /** Clears the screen, then lets you fly through anything for a few seconds. */
   enterFlow() {
     const p = this.player, { damage, bossDamage, time } = TUNING.flow;
-    if (this.charge < 1 || p.dead > 0 || this.quiet) return;
+    // Never wasted on a boss that is still making its entrance.
+    if (this.charge < 1 || p.dead > 0 || this.quiet || (this.boss && !this.boss.fighting)) return;
     this.charge = 0;
     this.flowDue = false;
     p.flow = time;
+    this.boss?.braced();
     // Everything it wipes out pays, so a well-timed one is worth having.
     if (this.orbs.n) this.addScore(this.orbs.n * TUNING.sweep);
     this.shock(p.x, p.y, 1500, C.white);
@@ -1880,6 +1933,25 @@ export class World {
     audio.ghost();
     buzz(TUNING.haptics.bell);
   }
+  /** Flying close to Crouton makes her look up. The first hello of a flight pays a little; the first ever in a stage is remembered. */
+  private updateCat() {
+    const p = this.player;
+    if (this.quiet || p.dead > 0) return;
+    const at = this.scenery.greet(p.x, p.y);
+    if (!at) return;
+    audio.meow();
+    buzz(TUNING.haptics.bell);
+    const bit = 1 << this.stage, first = !(save.cat & bit), paid = this.petted;
+    this.petted = true;
+    if (first) {
+      save.cat |= bit;
+      persist();
+    }
+    if (paid) return this.pop(at.x, at.y - 62, 'MEOW!', '#ffd9e4', 15);
+    this.addScore(TUNING.cat);
+    this.pop(at.x, at.y - 62, `MEOW! +${fmt(TUNING.cat)}`, '#ffd9e4', 15);
+    if (first) this.banner('YOU FOUND CROUTON!', `${[...save.cat.toString(2)].filter((b) => b === '1').length} OF ${COURSE.length} STAGES`, '#ffd9e4');
+  }
   /** Whatever the glow touches: shots fizzle, enemies pop, and a boss takes steady damage. */
   private updateFlow(dt: number) {
     const p = this.player, { reach, grind } = TUNING.flow;
@@ -1969,7 +2041,7 @@ export class World {
     this.time += dt;
     this.scored.t += dt;
     this.hit = Math.max(0, this.hit - dt * 1.1);
-    if (this.card && (this.card.t += dt) > 4) this.card = null;
+    this.fed = Math.max(0, this.fed - dt * 2.6);
     if (this.banners.length && (this.banners[0].t += dt) > (this.banners.length > 1 ? 0.95 : 1.7)) this.banners.shift();
     this.shake = Math.max(0, this.shake - dt * 26);
     const scroll = this.scrollSpeed;
@@ -1998,6 +2070,7 @@ export class World {
     this.updateHearts(dt);
     this.updateSpirit(dt);
     this.updateFlow(dt);
+    this.updateCat();
     this.updateOrbs(dt);
     this.updateLasers(dt);
     this.updateFx(dt);
@@ -2019,7 +2092,7 @@ export class World {
       const { cd } = e;
       if (e.march) follow(e, dt, this);
       else d.update(e, dt, this);
-      if (e.cd > cd && e.cd < 50) e.cd = e.t + (e.cd - e.t) * TUNING.difficulty.reload;
+      if (e.cd > cd && e.cd < 50) e.cd = e.t + ((e.cd - e.t) * TUNING.difficulty.reload) / (1 + this.load * TUNING.match.load);
       this.fromGround = false;
       const inside = e.x > -30 && e.x < W + 30 && e.y > -30 && e.y < this.H + 30;
       if (inside) e.seen = true;
@@ -2223,6 +2296,7 @@ export class World {
         m.fly += dt / flight;
         if (m.fly < 1) return true;
         this.addCharge((twice ? 2 : 1) / fill);
+        this.fed = 1;
         audio.heart(this.charge);
         return false;
       }
@@ -2246,6 +2320,7 @@ export class World {
       if (p.dead <= 0 && d < 34) {
         this.heartCount++;
         m.fly = 0.001;
+        this.bit(m.x, m.y, 0, 0, FLOW, 0.28, 30, 3);
         return true;
       }
       return m.y < this.H + 20 && m.x > -15;
@@ -2330,7 +2405,7 @@ export class World {
     for (const s of this.waves) s.r += (s.max - s.r) * dt * 5 + 90 * dt;
     this.waves = this.waves.filter((s) => s.r < s.max);
     for (const q of this.popups) q.t += dt;
-    this.popups = this.popups.filter((q) => q.t < 0.95);
+    this.popups = this.popups.filter((q) => q.t < 1.15);
   }
 
   // --- drawing ---
@@ -2363,6 +2438,7 @@ export class World {
       this.drawShadows(g);
       this.scenery.drawSky(g, this.H, this.busy);
     }
+    this.boss?.drawBack(g, this);
     // 3. Effects and the player's own fire: see-through, never in the way
     this.drawWaves(g);
     this.drawBits(g);
@@ -2390,7 +2466,7 @@ export class World {
       g.translate(this.spirit.x, this.spirit.y + Math.sin(this.spirit.t * 3) * 6);
       drawSpirit(g, this.time);
       g.restore();
-      text(g, 'GHOST PARTNER', clamp(this.spirit.x, 90, W - 90), this.spirit.y + 56, 14, C.white, { align: 'center' });
+      notice(g, clamp(this.spirit.x, 110, W - 110), this.spirit.y + 64, [{ s: 'GHOST PARTNER', size: 14, color: C.white }]);
     }
     // 5. The player
     this.player.draw(g, this);
@@ -2400,6 +2476,7 @@ export class World {
     this.drawLasers(g);
     this.drawOrbs(g, false);
     this.player.drawCore(g, this);
+    this.drawFed(g);
     for (const m of this.hearts) if (m.fly) this.drawHeart(g, m);
     g.restore();
   }
@@ -2468,12 +2545,7 @@ export class World {
     if (!b) return;
     const y = this.H * 0.27, k = b.t < 0.14 ? 0.6 + b.t * 3.2 : b.t < 0.24 ? 1.05 : 1;
     const alpha = clamp(Math.min(b.t * 14, (1.7 - b.t) * 4), 0, 1);
-    g.save();
-    g.translate(W / 2, y);
-    g.scale(k, k);
-    text(g, b.title, 0, 0, Math.min(26, (26 * (W - 50)) / textWidth(b.title, 26)), b.color, { align: 'center', alpha, weight: 1.25 });
-    text(g, b.sub, 0, 38, 20, C.white, { align: 'center', alpha, weight: 1.15 });
-    g.restore();
+    notice(g, W / 2, y + 22, [{ s: b.title, size: 26, color: b.color, weight: 1.3 }, { s: b.sub, size: 18, color: C.white }], { alpha, scale: k, tilt: -0.012, max: W - 50, min: 240 });
   }
   /** Lime threads from a maestro to everyone it protects. */
   private drawGuard(g: G) {
@@ -2502,25 +2574,14 @@ export class World {
     }
     g.restore();
   }
-  /** One enemy drawn on its own, for its name card. */
-  portrait(g: G, kind: Kind, x: number, y: number) {
-    const e = { ...this.spawnless(kind), t: 0.3 + (this.time % 0.8) };
-    g.save();
-    g.translate(x, y);
-    g.scale(0.8, 0.8);
-    g.beginPath();
-    g.rect(-48, -48, 96, 96);
-    g.clip();
-    DEFS[kind].draw(g, e, this);
-    g.restore();
-  }
-  private spawnless(kind: Kind): Enemy {
-    return { kind, x: 0, y: 0, vx: 0, vy: 0, hp: 1, max: 1, t: 0, a: 0, b: 0, cd: 9, flash: 0, sq: 0, seen: true, wave: false, guarded: false };
-  }
   private drawPopups(g: G) {
     for (const q of this.popups) {
       const s = q.size * (q.t < 0.12 ? 0.5 + q.t * 5 : 1);
-      text(g, q.s, q.x, q.y - q.t * 34 - s / 2, s, q.color, { align: 'center', alpha: clamp((0.75 - q.t) * 4, 0, 0.8) });
+      // Words get a card; plain points stay light, because there are so many of them.
+      if (/[A-Z]/.test(q.s)) {
+        const w = Math.min(560, textWidth(q.s, q.size) + 60);
+        notice(g, clamp(q.x, w / 2 + 8, W - w / 2 - 8), q.y - q.t * 26, [{ s: q.s, size: q.size, color: q.color }], { alpha: clamp((1.15 - q.t) * 6, 0, 1), scale: s / q.size, tilt: -0.02 });
+      } else text(g, q.s, q.x, q.y - q.t * 34 - s / 2, s, q.color, { align: 'center', alpha: clamp((0.75 - q.t) * 4, 0, 0.8) });
     }
   }
   /** The name of the bell just caught, riding along with the ship. */
@@ -2536,13 +2597,9 @@ export class World {
     const k = age < 0.1 ? 0.6 + age * 4 : 1;
     g.scale(k, k);
     g.globalAlpha = clamp((1.4 - age) * 5, 0, 1);
-    g.fillStyle = 'rgba(16,9,40,0.86)';
-    g.strokeStyle = color;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.roundRect(-w / 2, -17, w, 48, 14);
-    g.fill();
-    g.stroke();
+    g.translate(0, 7);
+    placard(g, w, 48, '#241452', color);
+    g.translate(0, -7);
     // The same three bars as the badge at the top.
     const n = p.level(tag.kind), each = (w - 32) / TOP;
     for (let i = 0; i < TOP; i++) {
@@ -2651,21 +2708,70 @@ export class World {
   /** Crackling blue hearts: cool and never round, so they can't be mistaken for bullets. */
   private drawHeart(g: G, m: Heart) {
     if (!m.fly && m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
-    const k = m.fly * m.fly;
+    if (m.fly) return this.drawDelivery(g, m);
     g.save();
-    g.translate(lerp(m.x, this.meter.x, k), lerp(m.y, this.meter.y, k) - Math.sin(m.fly * Math.PI) * 40);
-    if (!m.fly) {
-      // A pulsing glow says "come and get me".
-      g.fillStyle = FLOW;
-      g.globalAlpha = 0.24 + Math.sin(m.t * 8) * 0.08;
-      g.beginPath();
-      g.arc(0, 0, 32, 0, TAU);
-      g.fill();
-      g.globalAlpha = 1;
+    g.translate(m.x, m.y);
+    // A pulsing glow says "come and get me".
+    g.fillStyle = FLOW;
+    g.globalAlpha = 0.24 + Math.sin(m.t * 8) * 0.08;
+    g.beginPath();
+    g.arc(0, 0, 32, 0, TAU);
+    g.fill();
+    g.globalAlpha = 1;
+    g.rotate(Math.sin(m.t * 3) * 0.12);
+    drawHeart(g, m.t);
+    g.restore();
+  }
+  /**
+   * A caught heart on its way to the meter. It hangs for a beat, then the meter
+   * pulls it in along one clean curve with a bright ribbon behind it, so there
+   * is no doubt about what it is filling.
+   */
+  private drawDelivery(g: G, m: Heart) {
+    const { x, y } = this.meter, dx = x - m.x, dy = y - m.y, bow = m.x < x + 90 ? 0.3 : -0.3;
+    const cx = m.x + dx * 0.3 - dy * bow, cy = m.y + dy * 0.3 + dx * bow - 50, ease = (f: number) => clamp(f, 0, 1) ** 1.6;
+    const at = (f: number) => { const k = ease(f), q = 1 - k; return [q * q * m.x + 2 * q * k * cx + k * k * x, q * q * m.y + 2 * q * k * cy + k * k * y]; };
+    g.save();
+    g.lineCap = 'round';
+    for (const [col, wide, a] of [['#0d0524', 15, 0.5], [FLOW, 9, 0.9], ['#ffffff', 3.4, 1]] as const) {
+      g.strokeStyle = col;
+      for (let i = 0; i < 9; i++) {
+        const [x0, y0] = at(m.fly - (i + 1) * 0.034), [x1, y1] = at(m.fly - i * 0.034), k = 1 - i / 9;
+        g.globalAlpha = a * k;
+        g.lineWidth = wide * k;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+        g.stroke();
+      }
     }
-    g.rotate(m.fly ? 0 : Math.sin(m.t * 3) * 0.12);
-    if (m.fly) g.scale(0.8, 0.8);
-    drawHeart(g, m.t, !m.fly);
+    g.globalAlpha = 1;
+    g.translate(...(at(m.fly) as [number, number]));
+    const s = m.fly < 0.3 ? 1 + Math.sin((m.fly / 0.3) * Math.PI) * 0.45 : 1 - (m.fly - 0.3) * 0.3;
+    g.scale(s, s);
+    drawHeart(g, m.t, false);
+    g.restore();
+  }
+  /** The meter's answer when a heart lands: two rings and eight little rays. */
+  private drawFed(g: G) {
+    if (this.fed <= 0) return;
+    const k = 1 - this.fed, out = 1 - (1 - k) ** 3;
+    g.save();
+    g.translate(this.meter.x, this.meter.y);
+    g.lineCap = 'round';
+    for (const [col, w] of [['#0d0524', 9], [FLOW, 5.5], ['#ffffff', 2]] as const) {
+      g.strokeStyle = col;
+      g.lineWidth = w * (1 - k * 0.6);
+      g.globalAlpha = Math.min(1, this.fed * 1.8);
+      g.beginPath();
+      g.arc(0, 0, 50 + out * 26, 0, TAU);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + 0.2;
+        g.moveTo(Math.cos(a) * (62 + out * 26), Math.sin(a) * (62 + out * 26));
+        g.lineTo(Math.cos(a) * (68 + out * 38), Math.sin(a) * (68 + out * 38));
+      }
+      g.stroke();
+    }
     g.restore();
   }
   /** A dark, bolted-down pad under each ground target: square corners mean "bomb me". */

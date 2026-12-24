@@ -2,6 +2,7 @@ import { TUNING } from './config';
 import { turning } from './course';
 import { clamp, mix, poly, type G } from './draw';
 import { LANDS, SECTION, Plot, type Prop } from './lands';
+import { Crouton } from './crouton';
 import { Cut, puffs, seeded } from './paper';
 import { losangeles } from './losangeles';
 import { newyork } from './newyork';
@@ -105,7 +106,20 @@ export class Scenery {
   private drift = 0;
   private time = 0;
 
+  /** The cat, and where on the ground she is when seen from above. */
+  private readonly crouton = new Crouton();
+  private haunts = new Map<number, [number, number]>();
+  /** Is she near this point? Says where, the first time she notices. */
+  greet(x: number, y: number) {
+    return this.crouton.greet(x, y, this.time, this.side ? 150 : 105);
+  }
+  private drawCat(g: G, k: number, m: Mood, where: (i: number) => [number, number] | null) {
+    this.crouton.draw(g, this.look, this.time, where, (as) => this.shaded(this.actor(as, k), { ...m, wash: m.wash * 0.75 }));
+  }
+
   bake(look: number, loop: number, side: boolean) {
+    this.crouton.reset();
+    this.haunts.clear();
     this.look = look;
     this.loop = turning(look, loop);
     this.side = side;
@@ -325,6 +339,7 @@ export class Scenery {
     g.drawImage(this.sky, -SPARE, -SPARE, this.sky.width / k, this.sky.height / k);
     for (let i = 0; i < set.layers.length - 1; i++) this.drawLayer(g, i, floor, top, k, m);
     if (this.look === 11) this.pigeons(g, floor, k);
+    this.drawCat(g, k, m, (i) => { const x = W + 120 + Crouton.at(i, this.far) - this.travel; return x > -120 && x < W + 120 ? [x, floor] : null; });
     this.work(this.tiles.flatMap((t) => [...t.values()]));
   }
   drawFloor(g: G, floor: number, H: number) {
@@ -360,7 +375,16 @@ export class Scenery {
     let got = this.sections.get(s);
     if (!got) {
       const land = LANDS[this.look], z = this.zone((s + 0.4) * SECTION), r = seeded(this.look * 97 + s * 13 + 11), plot = new Plot(new Cut(canvas(1, 1, 1)[1], 1, r, this.loop), land, z, s);
-      if (s >= 0) land.lay(plot, z, s);
+      if (s >= 0) {
+        land.lay(plot, z, s);
+        // Crouton takes whatever room is left.
+        for (let i = 0; i < Crouton.count; i++) {
+          const up = Crouton.at(i, this.far) + this.tall + 100;
+          if (Math.floor(up / SECTION) !== s) continue;
+          const [x, y] = plot.roomy((s + 1) * SECTION - up, 66);
+          this.haunts.set(i, [x, y - (s + 1) * SECTION]);
+        }
+      }
       if (land.path && land.gate && s > 0 && z !== this.zone((s - 0.6) * SECTION)) plot.gateway(land.gate[z - 1]);
       got = { props: plot.out, live: plot.live };
       this.sections.set(s, got);
@@ -429,6 +453,7 @@ export class Scenery {
       const at = live.y + down;
       if (shown(at, live.reach + (live.roam ?? 0))) this.act(g, live, this.shaded(this.actor(live.as ?? live, k), m), live.x, at);
     }
+    this.drawCat(g, k, m, (i) => { const q = this.haunts.get(i); return q && shown(q[1] + down, 120) ? [q[0], q[1] + down] : null; });
     for (const s of this.sections.keys()) if ((s + 3) * SECTION < this.travel) this.sections.delete(s);
     this.work(this.strips.values());
   }

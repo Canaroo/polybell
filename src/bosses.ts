@@ -2,7 +2,8 @@ import { audio } from './audio';
 import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, setRich, setTint, type G } from './draw';
 import { INK, bulbs, fill, line, ring, rosette, shine, stitch, studs } from './trims';
 import { TUNING } from './config';
-import { W, chargeRing, drawCracks, fmt, heat, woundOf, woundTint, type World } from './entities';
+import { W, chargeRing, fmt, heat, woundTint, type World } from './entities';
+import { drawMedal, drawSplits, ruin, splits } from './regalia';
 import { buzz } from './haptics';
 import { ENCORES, type Encore } from './moves';
 
@@ -20,6 +21,7 @@ export abstract class Boss {
   max: number;
   gone = false;
   dying = 0;
+  hold = 0;
   protected flash = 0;
   protected home = 175;
   /** Mid-bosses arrive and leave quickly, and the stage carries on after them. */
@@ -41,9 +43,19 @@ export abstract class Boss {
   /** Seconds left on the "new phase" flare. */
   private flare = 0;
   private enraged = false;
+  /** Where it splits as it is worn down, worked out from its own shape at the first one. */
+  private splits: ReturnType<typeof splits> | null = null;
+  /** How badly split it was a moment ago. */
+  private worn = 0;
+  /** Health the Flow State under way has taken off already. */
+  private bitten = 0;
 
   constructor(hp: number, protected loop: number, growth = 0.35) {
     this.hp = this.max = Math.round(hp * (1 + loop * growth));
+  }
+  /** A Flow State begins: it gets one fresh helping of damage. */
+  braced() {
+    this.bitten = 0;
   }
   protected abstract fight(dt: number, w: World): void;
   protected abstract paint(g: G, w: World): void;
@@ -93,7 +105,14 @@ export abstract class Boss {
   /** `raw` damage ignores how well armed you are. */
   damage(n: number, w: World, raw = false) {
     if (!this.fighting) return;
-    this.hp -= raw ? n : n / w.toughness;
+    let hit = raw ? n : n / w.toughness;
+    if (w.player.flow > 0) {
+      // One Flow State takes a good bite out of it, never the whole thing.
+      const { boss, mini, after } = TUNING.match.flow, full = Math.min(hit, Math.max(0, this.max * (this.mini ? mini : boss) - this.bitten));
+      this.bitten += full;
+      hit = full + (hit - full) * after;
+    }
+    this.hp -= hit;
     this.flash = 0.05;
     audio.bossHit();
     if (this.hp > 0) return;
@@ -117,6 +136,12 @@ export abstract class Boss {
   }
 
   update(dt: number, w: World) {
+    // Waiting in the wings while its entrance is staged.
+    if (this.hold > 0) {
+      this.hold -= dt;
+      if (w.side) this.x = W + 200;
+      return;
+    }
     this.t += dt;
     this.flash -= dt;
     if (this.dying) return this.die(dt, w);
@@ -138,6 +163,12 @@ export abstract class Boss {
     }
     this.fight(dt, w);
     if (this.rage > this.encoreAt) this.lastStand(dt, w);
+    const worn = ruin(this.hp / this.max);
+    if (worn > this.worn) {
+      w.burst(this.x, this.y, C.white, 26, 420);
+      audio.shatter(4);
+    }
+    this.worn = worn;
     this.flare -= dt;
     if (!this.enraged && this.rage > this.angerAt) {
       this.enraged = true;
@@ -219,14 +250,21 @@ export abstract class Boss {
     }
     if (this.dying > 3.1) this.gone = true;
   }
+  /** Its rosette, far behind everything that matters: it opens as the boss arrives, and folds away when it falls. */
+  drawBack(g: G, w: World) {
+    g.save();
+    g.translate(this.x, this.y);
+    drawMedal(g, this.name, this.mini, Math.min(2, g.getTransform().a), w.loop, this.t, this.dying ? 1 - this.dying / 1.2 : Math.min(1, Math.max(0, this.t - this.intro * 0.45) / 0.5));
+    g.restore();
+  }
   draw(g: G, w: World) {
     if (this.dying > 1.8) return;
     g.save();
     g.translate(this.x, this.y);
     setFlash(this.dying ? (Math.sin(this.dying * 40) > 0.4 ? 0.8 : 0) : this.flash > 0 ? 0.3 : 0);
     if (this.dying) g.scale(1 + this.dying * 0.12, 1 + this.dying * 0.12);
-    const wound = this.dying ? 0 : woundOf(this.hp / this.max);
-    if (wound) heat(woundTint(wound, this.t) * 0.7);
+    const wound = this.dying ? 3 : ruin(this.hp / this.max);
+    if (wound > 1 && !this.dying) heat(woundTint(wound - 1, this.t) * 0.7);
     g.save();
     setRich(true);
     this.paint(g, w);
@@ -234,7 +272,7 @@ export abstract class Boss {
     g.restore();
     setTint('', 0);
     setFlash(0);
-    if (wound) drawCracks(g, 50, wound);
+    if (wound) drawSplits(g, (this.splits ??= splits((x, y) => this.shape(this.x + x, this.y + y) !== 0)), wound, this.t);
     g.restore();
   }
   /** Side view: where it parks, and the middle of the sky it bobs around. */

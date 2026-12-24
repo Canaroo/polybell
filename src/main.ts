@@ -5,6 +5,9 @@ import { drawShip } from './ship';
 import { C, THREAT, clamp, rand, reg, type G } from './draw';
 import { DEFS, W, World, drawBell, fmt } from './entities';
 import { text, textWidth } from './font';
+import { notice, placard } from './placard';
+import { reach } from './walls';
+import { beats, drawBill, drawShow, over, pennants, rehearse, ringAround, type Bar, type Show } from './theatre';
 import { TRIP, drawJourney, iris, ribbon } from './journey';
 import { drawBadges } from './badges';
 import { FLOW, drawHeart } from './spirit';
@@ -160,7 +163,7 @@ function goTitle() {
   titleMenu();
   if (stale) location.reload();
 }
-const titleMenu = () => ui.title({ start: newGame, rush: startRush, scenes: screening });
+const titleMenu = () => ui.title({ start: depart, rush: startRush, scenes: screening });
 /** Everything there is to watch. The opening is unlocked from the start. */
 const SCENES = [{ name: 'THE SHOE HEIST', place: 'MARFA, TEXAS', still: () => stillOf() }];
 function screening() {
@@ -209,18 +212,25 @@ function newGame(stage: number) {
   world.newGame(stage);
   startStage(stage, 0);
 }
+/** A new game from the title screen flies there first. */
+function depart(stage: number) {
+  rush = false;
+  world.newGame(stage);
+  travel(stage, 0);
+}
 /** Across the map to the next stage; a tap skips ahead. */
-let next = 0;
+let next = 0, nextLoop = 0;
 function travel(stage: number, loop: number) {
-  if (calm.matches || stage === 0) return startStage(stage, loop);
+  if (calm.matches) return startStage(stage, loop);
   next = stage;
+  nextLoop = loop;
   state = 'travel';
   stateT = 0;
   ui.close();
   input.release();
   audio.voyage();
 }
-const arrive = () => startStage(next, world.loop);
+const arrive = () => startStage(next, nextLoop);
 const skip = () => state === 'travel' && stateT > 0.5 && (stateT = Math.max(stateT, TRIP - 0.5));
 function startStage(stage: number, loop: number, checkpoint = false) {
   state = 'playing';
@@ -228,6 +238,8 @@ function startStage(stage: number, loop: number, checkpoint = false) {
   heartHint = -1;
   paused = false;
   world.beginStage(stage, loop);
+  show = null;
+  foe.met = null;
   world.quiet = false;
   runner = new StageRunner(stage, loop, rush, checkpoint);
   world.route(runner.flight.seconds, runner.flight.from);
@@ -302,13 +314,20 @@ function step(dt: number) {
     return;
   }
   world.update(dt, input);
+  if (show && ((show.t += dt), over(show) || !world.boss)) show = null;
+  if (show && !show.mini && show.full && show.t >= beats(show).open && show.t - dt < beats(show).open) audio.music('boss');
   if (state === 'playing') {
     stageT += dt;
     if (runner!.update(dt, world)) {
       state = 'boss';
       stateT = 0;
-      audio.music('boss');
-    }
+      openShow();
+      // The band holds its breath until the scenery parts.
+      audio.music(show!.full ? null : 'boss');
+    } else if (world.boss && foe.met !== world.boss) openShow();
+    if (world.boss) foe.met = world.boss;
+    // Painted while the alarm is sounding, so the entrance itself never stutters.
+    if (runner!.warning > 0.4 && !rush && !calm.matches) rehearse(world.look, world.loop, world.H, canvas.width / W);
   } else if (state === 'title') {
     // Attract mode: something is always gently poking the grid.
     if (Math.random() < dt * 1.6) world.grid.blast(rand(W), rand(world.H), rand(26, -14), 200);
@@ -423,58 +442,79 @@ function hud() {
   drawBadges(g, world.player, 8, y + 33, badgeRight - 4, tag?.kind ?? 0, tag ? clamp(1 - (world.time - tag.t) * 1.6, 0, 1) : 0);
 }
 /** Who you're fighting and how much is left of it, along the bottom where nothing else happens. */
-const foe = { who: null as object | null, chip: 1, hit: 0, was: 1 };
+const foe = { who: null as object | null, chip: 1, hit: 0, was: 1, met: null as object | null };
+let show: Show | null = null;
+/** Where the bar goes: beside the Flow State button, clear of the bomb button. */
+function barBox(): Bar {
+  const right = W - (input.touch && !save.autoBomb && !cabinet.classList.contains('gutter') ? 140 : 14), x = Math.max(world.meter.x > 0 ? world.meter.x + 66 : 14, 14), w = right - x, h = 72;
+  const name = (world.boss?.name ?? '').replace('THE ', '');
+  return { x, y: world.H - world.safeBottom - h - 8, w, h, size: Math.min(20, (20 * (w - 108)) / textWidth(name || 'A', 20)) };
+}
+/** A boss has just turned up: the first meeting gets the whole performance. */
+function openShow() {
+  const b = world.boss!, bit = 2 ** (world.stage * 2 + (b.mini ? 1 : 0)), fresh = !rush && Math.floor(save.met / bit) % 2 === 0;
+  if (fresh) {
+    save.met += bit;
+    persist();
+  }
+  show = { t: 0, full: fresh && !calm.matches, mini: b.mini, look: world.look, loop: world.loop, name: b.name.replace('THE ', ''), still: calm.matches };
+  b.hold = beats(show).wait;
+  audio.entrance(world.look, show.full, b.mini);
+  if (b.mini) return;
+  world.orbs.clear();
+  for (const e of [...world.enemies]) world.damage(e, 999, true);
+}
 function bossBar() {
   const b = world.boss;
   if (!b || b.dying || !inPlay()) return;
   if (foe.who !== b) Object.assign(foe, { who: b, chip: 1, hit: 0, was: 1 });
-  const k = clamp(b.hp / b.max, 0, 1);
+  const box = barBox(), seen = show ? show.t - beats(show).land : 9;
+  if (show) drawBill(g, show, world.H, world.side, box, (q) => pennants(q, 250, world.time));
+  if (seen < 0) return;
+  const { x, y, w, h, size } = box, k = clamp(b.hp / b.max, 0, 1);
   if (k < foe.was) foe.hit = 1;
   foe.was = k;
   foe.hit = Math.max(0, foe.hit - 0.07);
   // What was just knocked off lingers a moment in white.
   foe.chip = Math.max(k, foe.chip - Math.max(0.0012, (foe.chip - k) * 0.03));
-  const right = W - (input.touch && !save.autoBomb && !cabinet.classList.contains('gutter') ? 140 : 14), x = Math.max(world.meter.x > 0 ? world.meter.x + 68 : 14, 14), w = right - x;
-  const inn = clamp(b.t / 0.7, 0, 1), ease = 1 - (1 - inn) ** 3, y = world.H - world.safeBottom - 58 + (1 - ease) * 90, low = k <= 0.34;
+  const low = k <= 0.34, beat = seen < 0.9 && !calm.matches ? Math.sin(Math.min(1, seen / 0.3) * Math.PI) * 0.07 : 0, right = x + w;
   g.save();
-  // A card of its own, like the strip along the top.
-  const card = new Path2D();
-  card.roundRect(x, y, w, 52, 9);
-  g.fillStyle = 'rgba(10,3,30,0.4)';
-  g.translate(0, 4);
-  g.fill(card);
-  g.translate(0, -4);
-  g.fillStyle = '#2b1c5e';
-  g.fill(card);
-  g.strokeStyle = low ? THREAT.rim : 'rgba(255,240,216,0.55)';
-  g.lineWidth = low ? 2.4 : 1.6;
-  g.stroke(card);
-  const name = b.name.replace('THE ', ''), left = `${Math.max(1, Math.ceil(k * 100))}%`;
-  text(g, name, x + 12, y + 7, Math.min(16, (16 * (w - 90)) / textWidth(name, 16)), C.white, { edge: 'none', weight: 1.2 });
-  text(g, left, right - 12, y + 7, 16, low ? C.lemon : '#d9cfff', { align: 'right', edge: 'none', weight: 1.2 });
-  const bx = x + 12, bw = (w - 24) * clamp(b.t / 1.6, 0, 1), by = y + 28, bh = 17;
+  g.translate(x + w / 2, y + h / 2);
+  g.scale(1 + beat, 1 + beat);
+  placard(g, w, h, '#2b1c5e', low ? THREAT.rim : '#fff0d8');
+  g.translate(-x - w / 2, -y - h / 2);
+  const left = `${Math.max(1, Math.ceil(k * 100))}%`;
+  text(g, b.name.replace('THE ', ''), x + 14, y + 10 + (20 - size) / 2, size, C.white, { edge: 'none', weight: 1.3 });
+  text(g, left, right - 14, y + 10, 20, low ? C.lemon : '#d9cfff', { align: 'right', edge: 'none', weight: 1.35 });
+  const bx = x + 12, wide = w - 24, bw = wide * clamp(seen / 0.8 + 0.12, 0, 1), by = y + 37, bh = 25;
   const track = new Path2D();
-  track.roundRect(bx, by, w - 24, bh, 5);
+  track.roundRect(bx, by, wide, bh, 6);
   g.save();
   g.clip(track);
   g.fillStyle = '#120a2e';
-  g.fillRect(bx, by, w - 24, bh);
+  g.fillRect(bx, by, wide, bh);
   g.fillStyle = C.white;
   g.fillRect(bx, by, bw * foe.chip, bh);
   g.fillStyle = low ? THREAT.rim : C.tangerine;
   g.fillRect(bx, by, bw * k, bh);
-  g.fillStyle = 'rgba(255,255,255,0.3)';
-  g.fillRect(bx, by, bw * k, 4);
+  g.fillStyle = 'rgba(255,255,255,0.34)';
+  g.fillRect(bx, by, bw * k, 6);
   g.fillStyle = `rgba(255,255,255,${foe.hit * 0.45})`;
   g.fillRect(bx, by, bw * k, bh);
-  // A notch at every quarter.
+  // A notch at every quarter, and a bright edge where the health ends.
   g.fillStyle = '#120a2e';
-  for (const q of [0.25, 0.5, 0.75]) g.fillRect(bx + (w - 24) * q - 1, by, 2, bh);
+  for (const q of [0.25, 0.5, 0.75]) g.fillRect(bx + wide * q - 1.5, by, 3, bh);
+  g.fillStyle = C.white;
+  g.fillRect(bx + bw * k - 3, by, 3, bh);
   g.restore();
-  g.strokeStyle = 'rgba(255,240,216,0.6)';
-  g.lineWidth = 1.4;
+  g.strokeStyle = '#120a2e';
+  g.lineWidth = 5;
+  g.stroke(track);
+  g.strokeStyle = '#fff0d8';
+  g.lineWidth = 2.2;
   g.stroke(track);
   g.restore();
+  if (seen < 0.9) ringAround(g, x, y, w, h, 1 - seen / 0.9);
 }
 /** A sheet of blue paper folded round the edges of the screen for as long as the Flow State lasts, stitched in gold. */
 function flowFrame() {
@@ -545,7 +585,7 @@ function flowLesson() {
   const t = world.lesson;
   if (t < 0 || t > 7) return;
   const { meter } = world, a = clamp(Math.min(t * 6, (7 - t) * 3), 0, 1), w = 372, h = 86, beside = meter.x > 0;
-  const x = beside ? Math.min(meter.x + 74, W - w - 14) : 26, y = Math.min(meter.y - h / 2, world.H - world.safeBottom - h - 12) - 56 * world.sill;
+  const x = beside ? Math.min(meter.x + 74, W - w - 14) : 26, y = Math.min(meter.y - h / 2, world.H - world.safeBottom - h - 12) - 78 * world.sill;
   const pop = calm.matches ? 1 : 1 + Math.max(0, 0.16 - t) * 2.4, nudge = calm.matches ? 0 : Math.sin(t * 7) * 5;
   g.save();
   g.globalAlpha = a;
@@ -603,22 +643,6 @@ function hitFlash() {
     g.lineWidth = w;
     g.strokeRect(0, 0, W, world.H);
   }
-  g.restore();
-}
-/** Name card for an enemy's first appearance: what it looks like, and its trick. */
-function nameCard() {
-  const c = world.card;
-  if (!c || !inPlay()) return;
-  const alpha = clamp(Math.min(c.t * 5, (4 - c.t) * 3), 0, 1), x = (1 - Math.min(1, c.t * 5)) * -60;
-  g.save();
-  g.translate(x, noticeY);
-  g.globalAlpha = alpha;
-  ribbon(g, W / 2, 43, W - 48, 70, '#3a2670');
-  world.portrait(g, c.kind, 62, 43);
-  text(g, 'NEW', 102, 18, 12, THREAT.rim, { edge: 'none', alpha, weight: 1.3 });
-  text(g, c.name, 112 + textWidth('NEW', 12) * 1.1, 16, 18, C.lemon, { edge: 'none', alpha, weight: 1.2 });
-  const size = Math.min(15, (15 * (W - 152)) / textWidth(c.tip, 15));
-  text(g, c.tip, 102, 48, size, C.white, { edge: 'none', alpha });
   g.restore();
 }
 /** Flashing arrowheads under the band, where something big is about to enter. */
@@ -685,7 +709,7 @@ function flankArrow(from: 'left' | 'right' | 'rear', at: number, k: number) {
 /** Big stage-name cards, the boss alarm, and first-flight hints. */
 function captions() {
   const H = world.H;
-  if (rush && state === 'playing' && !world.boss) text(g, `${world.stage + 1} OF ${COURSE.length}`, W / 2, H * 0.3, 20, C.lemon, { align: 'center' });
+  if (rush && state === 'playing' && !world.boss) notice(g, W / 2, H * 0.3, [{ s: `${world.stage + 1} OF ${COURSE.length}`, size: 20, color: C.lemon }]);
   const teaching = save.unlocked === 1 && world.stage === 0 && !world.loop && !rush;
   if (!rush && state === 'playing' && stageT < 2.8) {
     const a = clamp(Math.min(stageT * 4, (2.8 - stageT) * 3), 0, 1);
@@ -696,11 +720,10 @@ function captions() {
     if (world.side) text(g, 'FLY RIGHT!', W / 2, H * 0.36 + 108, 16, C.mint, { align: 'center', alpha: a });
   }
   if (runner && runner.warning >= 0 && !world.boss && state === 'playing') {
-    const a = 0.55 + 0.45 * Math.sin(runner.warning * 13);
-    ribbon(g, W / 2, H * 0.36 + 17, 540, 84, '#8a2f78', 0.92);
-    text(g, 'A BOSS APPROACHES!', W / 2, H * 0.36, 32, C.white, { align: 'center', alpha: a, weight: 1.25 });
+    const k = runner.warning, in_ = clamp(k * 5, 0, 1), beat = calm.matches ? 0 : Math.max(0, Math.sin(k * 8)) * 0.03;
+    notice(g, W / 2, H * 0.36 + 17, [{ s: 'WARNING', size: 15, color: C.lemon, weight: 1.35 }, { s: 'A BOSS APPROACHES!', size: 30, color: C.white, weight: 1.35 }], { col: '#8a2f78', trim: C.lemon, max: W - 56, alpha: in_, scale: 0.7 + in_ * 0.3 + beat, tilt: -0.018, pad: 34 });
   }
-  if (state === 'playing' && teaching && !fromCheckpoint && !world.card) {
+  if (state === 'playing' && teaching && !fromCheckpoint) {
     const hints: [number, number, string, string][] = [
       [0.4, 3.4, input.touch ? 'DRAG ANYWHERE TO FLY' : 'ARROWS OR MOUSE TO FLY', 'SHOOTING AND BOMBING ARE AUTOMATIC'],
       [3.6, 7, 'SHOOT THE CLOUD TO FREE A BELL', 'EACH SHOT CHANGES ITS POWER'],
@@ -711,12 +734,10 @@ function captions() {
     for (const [from, to, a, b] of hints) {
       if (stageT < from || stageT > to) continue;
       const alpha = clamp(Math.min((stageT - from) * 3, (to - stageT) * 3), 0, 1);
-      ribbon(g, W / 2, noticeY + 37, W - 60, 60, '#3a2670', alpha);
-      text(g, a, W / 2, noticeY + 19, 15, C.white, { align: 'center', alpha });
-      text(g, b, W / 2, noticeY + 45, 13, C.mint, { align: 'center', alpha });
+      notice(g, W / 2, noticeY + 44, [{ s: a, size: 15, color: C.white }, { s: b, size: 13, color: C.mint, weight: 1.1 }], { alpha, max: W - 32 });
     }
   }
-  if (toast.t < 1.3) text(g, toast.s, W / 2, noticeY + 14, 15, C.mint, { align: 'center', alpha: clamp((1.3 - toast.t) * 3, 0, 1) });
+  if (toast.t < 1.3) notice(g, W / 2, noticeY + 26, [{ s: toast.s, size: 15, color: C.mint }], { alpha: clamp((1.3 - toast.t) * 3, 0, 1) });
 }
 /** The wordmark: eight letters bouncing in a row, with a bell swinging above. */
 function logo(g: G) {
@@ -769,7 +790,7 @@ function render() {
   const k = canvas.width / W;
   g.setTransform(k, 0, 0, k, 0, 0);
   if (state === 'travel') {
-    drawJourney(g, k, world.H, next, world.loop, stateT, notch);
+    drawJourney(g, k, world.H, next, nextLoop, stateT, notch);
     ui.hud(false, false, false, world.charge, false);
     return;
   }
@@ -782,14 +803,20 @@ function render() {
   world.draw(g);
   if (state === 'title') {
     if (!document.querySelector('.menu.help')) logo(g);
-  } else if (state !== 'gameover' || stateT < 1.5) hud();
+  } else {
+    if (show && inPlay()) {
+      drawShow(g, show, world.H, world.floor, world.side, k);
+      // The ship is the star too: it stays in front of the scenery.
+      world.player.draw(g, world);
+    }
+    if (state !== 'gameover' || stateT < 1.5) hud();
+  }
   if (inPlay()) flowFrame();
   bossBar();
   hitFlash();
   if (!paused) {
     arrivals();
     captions();
-    nameCard();
   }
   if (inPlay()) flowLesson();
   if (state === 'playing' && !calm.matches) iris(g, world.player.x, world.player.y, clamp(stageT * 1.7, 0, 1), world.H);
@@ -852,5 +879,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
-  Object.assign(window, { polybell: { world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
+  Object.assign(window, { polybell: { reach, world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
 }
