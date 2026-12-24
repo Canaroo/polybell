@@ -152,7 +152,7 @@ export class UI {
     return b;
   }
 
-  title(o: { start: (stage: number) => void; rush: Act }) {
+  title(o: { start: (stage: number) => void; rush: Act; scenes: Act }) {
     const again = () => this.title(o);
     const els: HTMLElement[] = [this.button('PLAY', () => o.start(0), 'main')];
     if (save.unlocked > 1) {
@@ -167,12 +167,13 @@ export class UI {
       els.push(this.line('START AT STAGE', 'dim'), grid);
     }
     const more = this.row();
+    more.classList.add('more');
     if (save.unlocked > 5) more.append(this.button('BOSS RUSH', o.rush, 'small'));
-    more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'));
+    more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('SCREENING ROOM', o.scenes, 'small'));
     els.push(more);
     if (save.hi) els.push(this.line(`BEST ${fmt(save.hi)}`, 'gold'));
     els.push(this.version());
-    this.show(`title${save.unlocked > 5 ? ' tall' : ''}`, ...els);
+    this.show(`title${save.unlocked > 5 ? ' tall' : ''}${save.unlocked > 6 ? ' full' : ''}`, ...els);
   }
   private version = () => this.line(`VERSION ${__APP_VERSION__}`, 'version');
   private count = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
@@ -183,9 +184,26 @@ export class UI {
     return d;
   }
 
+  /** Every scene seen so far, to watch again. */
+  scenes(o: { list: { name: string; place: string; still: HTMLCanvasElement; play: Act }[]; back: Act }) {
+    const reels = o.list.map(({ name, place, still, play }) => {
+      const b = this.button(name, play, 'small reel');
+      b.setAttribute('aria-label', `Watch ${name.toLowerCase()}`);
+      const words = document.createElement('span');
+      words.append(this.line(name, ''), this.line(place, 'dim'));
+      b.replaceChildren(still, words);
+      return b;
+    });
+    this.show('panel', this.line('SCREENING ROOM', 'head'), ...reels, this.button('BACK', o.back, 'main'));
+  }
+  /** While a scene plays there is only a way out of it. */
+  scene(skip: Act) {
+    this.show('scene', this.button('SKIP', skip, 'small'));
+  }
   help(back: Act) {
     const row = () => Object.assign(document.createElement('div'), { className: 'legend' });
     const legend = row(), fixed = row();
+    fixed.classList.add('fixed');
     BELLS.forEach((b, i) => {
       const c = document.createElement('canvas');
       c.width = c.height = 132;

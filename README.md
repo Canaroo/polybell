@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.6.0 --no-git-tag-version` before building.
+`npm version 1.7.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -59,7 +59,10 @@ they last for the whole run.
 | --- | --- |
 | Orange | Rapid fire |
 | Lime | Bigger, stronger bombs |
-| Pink | Hearts fly to you from further away |
+| Pink | Heart magnet: hearts fly to you from further away |
+| Violet | Backfire: every shot also fires behind you |
+
+Three of them drift through every stage, dealt in turn, so all four turn up equally often.
 
 ### Levels and overdrive
 
@@ -71,9 +74,10 @@ on its badge, plus 5,000 points that grow to 25,000 for each further one in the 
 ## Hearts and the Flow State
 
 Neon blue hearts do one thing: fill the Flow State meter at the bottom left. Tougher enemies drop
-them, and 16 fill it. The game holds still for a moment to tell you it is ready; use it at once or
-save it. It clears the screen, paying 50 points for every shot it wipes out, and then for five
-seconds nothing can hurt you and anything your glow touches pops. A shrinking ring shows the time left.
+them, and 16 fill it. The first time it is ready, the game slows a little and a paper tag points at the button; after
+that it never interrupts. Use it at once or save it. It clears the screen, paying 50 points for every shot it wipes out, and then for
+5.75 seconds nothing can hurt you and anything your glow touches pops. A folded paper frame pulses with your
+multiplier around the screen. A shrinking ring shows the time left.
 
 ## The ghost partner
 
@@ -82,33 +86,42 @@ copies every move and fires everything you fire, until you lose a ship. Then: po
 
 ## Stages
 
-Eleven stages, some flown up the screen and some sideways, get harder as they go:
+Fourteen stages, some flown up the screen and some sideways, get harder as they go:
 
 1. Pastel Playground
 2. El Paso, Texas (sideways)
-3. Toy Box Bay (sideways)
-4. Origami Skyway
-5. Moonlit Carnival (sideways)
-6. Neon Candy Factory
-7. Bathtub Reef (sideways)
-8. Clockwork Garden
-9. Frosting Peaks (sideways)
-10. Midnight Arcade
-11. The Grand Music Box (sideways)
+3. New York City (sideways)
+4. Detroit, Michigan
+5. Los Angeles (sideways)
+6. Toy Box Bay (sideways)
+7. Origami Skyway
+8. Moonlit Carnival (sideways)
+9. Neon Candy Factory
+10. Bathtub Reef (sideways)
+11. Clockwork Garden
+12. Frosting Peaks (sideways)
+13. Midnight Arcade
+14. The Grand Music Box (sideways)
 
 El Paso has a cast of its own: bats, tumbleweeds, hot chiles, roadrunners, armadillos and scorpions,
 then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their star.
 
+The other cities do too: New York has the Hot Dog Cart and the Pigeon King, Detroit the Robot Arm and the
+Muscle Car, and Los Angeles the Movie Camera and the Hollywood Diva.
+
 Every other stage has a mid-boss, a boss, and one new enemy that arrives alone with its name and a tip, then
 returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
 Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the title
-screen. Boss Rush opens after stage 5, and finishing stage 11 starts a faster loop.
+screen. Boss Rush opens after stage 5, and finishing stage 14 starts a faster loop.
 
 Each stage has three score targets, one star each, and the title screen remembers your best.
 Everything adds up: enemies, bells, overdrives, Flow States, ships left, and losing none.
 
 Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
-sides or behind with an arrow to warn you, and walls with a single gap have to be threaded.
+sides or behind with an arrow to warn you, and the scenery itself pinches in, leaving one gap to thread: canyon cliffs in El Paso, scaffolding in New York,
+steel beams in Detroit. Bright edges show exactly what is solid.
+
+A boss's name and health sit on a card along the bottom of the screen.
 
 Bosses match your power: a loaded ship still beats them sooner, but never in seconds. When one is
 nearly beaten it makes a **last stand**, an extra attack it hasn't used before.
@@ -119,6 +132,11 @@ score, or restart the whole stage.
 You start with 3 ships and earn more by score. When you're hit you lose one power level, which
 floats out as a bell you can win back.
 
+## The Screening Room
+
+A first launch opens with a short scene in Marfa, Texas, then goes straight into stage 1. It can be skipped,
+and watched again from the Screening Room on the title screen.
+
 ## Code map
 
 | File | Holds |
@@ -128,6 +146,10 @@ floats out as a bell you can win back.
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
 | `src/foes.ts` | The headline enemies and their name cards |
 | `src/locals.ts`, `src/desert.ts`, `src/paso.ts` | El Paso: its enemies, its two bosses, its scenery |
+| `src/newyork.ts`, `src/losangeles.ts`, `src/lands.ts` | City scenery (Detroit is with the other top-down stages) |
+| `src/citizens.ts`, `src/citybosses.ts` | The three cities' enemies and bosses |
+| `src/walls.ts` | The themed obstacles for every stage, and how thick they are |
+| `src/intro.ts` | The Marfa scene |
 | `src/spirit.ts` | Hearts, the Flow State's glow, the ghost partner, the flying piggy and the rocket |
 | `src/badges.ts` | The power badges at the top of the screen |
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |

@@ -1,7 +1,9 @@
 import { audio } from './audio';
+import { save, persist } from './storage';
+import { bakeWalls } from './walls';
 import type { Boss } from './bosses';
 import { TUNING } from './config';
-import { COURSE, tier } from './course';
+import { COURSE, tier, turning } from './course';
 import {
   C, CONFETTI, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setCast, setFlash, setTint, shade, stamp,
   type G, type Palette,
@@ -20,6 +22,8 @@ import { SHIP_SHADE, drawShip, drawWingman, wingSlot } from './ship';
 export const W = 600;
 /** Speed of the ground plane; ground targets and scenery ride on it. */
 export const GROUND = 55;
+/** Room kept clear along the bottom for a boss's health while it is on screen. */
+export const BOSS_BAR = 54;
 export const START_LIVES = 3;
 const BOMB_REACH = 190;
 
@@ -53,11 +57,12 @@ export const BELLS = [
   { name: 'RAPID', color: C.tangerine, effect: 'RAPID FIRE' },
   { name: 'BLAST', color: C.lime, effect: 'BIG BOMBS' },
   { name: 'MAGNET', color: C.magenta, effect: 'HEART MAGNET' },
+  { name: 'BACKFIRE', color: C.violet, effect: 'BACKFIRE' },
 ] as const;
 /** Every power has this many levels; catching one more means overdrive. */
 export const TOP = 3;
 /** What each power does in overdrive. */
-const OVERDRIVE = ['', 'TINY TARGET', 'SEVEN SHOTS', 'WINGMAN FANS', 'UNTOUCHABLE', 'NONSTOP FIRE', 'HUGE BOMBS', 'DOUBLE HEARTS'];
+const OVERDRIVE = ['', 'TINY TARGET', 'SEVEN SHOTS', 'WINGMAN FANS', 'UNTOUCHABLE', 'NONSTOP FIRE', 'HUGE BOMBS', 'DOUBLE HEARTS', 'SHOTS ALL AROUND'];
 /** Bells cycle through this many colours; kinds from here up are fixed upgrades. */
 export const COLORS = 5;
 const BONUS = [500, 1000, 2500, 5000, 10000];
@@ -97,6 +102,16 @@ export function bellIcon(g: G, kind: number, s: number, color: string, lw = 2) {
       g.moveTo(Math.cos(a) * s * 0.85, Math.sin(a) * s * 0.85);
       g.lineTo(Math.cos(a) * s * 1.15, Math.sin(a) * s * 1.15);
     }
+  } else if (kind === 8) {
+    // One arrow ahead, and a bigger one behind.
+    g.moveTo(-s * 0.4, -s * 0.72);
+    g.lineTo(0, -s * 1.1);
+    g.lineTo(s * 0.4, -s * 0.72);
+    g.moveTo(0, -s * 0.55);
+    g.lineTo(0, s * 1.05);
+    g.moveTo(-s * 0.8, s * 0.3);
+    g.lineTo(0, s * 1.1);
+    g.lineTo(s * 0.8, s * 0.3);
   } else {
     g.moveTo(-s * 0.7, -s * 0.85);
     g.lineTo(-s * 0.7, s * 0.1);
@@ -185,7 +200,7 @@ export function drawBell(g: G, kind: number, spin: number) {
 }
 
 // --- records -----------------------------------------------------------------
-interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; kind: 0 | 1 | 2 | 3 }
+interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; kind: 0 | 1 | 2 | 3 | 4 }
 interface Orb { x: number; y: number; vx: number; vy: number; t: number; style: 0 | 1; sway: number; rise: number;
   /** Downward pull, for lobbed shots in side views. */
   fall: number;
@@ -979,7 +994,7 @@ export const DEFS: Record<Kind, Def> = {
 /** What a new game on each stage hands you; harder stages start better armed. */
 const loadout = (stage: number) => {
   const n = tier(stage);
-  return { speed: n ? 1 : 0, spread: Math.min(2, Math.ceil(n / 2)), options: n > 4 ? 1 : 0, shield: 0, charms: [n > 4 ? 1 : 0, 0, 0] };
+  return { speed: n ? 1 : 0, spread: Math.min(2, Math.ceil(n / 2)), options: n > 4 ? 1 : 0, shield: 0, charms: [n > 4 ? 1 : 0, 0, 0, 0] };
 };
 /** Damage that lands on something straight ahead, per beat of the basic cannon. */
 const gunPower = (p: { spread: number; options: number; charms: number[]; ghost?: boolean }) =>
@@ -988,8 +1003,8 @@ const gunPower = (p: { spread: number; options: number; charms: number[]; ghost?
 export class Player {
   x = W / 2; y = 0; tx = W / 2; ty = 0; tilt = 0; sq = 0;
   speed = 0; spread = 0; options = 0; shield = 0;
-  /** Levels of the three fixed upgrades: rapid fire, big bombs, heart magnet. */
-  charms = [0, 0, 0];
+  /** Levels of the four fixed upgrades: rapid fire, big bombs, heart magnet, backfire. */
+  charms = [0, 0, 0, 0];
   /** Seconds of Flow State left: nothing can hurt you, and whatever you touch pops. */
   flow = 0;
   /** A ghost flies hand in hand with you until you lose a ship. */
@@ -1009,12 +1024,12 @@ export class Player {
   /** Where the next bomb lands, and what it has locked on to. */
   aimX = 0; aimY = 0; lock: Enemy | null = null;
   /** Seconds of overdrive left for each kind of power. */
-  over = Array<number>(8).fill(0);
+  over = Array<number>(BELLS.length).fill(0);
   /** Radius of the hitbox. */
   get core() {
     return this.over[1] > 0 ? 2.5 : 5;
   }
-  /** Current level of a power, by bell kind (1-7). Shields count hits left. */
+  /** Current level of a power, by bell kind (1-8). Shields count hits left. */
   level(kind: number) {
     return kind === 1 ? this.speed : kind === 2 ? this.spread : kind === 3 ? this.options : kind === 4 ? this.shield : this.charms[kind - COLORS];
   }
@@ -1078,7 +1093,7 @@ export class Player {
       }
       return;
     }
-    const top = 60 + w.safeTop, bottom = w.side ? w.floor - 40 : w.H - 34 - w.safeBottom;
+    const top = 60 + w.safeTop, bottom = w.side ? w.floor - 40 : w.H - 34 - w.safeBottom - BOSS_BAR * w.sill;
     const v = 310 + this.speed * 70 + (this.over[1] > 0 ? 90 : 0);
     const px = this.x, py = this.y;
     if (ax || ay) {
@@ -1149,7 +1164,7 @@ export class Player {
     const { x, y } = this, V = 860, heading = this.side ? Math.PI / 2 : 0;
     // The ghost fires everything you do, mirrored. Its shots never change a bell.
     const [bx, by] = this.beside;
-    const add = (ox: number, ang: number, dmg: number, kind: 0 | 1 | 2, oy = -26) => {
+    const add = (ox: number, ang: number, dmg: number, kind: 0 | 1 | 2 | 4, oy = -26) => {
       const [sx, sy] = this.turn(ox, oy);
       w.shoot(sx, sy, heading + ang, V, dmg, kind);
       if (this.ghost) w.shoot(...this.turn(bx - ox, by + oy), heading - ang, V, dmg, kind === 2 ? 2 : 3);
@@ -1165,6 +1180,13 @@ export class Player {
         add(k * 6, 0, 0.6, 0);
       }
     }
+    // Backfire: the same again, out of the tail. It never changes a bell.
+    const back = this.charms[3];
+    for (let i = 0; i < back; i++) {
+      const k = i - (back - 1) / 2;
+      add(k * 15, Math.PI - k * 0.2, TUNING.charms.backfire, 4, 24);
+    }
+    if (over[8] > 0) for (let i = 1; i < 6; i++) for (const k of [-1, 1]) add(k * 12, k * i * 0.52, 0.6, 4, 0);
     this.alt ^= 1;
     for (let i = 0; i < this.options; i++) {
       const [ox, oy] = wingSlot(i, w.time, this.options);
@@ -1314,6 +1336,8 @@ export class World {
   H = 800;
   safeTop = 0;
   safeBottom = 0;
+  /** How far the ship's floor has risen to make room for a boss's health bar (0-1). */
+  sill = 0;
   time = 0;
   stage = 0;
   loop = 0;
@@ -1347,10 +1371,13 @@ export class World {
   waveDown = 0;
   /** Flow State charge, 0-1. */
   charge = 0;
-  /** The meter has just filled: the game holds its breath for `flowCue` seconds to say so. */
+  /** The meter has just filled. */
   private flowDue = false;
-  flowCue = 0;
+  /** Seconds since the first Flow State ever was announced, or -1 when there is nothing to explain. */
+  lesson = -1;
   private flowTick = 0;
+  /** When the Flow State last began, for its paper frame to snap in. */
+  flowIn = -9;
   /** A ghost partner waiting to be collected. */
   spirit: { x: number; y: number; t: number } | null = null;
   /** Score when this stage began; everything since counts toward its stars. */
@@ -1426,7 +1453,8 @@ export class World {
     this.lives = START_LIVES;
     this.lifeStep = 0;
     this.nextLife = TUNING.extends.at[0];
-    this.heartCount = this.charge = this.flowCue = 0;
+    this.heartCount = this.charge = 0;
+    this.lesson = -1;
     this.flowDue = false;
     this.player.ghost = false;
     const kit = loadout(stage);
@@ -1453,6 +1481,7 @@ export class World {
     this.look = look;
     this.pal = palette(look, loop);
     this.scenery.bake(look, loop, side);
+    bakeWalls(look, turning(look, loop), side);
     this.clear();
     this.kills = this.waveSize = this.waveDown = 0;
     this.shipsLost = this.bellPoints = this.stars = this.maxed = 0;
@@ -1520,6 +1549,10 @@ export class World {
       Object.assign(e, { a, x: a > 0 ? -28 : W + 28, b: rand(215, 115) + this.safeTop, cd: 0.4 });
     }
     if (kind === 'jaw') Object.assign(e, { vx: (x < W / 2 ? 1 : -1) * 105, vy: 62 });
+    if (kind === 'hubcap') Object.assign(e, { b: clamp(x, 110, W - 110), a: x < W / 2 ? 1 : -1, cd: 99 });
+    if (kind === 'tire') Object.assign(e, { vx: (x < W / 2 ? 1 : -1) * 150, vy: 96 });
+    if (kind === 'welder') Object.assign(e, { a: rand(290, 170) + this.safeTop, b: x, cd: 1.9 });
+    if (kind === 'piston') e.cd = 1.3;
     if (kind === 'dragonfly') Object.assign(e, { y: 130 + this.safeTop, a: 0 });
     if (kind === 'ghost') Object.assign(e, { b: rand(270, 150) + this.safeTop });
     this.enemies.push(e);
@@ -1537,9 +1570,14 @@ export class World {
     if (!this.side) return this.spawn(kind, across);
     const d = DEFS[kind], y = d.ground ? this.floor - (d.stand ?? 20) : this.lane(across);
     const e = this.spawn(kind, W + 45, y);
+    this.scenery.startle();
     e.b = y;
     if (kind === 'piggy') Object.assign(e, { a: rand(470, 390), cd: rand(2.6, 1.8) });
-    if (kind === 'gull' || kind === 'bat') e.cd = 99;
+    if (kind === 'gull' || kind === 'bat' || kind === 'gazette' || kind === 'board') e.cd = 99;
+    if (kind === 'apple') Object.assign(e, { vx: rand(515, 440), cd: rand(2.2, 1.5) });
+    if (kind === 'snapper') Object.assign(e, { vx: rand(520, 440), cd: rand(1.9, 1.4) });
+    if (kind === 'hydrant') e.cd = 1.9;
+    if (kind === 'avocado') e.cd = rand(2, 1.4);
     if (kind === 'chile') Object.assign(e, { vx: rand(520, 450), cd: rand(1.9, 1.3) });
     if (kind === 'jelly') e.cd = rand(2, 1.2);
     if (kind === 'flake') Object.assign(e, { a: rand(430, 350), cd: 1.8 });
@@ -1561,7 +1599,7 @@ export class World {
   cloudAt(x: number, y: number) {
     this.clouds.push({ x, y, vx: this.side ? rand(-62, -78) : rand(22, -22), vy: this.side ? 0 : rand(74, 58), t: rand(9), s: 0 });
   }
-  /** One of the three fixed upgrades (kinds 5-7) comes bouncing in. */
+  /** One of the four fixed upgrades (kinds 5-8) comes bouncing in. */
   addCharm(kind: number, across: number) {
     const x = this.side ? W - 30 : across, y = this.side ? this.lane(across * 0.6) : -30;
     this.bells.push({ x, y, vx: 0, vy: this.side ? -150 : 60, kind, hits: 0, safe: 0.3, floor: y, sq: 0, t: 0, gift: 0, locked: false });
@@ -1569,7 +1607,7 @@ export class World {
   addBell(x: number, y: number) {
     this.bells.push({ x, y, vx: rand(30, -30), vy: -190, kind: 0, hits: 0, safe: 0.3, floor: y, sq: 1, t: 0, gift: 0, locked: false });
   }
-  shoot(x: number, y: number, ang: number, v: number, dmg: number, kind: 0 | 1 | 2 | 3) {
+  shoot(x: number, y: number, ang: number, v: number, dmg: number, kind: 0 | 1 | 2 | 3 | 4) {
     const s = this.shots.add();
     if (s) Object.assign(s, { x, y, vx: Math.sin(ang) * v, vy: -Math.cos(ang) * v, dmg, kind });
   }
@@ -1719,7 +1757,12 @@ export class World {
     for (const e of this.enemies) this.damage(e, damage, true);
     this.boss?.damage(Math.min(bossDamage, this.boss.max * TUNING.match.burst), this, true);
     this.banners = [];
-    this.banner('FLOW STATE!', 'NOTHING CAN HURT YOU', '#8fe0ff');
+    this.flowIn = this.time;
+    if (save.flow < 2) {
+      this.banner('FLOW STATE!', 'NOTHING CAN HURT YOU', '#8fe0ff');
+      save.flow = 2;
+      persist();
+    }
     audio.enterFlow(time);
     buzz(TUNING.haptics.burst);
   }
@@ -1898,19 +1941,22 @@ export class World {
 
   // --- simulation ---
   update(dt: number, input: Input) {
-    // Flow State ready: everything holds still long enough to read it. Using it at once is fine too.
     if (this.flowDue && !this.quiet && this.player.dead <= 0) {
       this.flowDue = false;
-      this.flowCue = TUNING.flow.cue;
       audio.charged();
       buzz(TUNING.haptics.phase);
+      if (!save.flow) {
+        save.flow = 1;
+        persist();
+        this.lesson = 0;
+      }
     }
-    if (this.flowCue > 0) {
-      this.flowCue = input.wantsFlow ? 0 : this.flowCue - dt;
-      if (this.flowCue > 0) return;
-      this.flowCue = 0;
-      this.player.inv = Math.max(this.player.inv, 0.5);
-      this.slow = Math.max(this.slow, 0.3);
+    this.sill = clamp(this.sill + (this.boss && !this.boss.dying ? dt : -dt) * 1.5, 0, 1);
+    // The very first one: time drags a little while a card points at the button.
+    if (this.lesson >= 0) {
+      this.lesson += dt;
+      if (this.lesson < TUNING.flow.lesson) dt *= TUNING.flow.drag;
+      if (this.charge < 1 || this.quiet) this.lesson = -1;
     }
     if (this.freeze > 0) {
       this.freeze -= dt;
@@ -1995,7 +2041,7 @@ export class World {
       const s = shots.items[i];
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      if (s.y < -20 || s.x < -20 || s.x > W + 20 || (this.side && s.y > this.floor)) {
+      if (s.y < -20 || s.x < -20 || s.x > W + 20 || s.y > (this.side ? this.floor : this.H + 20)) {
         shots.remove(i);
         continue;
       }
@@ -2377,8 +2423,8 @@ export class World {
     g.globalAlpha = 0.88 - 0.28 * this.busy;
     for (let i = 0; i < this.shots.n; i++) {
       const s = this.shots.items[i];
-      const spr = s.kind === 0 ? SPR.shot : s.kind === 1 ? SPR.wing : s.kind === 2 ? SPR.mini : SPR.ghost;
-      if (s.vx) {
+      const spr = s.kind === 0 ? SPR.shot : s.kind === 1 ? SPR.wing : s.kind === 2 ? SPR.mini : s.kind === 4 ? SPR.tail : SPR.ghost;
+      if (s.vx || s.vy > 0) {
         g.save();
         g.translate(s.x, s.y);
         g.rotate(Math.atan2(s.vx, -s.vy));

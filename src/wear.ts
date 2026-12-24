@@ -76,6 +76,19 @@ const HATS: Record<number, (g: G, t: number) => void> = {
     neon(g, poly(-8, 0, -9, -9, -4, -12, 0, -9, 4, -12, 9, -9, 8, 0), C.peach, 1.8, '#a86a48');
     neon(g, poly(-17, -3, -9, 0, 9, 0, 17, -3, 11, 4, -11, 4), C.peach, 1.8, '#a86a48');
   },
+  11(g) { // the foam crown off the ferry
+    for (let i = -2; i <= 2; i++) { g.save(); g.rotate(i * 0.42); neon(g, poly(-2.4, -6, 2.4, -6, 0, -18), C.mint, 1.5); g.restore(); }
+    neon(g, poly(-12, -5, 12, -5, 10, 1, -10, 1), C.mint, 1.8);
+  },
+  12(g) { // hard hat
+    neon(g, half(11, 11), C.lemon, 1.8, '#c8902a');
+    neon(g, poly(-3, -12, 3, -12, 3, -1, -3, -1), C.white, 1.4);
+    neon(g, poly(-15, -2, 15, -2, 14, 2, -14, 2), C.lemon, 1.6, '#c8902a');
+  },
+  13(g) { // sunglasses, pushed up
+    neon(g, poly(-13, -8, -1, -8, -3, 1, -10, 1), C.magenta, 1.8, '#2a1246');
+    neon(g, poly(1, -8, 13, -8, 10, 1, 3, 1), C.magenta, 1.8, '#2a1246');
+  },
   9(g) { // a stage crown
     neon(g, CROWN, C.lemon, 1.8);
     neon(g, reg(4, 2.6), C.magenta, 1);

@@ -12,6 +12,9 @@ export interface Leg {
 export const COURSE: Leg[] = [
   { name: 'PASTEL PLAYGROUND', side: false, look: 0, music: 'stage0' },
   { name: 'EL PASO, TEXAS', side: true, look: 10, music: 'paso' },
+  { name: 'NEW YORK CITY', side: true, look: 11, music: 'nyc' },
+  { name: 'DETROIT, MICHIGAN', side: false, look: 12, music: 'detroit' },
+  { name: 'LOS ANGELES', side: true, look: 13, music: 'la' },
   { name: 'TOY BOX BAY', side: true, look: 3, music: 'bay' },
   { name: 'ORIGAMI SKYWAY', side: false, look: 1, music: 'stage1' },
   { name: 'MOONLIT CARNIVAL', side: true, look: 4, music: 'carnival' },
@@ -24,7 +27,9 @@ export const COURSE: Leg[] = [
 ];
 export const LAST = COURSE.length - 1;
 /**
- * How hard a stage pushes, 0-9. El Paso and Toy Box Bay share a step, so
- * everything after them is as tough as it was tuned to be.
+ * How hard a stage pushes, 0-9. The four cities and Toy Box Bay share a step,
+ * so everything after them is as tough as it was tuned to be.
  */
-export const tier = (stage: number) => (stage > 1 ? stage - 1 : stage);
+export const tier = (stage: number) => (stage > 4 ? stage - 4 : Math.min(stage, 1));
+/** Which way later loops turn a stage's colours. Sand and brick would turn the red of enemy fire, so they go the other way. */
+export const turning = (look: number, loop: number) => ([10, 11, 12, 13].includes(look) ? -loop : loop);

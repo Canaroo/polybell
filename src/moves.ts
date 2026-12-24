@@ -1,6 +1,8 @@
 import { audio } from './audio';
-import { C, TAU, THREAT, clamp, neon, poly, type G } from './draw';
+import { COURSE, turning } from './course';
+import { TAU, clamp, type G } from './draw';
 import { W, type Enemy, type World } from './entities';
+import { BULK, THICK, bulk, drawWall } from './walls';
 
 /**
  * Choreography: flight paths for formations, walls with a gap to thread, and
@@ -69,15 +71,14 @@ export function follow(e: Enemy, dt: number, w: World) {
 
 // --- gates ----------------------------------------------------------------------
 /** A wall across the whole screen, with one way through. */
-export interface Gate { at: number; mid: number; half: number; sway: number; t: number; done: boolean }
-const THICK = 19;
+export interface Gate { at: number; mid: number; half: number; sway: number; t: number; done: boolean; /** Which of the stage's two kinds of wall. */ v: number }
 /** Centre of the gap right now, in the same units as the wall's length. */
 const gapOf = (q: Gate) => q.mid + Math.sin(q.t * 1.5) * q.sway;
 export function addGate(w: World, u: number, width: number, sway: number) {
   const [lo, hi] = span(w), room = width / 2 + sway + 16;
   // On a tall screen, keep one gap within easy reach of the next.
   u = 0.5 + (u - 0.5) * Math.min(1, 700 / (hi - lo));
-  w.gates.push({ at: w.side ? W + 30 : -30, mid: clamp(lo + u * (hi - lo), lo + room, hi - room), half: width / 2, sway, t: 0, done: false });
+  w.gates.push({ at: w.side ? W + BULK + 12 : -BULK - 12, mid: clamp(lo + u * (hi - lo), lo + room, hi - room), half: width / 2, sway, t: 0, done: false, v: w.gates.length ? 1 - w.gates[w.gates.length - 1].v : Math.floor(w.time) % 2 });
 }
 const span = (w: World): [number, number] => (w.side ? [w.safeTop + 62, w.floor] : [0, W]);
 export function updateGates(w: World, dt: number) {
@@ -86,55 +87,39 @@ export function updateGates(w: World, dt: number) {
     q.t += dt;
     q.at += (w.side ? -v : v) * dt;
     const along = w.side ? p.cx : p.cy, across = w.side ? p.cy : p.cx;
-    if (p.dead <= 0 && Math.abs(along - q.at) < THICK + p.core && Math.abs(across - gapOf(q)) > q.half - p.core) w.hurt();
+    const into = Math.abs(across - gapOf(q)) - q.half + p.core;
+    if (p.dead <= 0 && into > 0 && Math.abs(along - q.at) < bulk(into) + p.core) w.hurt();
     if (!q.done && (w.side ? q.at < along - THICK - 8 : q.at > along + THICK + 8)) {
       q.done = true;
       if (p.dead <= 0) w.threaded();
     }
   }
-  w.gates = w.gates.filter((q) => (w.side ? q.at > -50 : q.at < w.H + 50));
+  w.gates = w.gates.filter((q) => (w.side ? q.at > -BULK - 20 : q.at < w.H + BULK + 20));
 }
 /** True when a shot has run into the solid part of a wall. */
 export const blocked = (w: World, x: number, y: number) =>
-  w.gates.some((q) => Math.abs((w.side ? x : y) - q.at) < THICK && Math.abs((w.side ? y : x) - gapOf(q)) > q.half);
+  w.gates.some((q) => {
+    const into = Math.abs((w.side ? y : x) - gapOf(q)) - q.half;
+    return into > 0 && Math.abs((w.side ? x : y) - q.at) < bulk(into);
+  });
 export function drawGates(g: G, w: World) {
-  const [lo, hi] = span(w);
+  const { look } = COURSE[w.stage], loop = turning(look, w.loop), [lo, hi] = span(w);
   for (const q of w.gates) {
     const c = gapOf(q);
-    g.save();
-    // Drawn lying down; side stages stand it up.
-    if (w.side) {
-      g.translate(q.at, 0);
-      g.rotate(Math.PI / 2);
-      g.scale(1, -1);
-    } else g.translate(0, q.at);
-    for (const [a, b, end] of [[lo - 20, c - q.half, 1], [c + q.half, hi + 20, -1]]) {
-      const wall = poly(a, -THICK, b, -THICK, b, THICK, a, THICK);
+    // Tip toward the gap, root in the margin: from above and below in side views, from left and right otherwise.
+    for (const near of [true, false]) {
+      const tip = near ? c - q.half : c + q.half, len = (near ? tip - lo : hi - tip) + 24;
       g.save();
-      g.translate(5, 9);
-      g.globalAlpha = 0.4;
-      g.fillStyle = '#0a0420';
-      g.fill(wall);
-      g.restore();
-      g.save();
-      g.clip(wall);
-      g.fillStyle = '#4a2a78';
-      g.fillRect(a, -THICK, b - a, THICK * 2);
-      g.fillStyle = '#6a3fa0';
-      // Barrier stripes lean toward the way through.
-      const edge = end > 0 ? b : a;
-      for (let k = 0; k * 34 < b - a + 60; k++) {
-        const x = edge - end * k * 34;
-        g.fill(poly(x, 0, x - end * 17, -THICK, x - end * 34, -THICK, x - end * 17, 0, x - end * 34, THICK, x - end * 17, THICK));
+      if (w.side) {
+        g.translate(q.at, tip);
+        if (near) g.scale(1, -1);
+      } else {
+        g.translate(tip, q.at);
+        g.rotate(near ? Math.PI / 2 : -Math.PI / 2);
       }
-      g.fillStyle = 'rgba(255,255,255,0.2)';
-      g.fillRect(a, -THICK, b - a, 5);
+      drawWall(g, look, loop, { v: q.v, hung: near && (w.side || look === 12) }, len);
       g.restore();
-      neon(g, wall, THREAT.rim, 2.6, null);
-      // Bright caps on the two corners that matter.
-      neon(g, poly(edge, -THICK - 5, edge - end * 13, -THICK - 5, edge - end * 13, THICK + 5, edge, THICK + 5), C.lemon, 2.6, '#a8762a');
     }
-    g.restore();
   }
 }
 

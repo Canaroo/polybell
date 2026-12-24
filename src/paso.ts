@@ -12,7 +12,7 @@ const ROCK = '#b8786a', CLAY = '#dca27a', ADOBE = '#e8bd92', SAGE = '#7fae84', S
 
 // --- what grows here ----------------------------------------------------------------
 /** A tall spray of canes, each tipped with a flower. */
-function ocotillo(c: Cut, s: number) {
+export function ocotillo(c: Cut, s: number) {
   for (let i = -4; i <= 4; i++) {
     const p = new Path2D(), x = i * 19 * s, y = -(150 - Math.abs(i) * 11) * s;
     p.moveTo(i * 2, 4);
@@ -23,7 +23,7 @@ function ocotillo(c: Cut, s: number) {
   }
 }
 /** A skirt of blades and one tall white bloom. */
-function yucca(c: Cut, s: number, bloom = true) {
+export function yucca(c: Cut, s: number, bloom = true) {
   if (bloom) {
     c.put(box(-2.5 * s, -118 * s, 5 * s, 90 * s), SAGE);
     for (let k = 0; k < 6; k++) for (const q of [-1, 1]) c.put(disc(q * (9 - k) * s, (-72 - k * 9) * s, 6.4 * s, 4.6 * s), P.cream, undefined, 0.3);
@@ -32,13 +32,13 @@ function yucca(c: Cut, s: number, bloom = true) {
   for (let i = -5; i <= 5; i++) c.at(0, 2, s, () => c.put(poly(-4, 0, 4, 0, 0, -48 + Math.abs(i) * 2), i % 2 ? SPINE : SAGE, 0, 0.4), i * 0.27);
 }
 /** A round ribbed cactus with a crown of flowers. */
-function barrel(c: Cut, r: number, bloom: string) {
+export function barrel(c: Cut, r: number, bloom: string) {
   c.put(disc(0, -r * 0.9, r, r * 1.08), SPINE, r * 0.2);
   for (let i = -2; i <= 2; i++) c.line(poly(i * r * 0.36, -r * 0.1, i * r * 0.44, -r * 0.95, i * r * 0.26, -r * 1.8), P.cream, 1.6, 0.5, [2, 5]);
   for (let i = -1; i <= 1; i++) c.at(i * r * 0.42, -r * 1.92 + Math.abs(i) * 3, 1, () => { c.put(petals(5, r * 0.26), bloom, undefined, 0.4); c.dab(disc(0, 0, r * 0.08), P.lemon); });
 }
 /** Pads on pads, with fruit along the top. */
-function pear(c: Cut, s: number) {
+export function pear(c: Cut, s: number) {
   const pad = (x: number, y: number, r: number, turn: number) => c.at(x, y, s, () => {
     c.put(disc(0, -r, r * 0.74, r), SAGE, r * 0.2);
     for (let i = 0; i < 7; i++) c.dab(disc(((i * 37) % 11 - 5) * r * 0.1, -r * (0.4 + ((i * 5) % 7) * 0.19), 1.3), P.cream, 0.8);
@@ -47,7 +47,7 @@ function pear(c: Cut, s: number) {
   pad(-14 * s, -26 * s, 22, -0.5); pad(16 * s, -24 * s, 20, 0.55); pad(0, 4, 24, 0); pad(4 * s, -40 * s, 17, 0.1);
 }
 /** Grey-green swords in a rosette. */
-const agave = (c: Cut, s: number) => { for (const i of [-4, 4, -3, 3, -2, 2, -1, 1, 0]) c.at(0, 4, s, () => c.put(poly(-7, 0, 7, 0, 0, -44 + Math.abs(i) * 3), i % 2 ? '#7ba6a8' : '#94bcb4', 0, 0.4), i * 0.33); };
+export const agave = (c: Cut, s: number) => { for (const i of [-4, 4, -3, 3, -2, 2, -1, 1, 0]) c.at(0, 4, s, () => c.put(poly(-7, 0, 7, 0, 0, -44 + Math.abs(i) * 3), i % 2 ? '#7ba6a8' : '#94bcb4', 0, 0.4), i * 0.33); };
 
 // --- what people built -----------------------------------------------------------------
 /** A flat-roofed adobe house: beams through the wall, a blue door, a string of chiles by it. */
@@ -92,13 +92,13 @@ function blade(c: Cut, word: string, col: string) {
   [...word].forEach((ch, i) => c.line(at(wordPath(ch, 14), 0, -h + 12 + i * 25), P.cream, 3.6));
   for (let y = -h + 7; y < -3; y += 13) for (const s of [-14, 14]) c.bulb(s, y, 1.7);
 }
-function at(p: Path2D, x: number, y: number) {
+export function at(p: Path2D, x: number, y: number) {
   const q = new Path2D();
   q.addPath(p, new DOMMatrix([1, 0, 0, 1, x, y]));
   return q;
 }
 /** A glass tower with lit offices. */
-function tower(c: Cut, w: number, h: number, col: string, top: number) {
+export function tower(c: Cut, w: number, h: number, col: string, top: number) {
   c.put(box(-w / 2, -h, w, h + 10, 3), col, w * 0.2);
   if (top === 1) { c.put(poly(-w / 2, -h + 2, w / 2, -h + 2, w * 0.28, -h - 22, -w * 0.28, -h - 22), mix(col, '#ffffff', 0.2)); c.bulb(0, -h - 28, 2.6, P.coral); }
   if (top === 2) { c.put(box(-2, -h - 44, 4, 46), P.cream, undefined, 0.4); c.bulb(0, -h - 46, 2.6, P.coral); c.put(box(-w * 0.3, -h - 12, w * 0.6, 14, 2), mix(col, '#ffffff', 0.2)); }

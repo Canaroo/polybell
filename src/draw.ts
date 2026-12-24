@@ -60,6 +60,9 @@ const PALETTES: Palette[] = [
   { top: '#100c26', bottom: '#241a5c', glowA: '#4a2f96', glowB: '#1f5a96', grid: '#7a5cff', hot: '#5ff2ff', decorA: '#5ff2ff', decorB: '#ff6fd0' },
   { top: '#2a0f33', bottom: '#7a3550', glowA: '#96406a', glowB: '#a8703a', grid: '#e0a070', hot: '#fff8ee', decorA: '#ffe85c', decorB: '#ff8f7d' },
   { top: '#2c3a72', bottom: '#b0705a', glowA: '#6a6ab8', glowB: '#d08a5a', grid: '#e8b878', hot: '#8dffd0', decorA: '#ffe85c', decorB: '#5ff2ff' },
+  { top: '#24345c', bottom: '#8a6a6a', glowA: '#5a78b0', glowB: '#c88a5a', grid: '#9ab0e0', hot: '#ffe85c', decorA: '#ffe85c', decorB: '#5ff2ff' },
+  { top: '#0f1c3c', bottom: '#5a3444', glowA: '#1f6a86', glowB: '#b8703a', grid: '#5fb0c0', hot: '#ffc09a', decorA: '#5ff2ff', decorB: '#ffc09a' },
+  { top: '#4a3a7a', bottom: '#d88a78', glowA: '#b86aa0', glowB: '#ffb070', grid: '#ffc0a8', hot: '#8dffd0', decorA: '#ffe85c', decorB: '#7dffc0' },
 ];
 export function palette(look: number, loop: number): Palette {
   const p = PALETTES[look];
@@ -338,6 +341,7 @@ export const SPR = {
   orb: [orb(THREAT.rim, THREAT.core), orb(THREAT.alt, THREAT.coreAlt)],
   shot: streak('#6fe6ff', 8, 34),
   wing: chevron('#a9c8ff', 9, 11),
+  tail: streak('#c4a0ff', 8, 30),
   mini: streak('#8dffd0', 5, 22),
   ghost: streak('#f0ecff', 7, 30),
 };

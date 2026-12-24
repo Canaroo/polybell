@@ -1,13 +1,14 @@
 import { TOP_BOSSES, type Boss } from './bosses';
 import { TUNING } from './config';
+import { HollywoodDiva, HotDogCart, MovieCamera, MuscleCar, PigeonKing, RobotArm } from './citybosses';
 import { BigBoot, SheriffRattler } from './desert';
 import { AdmiralDuck, ClawMachine, GrandMusicBox, Joystick, Nutcracker, OctoPlush, Penguin, QueenBumble, Snail, SnowGlobe } from './latebosses';
 import { TOP_MIDS } from './minibosses';
 import { MoonCarousel, Puffer, RockingHorse, WindUpWhale } from './sidebosses';
 
 /** Who waits at the middle and the end of each stage, in running order. */
-const MIDS = [TOP_MIDS[0], BigBoot, Puffer, TOP_MIDS[1], RockingHorse, TOP_MIDS[2], OctoPlush, Snail, Penguin, Joystick, Nutcracker];
-const BOSSES = [TOP_BOSSES[0], SheriffRattler, WindUpWhale, TOP_BOSSES[1], MoonCarousel, TOP_BOSSES[2], AdmiralDuck, QueenBumble, SnowGlobe, ClawMachine, GrandMusicBox];
+const MIDS = [TOP_MIDS[0], BigBoot, HotDogCart, RobotArm, MovieCamera, Puffer, TOP_MIDS[1], RockingHorse, TOP_MIDS[2], OctoPlush, Snail, Penguin, Joystick, Nutcracker];
+const BOSSES = [TOP_BOSSES[0], SheriffRattler, PigeonKing, MuscleCar, HollywoodDiva, WindUpWhale, TOP_BOSSES[1], MoonCarousel, TOP_BOSSES[2], AdmiralDuck, QueenBumble, SnowGlobe, ClawMachine, GrandMusicBox];
 
 export const midBoss = (stage: number, loop: number): Boss => new MIDS[stage](TUNING.midBoss.hp[stage], loop, TUNING.midBoss.loopGrowth);
 export const stageBoss = (stage: number, loop: number): Boss => new BOSSES[stage](TUNING.bossHp[stage], loop);

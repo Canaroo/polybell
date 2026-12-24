@@ -1,11 +1,14 @@
 import { TUNING } from './config';
-import { clamp, mix, type G } from './draw';
+import { turning } from './course';
+import { clamp, mix, poly, type G } from './draw';
 import { LANDS, SECTION, Plot, type Prop } from './lands';
 import { Cut, puffs, seeded } from './paper';
+import { losangeles } from './losangeles';
+import { newyork } from './newyork';
 import { paso } from './paso';
 import { SETS as THEATRES, TILE, type Live } from './sets';
 
-const SETS: typeof THEATRES = { ...THEATRES, 10: paso };
+const SETS: typeof THEATRES = { ...THEATRES, 10: paso, 11: newyork, 13: losangeles };
 const W = 600;
 const STRIP = 360;
 /** Spare width either side, so a shaken screen never shows an edge. */
@@ -31,6 +34,18 @@ function canvas(w: number, h: number, k: number, solid = false): [HTMLCanvasElem
   g.lineJoin = g.lineCap = 'round';
   return [c, g];
 }
+const pigeon = (wing: string): Pick<Live, 'reach' | 'draw'> => ({
+  reach: 22,
+  draw(c) {
+    c.put(poly(6, -2, 20, 2, 18, 6, 6, 6), '#6f7488', undefined, 0.3);
+    c.put(new Path2D('M-9-5C-6-10 10-6 12 2C10 9-6 10-10 2Z'), '#8c92a8', undefined, 0.4);
+    c.put(new Path2D('M-9-13a5 5 0 1 0 0.1 0Z'), '#6f7f8c', undefined, 0.3);
+    c.dab(poly(-14, -9, -18, -7, -14, -6), '#e0a868');
+    c.put(new Path2D(wing), '#aab0c4', undefined, 0.3);
+    if (wing.startsWith('M-4-2')) for (const x of [-2, 3]) c.line(poly(x, 7, x, 12), '#d8907c', 1.6);
+  },
+});
+const PECK = pigeon('M-4-2C2-6 10-2 14 4L2 5Z'), FLAP = pigeon('M-4-3C-4-14 4-20 12-20L9-2Z'), GLIDE = pigeon('M-4 1C0 12 8 16 15 14L9 0Z');
 /** A stretch of scenery, finished job by job. */
 interface Sheet { cut: Cut; img: HTMLCanvasElement; lamps: HTMLCanvasElement; jobs: (() => void)[]; next: number; show?: HTMLCanvasElement; toned: number }
 const finish = (s: Sheet) => {
@@ -92,8 +107,7 @@ export class Scenery {
 
   bake(look: number, loop: number, side: boolean) {
     this.look = look;
-    // Later loops turn the colours. Desert sand would turn the red of enemy fire, so it goes the other way.
-    this.loop = look === 10 ? -loop : loop;
+    this.loop = turning(look, loop);
     this.side = side;
     this.baked = 0;
     this.travel = 0;
@@ -243,6 +257,29 @@ export class Scenery {
     return l;
   }
 
+  /** Somebody barged in from the right: every pigeon on the street takes off. */
+  startle() {
+    if (this.look === 11 && this.time - this.scared > 6) this.scared = this.time;
+  }
+  private scared = -9;
+  /** New York's pigeons: pecking about on the kerb until something bursts in, then back again. */
+  private pigeons(g: G, floor: number, k: number) {
+    const x0 = this.travel * 0.85, t = this.time - this.scared;
+    for (let i = Math.floor(x0 / 150) - 1; i * 150 - x0 < W + 60; i++) {
+      const late = ((i * 7) % 5) * 0.08, u = t - late, home = i * 150 + ((i * 53) % 90) - x0;
+      // Away over the rooftops, then a glide back down.
+      const f = u < 0 ? 0 : u < 2.2 ? u / 2.2 : u < 3.4 ? 1 : Math.max(0, 1 - (u - 3.4) / 1.8), up = f * f * (190 + ((i * 31) % 4) * 45);
+      if (f >= 1) continue;
+      const img = this.shaded(this.actor(f > 0 && Math.floor(this.time * 11 + i) % 2 ? FLAP : f > 0 ? GLIDE : PECK, k), this.mood());
+      g.save();
+      g.translate(home - f * (90 + ((i * 17) % 3) * 40), floor - 13 - up);
+      g.rotate(f > 0 ? 0.25 * (u < 3 ? 1 : -1) : Math.max(0, Math.sin(this.time * 2.3 + i * 1.7) - 0.5) * -0.9);
+      g.globalAlpha = Math.min(1, (1 - f) * 4);
+      g.drawImage(img, -22, -22, 44, 44);
+      g.restore();
+    }
+  }
+
   update(dt: number, speed: number) {
     this.time += dt;
     this.busy = false;
@@ -287,6 +324,7 @@ export class Scenery {
     }
     g.drawImage(this.sky, -SPARE, -SPARE, this.sky.width / k, this.sky.height / k);
     for (let i = 0; i < set.layers.length - 1; i++) this.drawLayer(g, i, floor, top, k, m);
+    if (this.look === 11) this.pigeons(g, floor, k);
     this.work(this.tiles.flatMap((t) => [...t.values()]));
   }
   drawFloor(g: G, floor: number, H: number) {

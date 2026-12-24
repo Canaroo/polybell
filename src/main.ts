@@ -9,12 +9,13 @@ import { TRIP, drawJourney, iris, ribbon } from './journey';
 import { drawBadges } from './badges';
 import { FLOW, drawHeart } from './spirit';
 import { Input } from './input';
+import { INTRO, drawIntro, endIntro, startIntro, stepIntro, stillOf } from './intro';
 import { place } from './moves';
 import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
 
-type State = 'title' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
+type State = 'title' | 'intro' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
 
 const STEP = 1 / 120;
 /** Height of the HUD band, in game units. */
@@ -156,8 +157,31 @@ function goTitle() {
   world.score = 0;
   audio.duck(false);
   audio.music('title');
-  ui.title({ start: newGame, rush: startRush });
+  titleMenu();
   if (stale) location.reload();
+}
+const titleMenu = () => ui.title({ start: newGame, rush: startRush, scenes: screening });
+/** Everything there is to watch. The opening is unlocked from the start. */
+const SCENES = [{ name: 'THE SHOE HEIST', place: 'MARFA, TEXAS', still: () => stillOf() }];
+function screening() {
+  ui.scenes({ list: SCENES.map((s) => ({ ...s, still: s.still(), play: () => watch(goTitle) })), back: titleMenu });
+}
+/** Plays the opening scene, then goes on to `after`, whether it ran to the end or was skipped. */
+let after: () => void = goTitle;
+function watch(then: () => void) {
+  after = then;
+  state = 'intro';
+  stateT = 0;
+  audio.music('intro');
+  startIntro();
+  ui.scene(endScene);
+}
+function endScene() {
+  if (state !== 'intro') return;
+  save.intro = true;
+  persist();
+  endIntro();
+  after();
 }
 function startRush() {
   rush = true;
@@ -270,6 +294,11 @@ function step(dt: number) {
   toast.t += dt;
   if (state === 'travel') {
     if (stateT >= TRIP) arrive();
+    return;
+  }
+  if (state === 'intro') {
+    stepIntro(dt, stateT);
+    if (stateT >= INTRO) endScene();
     return;
   }
   world.update(dt, input);
@@ -385,75 +414,182 @@ function hud() {
     g.fillRect(288, y + 26, 28 * clamp(world.multTimer / TUNING.chain.timer, 0, 1), 3);
   }
 
-  // Right: where you are, or who you're fighting.
-  const wide = Math.min(210, badgeRight - 330), mid = badgeRight - wide / 2 - 4, b = world.boss;
-  const line = (s: string, at: number, size: number, col: string) => text(g, s, mid, y + at, Math.min(size, (size * wide) / textWidth(s, size)), col, { align: 'center', edge: 'none' });
-  if (b && !b.dying) {
-    line(b.name.replace('THE ', ''), 6, 12, C.white);
-    const w = wide * Math.min(1, b.t / 1.6);
-    g.fillStyle = 'rgba(255,248,238,0.18)';
-    g.fillRect(mid - w / 2, y + 22, w, 7);
-    g.fillStyle = b.hp / b.max > 0.34 ? C.tangerine : THREAT.rim;
-    g.fillRect(mid - w / 2, y + 22, (w * b.hp) / b.max, 7);
-  } else line(rush ? `BOSS RUSH ${clock(rushTime)}` : label(), 11, 13, '#d9cfff');
+  // Right: where you are.
+  const wide = Math.min(210, badgeRight - 330), mid = badgeRight - wide / 2 - 4, where = rush ? `BOSS RUSH ${clock(rushTime)}` : label();
+  text(g, where, mid, y + 11, Math.min(13, (13 * wide) / textWidth(where, 13)), '#d9cfff', { align: 'center', edge: 'none' });
 
   // Below: a badge for every power you have.
   const { tag } = world;
   drawBadges(g, world.player, 8, y + 33, badgeRight - 4, tag?.kind ?? 0, tag ? clamp(1 - (world.time - tag.t) * 1.6, 0, 1) : 0);
 }
-/** Blue light all round the screen for as long as the Flow State lasts. */
-function flowGlow() {
+/** Who you're fighting and how much is left of it, along the bottom where nothing else happens. */
+const foe = { who: null as object | null, chip: 1, hit: 0, was: 1 };
+function bossBar() {
+  const b = world.boss;
+  if (!b || b.dying || !inPlay()) return;
+  if (foe.who !== b) Object.assign(foe, { who: b, chip: 1, hit: 0, was: 1 });
+  const k = clamp(b.hp / b.max, 0, 1);
+  if (k < foe.was) foe.hit = 1;
+  foe.was = k;
+  foe.hit = Math.max(0, foe.hit - 0.07);
+  // What was just knocked off lingers a moment in white.
+  foe.chip = Math.max(k, foe.chip - Math.max(0.0012, (foe.chip - k) * 0.03));
+  const right = W - (input.touch && !save.autoBomb && !cabinet.classList.contains('gutter') ? 140 : 14), x = Math.max(world.meter.x > 0 ? world.meter.x + 68 : 14, 14), w = right - x;
+  const inn = clamp(b.t / 0.7, 0, 1), ease = 1 - (1 - inn) ** 3, y = world.H - world.safeBottom - 58 + (1 - ease) * 90, low = k <= 0.34;
+  g.save();
+  // A card of its own, like the strip along the top.
+  const card = new Path2D();
+  card.roundRect(x, y, w, 52, 9);
+  g.fillStyle = 'rgba(10,3,30,0.4)';
+  g.translate(0, 4);
+  g.fill(card);
+  g.translate(0, -4);
+  g.fillStyle = '#2b1c5e';
+  g.fill(card);
+  g.strokeStyle = low ? THREAT.rim : 'rgba(255,240,216,0.55)';
+  g.lineWidth = low ? 2.4 : 1.6;
+  g.stroke(card);
+  const name = b.name.replace('THE ', ''), left = `${Math.max(1, Math.ceil(k * 100))}%`;
+  text(g, name, x + 12, y + 7, Math.min(16, (16 * (w - 90)) / textWidth(name, 16)), C.white, { edge: 'none', weight: 1.2 });
+  text(g, left, right - 12, y + 7, 16, low ? C.lemon : '#d9cfff', { align: 'right', edge: 'none', weight: 1.2 });
+  const bx = x + 12, bw = (w - 24) * clamp(b.t / 1.6, 0, 1), by = y + 28, bh = 17;
+  const track = new Path2D();
+  track.roundRect(bx, by, w - 24, bh, 5);
+  g.save();
+  g.clip(track);
+  g.fillStyle = '#120a2e';
+  g.fillRect(bx, by, w - 24, bh);
+  g.fillStyle = C.white;
+  g.fillRect(bx, by, bw * foe.chip, bh);
+  g.fillStyle = low ? THREAT.rim : C.tangerine;
+  g.fillRect(bx, by, bw * k, bh);
+  g.fillStyle = 'rgba(255,255,255,0.3)';
+  g.fillRect(bx, by, bw * k, 4);
+  g.fillStyle = `rgba(255,255,255,${foe.hit * 0.45})`;
+  g.fillRect(bx, by, bw * k, bh);
+  // A notch at every quarter.
+  g.fillStyle = '#120a2e';
+  for (const q of [0.25, 0.5, 0.75]) g.fillRect(bx + (w - 24) * q - 1, by, 2, bh);
+  g.restore();
+  g.strokeStyle = 'rgba(255,240,216,0.6)';
+  g.lineWidth = 1.4;
+  g.stroke(track);
+  g.restore();
+}
+/** A sheet of blue paper folded round the edges of the screen for as long as the Flow State lasts, stitched in gold. */
+function flowFrame() {
   const { flow } = world.player;
   if (flow <= 0) return;
+  const t = world.time - world.flowIn, H = world.H, top = notch + BAND - 6, still = calm.matches;
+  // It snaps open past its size and settles; at the end it folds away.
+  const snap = still ? 1 : t < 0.12 ? (t / 0.12) * 1.25 : 1 + 0.25 * Math.max(0, 1 - (t - 0.12) * 7), k = snap * clamp(flow * 3, 0, 1);
+  // The higher the multiplier, the deeper and quicker it breathes.
+  const m = clamp((world.mult - 1) / 7, 0, 1), beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(world.time * (5 + m * 5)), glow = 0.45 + (0.25 + m * 0.3) * beat;
   g.save();
   g.strokeStyle = FLOW;
-  const pulse = 0.8 + 0.2 * Math.sin(world.time * 10);
-  for (const [w, a] of [[120, 0.14], [70, 0.2], [26, 0.5]] as const) {
-    g.globalAlpha = a * pulse * Math.min(1, flow * 2);
+  for (const [w, a] of [[150, 0.04], [124, 0.045], [98, 0.05], [74, 0.055], [52, 0.06], [32, 0.07]] as const) {
+    g.globalAlpha = a * (0.8 + beat * 0.4) * Math.min(1, flow * 2);
     g.lineWidth = w;
-    g.strokeRect(0, 0, W, world.H);
+    g.strokeRect(0, top, W, H - top);
+  }
+  g.globalAlpha = 1;
+  const e = (11 + beat * (1 + m * 3)) * k;
+  // The four edges, each a strip with a lit side and a shaded one.
+  g.fillStyle = '#1f55b8';
+  for (const [x, y, w, h] of [[0, top, e, H], [W - e, top, e, H], [0, H - e, W, e], [0, top, W, e]]) g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.28)';
+  for (const [x, y, w, h] of [[e - 2, top + e, 2, H], [W - e, top + e, 2, H], [e, H - e, W - e * 2, 2], [e, top + e - 2, W - e * 2, 2]]) g.fillRect(x, y, w, h);
+  // Corners: the sheet is folded over twice, like the start of a paper boat.
+  const c = 74 * k;
+  for (const [x, y, sx, sy] of [[0, top, 1, 1], [W, top, -1, 1], [0, H, 1, -1], [W, H, -1, -1]]) {
+    g.save();
+    g.translate(x, y);
+    g.scale(sx, sy);
+    const tri = (r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, 0); g.lineTo(r, 0); g.lineTo(0, r); g.fill(); };
+    g.save();
+    g.translate(4, 5);
+    tri(c + 3, 'rgba(8,4,30,0.35)');
+    g.restore();
+    tri(c, '#3f86e0');
+    g.fillStyle = '#7fc0f8';
+    g.beginPath(); g.moveTo(c, 0); g.lineTo(c * 0.5, c * 0.5); g.lineTo(c * 0.42, 0); g.fill();
+    g.fillStyle = '#2a63c4';
+    g.beginPath(); g.moveTo(0, c); g.lineTo(c * 0.5, c * 0.5); g.lineTo(0, c * 0.42); g.fill();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 1.6;
+    g.globalAlpha = 0.75;
+    g.beginPath(); g.moveTo(c, 0); g.lineTo(0, c); g.moveTo(0, 0); g.lineTo(c * 0.5, c * 0.5); g.stroke();
+    // Gold thread along the fold.
+    g.setLineDash([7, 6]);
+    g.lineDashOffset = still ? 0 : -world.time * 22;
+    g.globalAlpha = glow;
+    g.strokeStyle = C.lemon;
+    g.lineWidth = 2.6 + m * 1.4;
+    g.beginPath(); g.moveTo(c + 9, 0); g.lineTo(0, c + 9); g.stroke();
+    g.restore();
+  }
+  // And all the way round.
+  const s = e + 5;
+  g.setLineDash([10, 8]);
+  g.lineDashOffset = still ? 0 : -world.time * 30;
+  for (const [col, w, a] of [[C.lemon, 6 + m * 5, 0.22], [C.lemon, 2.4 + m * 1.2, glow + 0.2]] as const) {
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.globalAlpha = Math.min(1, a) * clamp(k, 0, 1);
+    g.strokeRect(s, top + s, W - s * 2, H - top - s * 2);
   }
   g.restore();
 }
-/** The pause that says the Flow State is ready, and points at the button. */
-function flowReady() {
-  const left = world.flowCue, t = TUNING.flow.cue - left;
-  if (left <= 0) return;
-  const H = world.H, a = clamp(Math.min(t * 7, left * 5), 0, 1), k = calm.matches ? 1 : 1 + Math.max(0, 0.18 - t) * 3, { x, y } = world.meter;
+/** The first time the meter ever fills: a card beside the button, and which key or tap it needs. The game goes on. */
+function flowLesson() {
+  const t = world.lesson;
+  if (t < 0 || t > 7) return;
+  const { meter } = world, a = clamp(Math.min(t * 6, (7 - t) * 3), 0, 1), w = 372, h = 86, beside = meter.x > 0;
+  const x = beside ? Math.min(meter.x + 74, W - w - 14) : 26, y = Math.min(meter.y - h / 2, world.H - world.safeBottom - h - 12) - 56 * world.sill;
+  const pop = calm.matches ? 1 : 1 + Math.max(0, 0.16 - t) * 2.4, nudge = calm.matches ? 0 : Math.sin(t * 7) * 5;
   g.save();
-  g.globalAlpha = a * 0.62;
-  g.fillStyle = '#0a0830';
-  g.fillRect(0, 0, W, H);
   g.globalAlpha = a;
-  // Rings closing in on the button, and hearts on their way to it.
-  g.strokeStyle = '#8fe0ff';
-  for (let i = 0; i < 3; i++) {
-    const q = (t * 1.3 + i / 3) % 1;
-    g.lineWidth = 2 + q * 4;
-    g.globalAlpha = a * q;
-    g.beginPath();
-    g.arc(x, y, 62 + (1 - q) * 110, 0, Math.PI * 2);
-    g.stroke();
-  }
-  g.globalAlpha = a;
-  for (let i = 0; i < 5; i++) {
-    const q = (t * 0.9 + i / 5) % 1;
-    g.save();
-    g.translate(W / 2 + (x - W / 2) * q, H * 0.42 + 90 + (y - H * 0.42 - 90) * q * q);
-    g.scale(0.7, 0.7);
-    drawHeart(g, t + i, false);
-    g.restore();
-  }
-  g.translate(W / 2, H * 0.42);
-  g.scale(k, k);
-  ribbon(g, 0, 32, 556, 116, '#1a4fc4');
+  g.translate(x, y + h / 2);
+  g.scale(pop, pop);
+  g.translate(0, -h / 2);
+  // Die-cut: one outline, arrow and all, with a paler sheet showing round it.
+  const tag = (by: number) => {
+    const p = new Path2D();
+    p.moveTo(-by - 22 + nudge, h / 2);
+    p.lineTo(0, h / 2 - 20 - by);
+    p.lineTo(0, 10 - by);
+    p.quadraticCurveTo(0, -by, 10, -by);
+    p.lineTo(w - 10, -by);
+    p.quadraticCurveTo(w + by, -by, w + by, 10);
+    p.lineTo(w + by, h - 10);
+    p.quadraticCurveTo(w + by, h + by, w - 10, h + by);
+    p.lineTo(10, h + by);
+    p.quadraticCurveTo(0, h + by, 0, h - 10 + by);
+    p.lineTo(0, h / 2 + 20 + by);
+    p.closePath();
+    return p;
+  };
   g.save();
-  g.translate(0, -74);
-  g.scale(2.7, 2.7);
-  drawHeart(g, t);
+  g.translate(4, 8);
+  g.fillStyle = 'rgba(8,4,30,0.45)';
+  g.fill(tag(5));
   g.restore();
-  text(g, 'FLOW STATE READY!', 0, -6, 32, C.white, { align: 'center', weight: 1.35, edge: 'none' });
-  text(g, input.touch ? 'TAP THE BLUE HEART WHEN YOU WANT IT' : 'PRESS V WHEN YOU WANT IT', 0, 48, 14, '#bfeaff', { align: 'center', edge: 'none' });
+  g.fillStyle = '#fff0d8';
+  g.fill(tag(5));
+  g.fillStyle = '#1a4fc4';
+  g.fill(tag(0));
+  g.strokeStyle = C.lemon;
+  g.lineWidth = 2;
+  g.setLineDash([7, 6]);
+  g.strokeRect(9, 9, w - 18, h - 18);
+  g.setLineDash([]);
+  g.save();
+  g.translate(48, h / 2 + 2);
+  g.scale(1.25, 1.25);
+  drawHeart(g, world.time);
+  g.restore();
+  text(g, 'FLOW STATE!', 90, 19, 23, C.white, { edge: 'none', weight: 1.35 });
+  text(g, input.touch ? 'TAP THE BLUE HEART' : 'PRESS V TO START IT', 90, 53, 15, '#ffe9a8', { edge: 'none', weight: 1.15 });
   g.restore();
 }
 /** The whole edge of the screen glows red for a moment when a ship is lost. */
@@ -637,18 +773,25 @@ function render() {
     ui.hud(false, false, false, world.charge, false);
     return;
   }
+  if (state === 'intro') {
+    drawIntro(g, k, world.H, stateT, notch, calm.matches);
+    if (audio.silent) text(g, input.touch || matchMedia('(pointer: coarse)').matches ? 'TAP FOR SOUND' : 'CLICK FOR SOUND', 20, notch + 26, 14, C.white, { alpha: 0.75 });
+    ui.hud(false, false, false, world.charge, false);
+    return;
+  }
   world.draw(g);
   if (state === 'title') {
     if (!document.querySelector('.menu.help')) logo(g);
   } else if (state !== 'gameover' || stateT < 1.5) hud();
-  if (inPlay()) flowGlow();
+  if (inPlay()) flowFrame();
+  bossBar();
   hitFlash();
   if (!paused) {
     arrivals();
     captions();
     nameCard();
   }
-  if (inPlay()) flowReady();
+  if (inPlay()) flowLesson();
   if (state === 'playing' && !calm.matches) iris(g, world.player.x, world.player.y, clamp(stageT * 1.7, 0, 1), world.H);
   const p = world.player;
   ui.hud(inPlay(), input.touch && !save.autoBomb, p.x > W - 180 && p.y > world.H - 200, p.flow > 0 ? p.flow / TUNING.flow.time : world.charge, p.x < 180 && p.y > world.H - 200, p.flow > 0);
@@ -682,6 +825,7 @@ function frame(now: number) {
 
 resize();
 goTitle();
+if (!save.intro) watch(() => newGame(0));
 requestAnimationFrame((now) => {
   last = now;
   frame(now);
@@ -708,5 +852,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
-  Object.assign(window, { polybell: { world, input, save, audio, DEFS, step, render, startStage, newGame, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
+  Object.assign(window, { polybell: { world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
 }

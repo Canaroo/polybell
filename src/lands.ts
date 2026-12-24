@@ -577,4 +577,123 @@ const arcade: Land = {
     l.scatter(34, 5, (c, i) => c.at(0, 0, 1, () => c.dab(box(-5, -2, 10, 4, 1), [P.lemon, P.pink, P.sky, P.mint][i % 4], 0.8), i), 1.6);
   },
 };
-export const LANDS: Record<number, Land> = { 0: town, 1: canyon, 2: works, 6: garden, 8: arcade };
+
+// --- Detroit: the bridge, the line, downtown --------------------------------------------
+const RUST = '#b0604c', STEEL = '#8c9cb0', TEAL = '#5fc8c0', AMBER = '#ffc070', SMUT = '#5c6478';
+/** A tall building leaning toward you: the front below, floor after lit floor, and the roof on top. */
+const high = (c: Cut, w: number, d: number, up: number, col: string, roof: () => void = () => {}) => {
+  c.stand(box(-w / 2, -d / 2, w, d, 2), up, col);
+  c.dab(box(-w / 2, d / 2 - up, w, up, 1), mix(col, P.night, 0.3));
+  for (let y = d / 2 - up + 8, r = 0; y < d / 2 - 8; y += 12, r++) for (let x = -w / 2 + 6, k = 0; x < w / 2 - 8; x += 11, k++) c.pane(x, y, 6, 7, 0.5, (k * 5 + r * 3) % 7 > 1);
+  c.at(0, -up, 1, () => { c.line(box(-w / 2 + 5, -d / 2 + 5, w - 10, d - 10, 1), '#ffffff', 1.6, 0.35); roof(); });
+};
+const stack = (c: Cut, x: number, y: number, up: number, col = RUST) => c.at(x, y, 1, () => {
+  c.stand(disc(0, 0, 15), 8, SMUT); c.stand(disc(0, 0, 12), up, col);
+  for (const q of [up - 10, up - 24]) c.dab(box(-12, -q, 24, 6), P.cream, 0.75);
+  c.at(0, -up, 1, () => { c.dab(disc(0, 0, 8), P.night); c.glow(0, 0, 30, AMBER, 0.5); });
+});
+/** Old brick, saw-toothed skylights, all of them lit. */
+const plant = (c: Cut, w: number, d: number, up = 26) => {
+  c.stand(box(-w / 2, -d / 2, w, d, 1), up, RUST);
+  for (let x = -w / 2 + 8; x < w / 2 - 12; x += 17) c.pane(x, d / 2 - up + 6, 11, up - 11, 1, x % 3 !== 0);
+  c.at(0, -up, 1, () => { for (let y = -d / 2 + 3; y < d / 2 - 12; y += 19) { c.put(box(-w / 2 + 3, y, w - 6, 17, 1), mix(RUST, P.night, 0.25), undefined, 0.4); c.dab(box(-w / 2 + 7, y + 3, w - 14, 7), '#a8e8e0', 0.8); for (let x = -w / 2 + 12; x < w / 2 - 8; x += 12) c.dab(box(x, y + 3, 1.6, 7), P.night, 0.6); c.glow(0, y + 6, w * 0.6, TEAL, 0.22); } });
+};
+const BODY = ['#5f9ac8', '#d8a050', '#b8c4d0', '#6fb0a0'];
+/** Cars taking shape as they ride the line: frame, body, paint, glass. */
+const LINE = [1, -1].map((dir) => Array.from({ length: 7 }, (_, i): Toy => ({
+  reach: 40, roam: 0,
+  draw(c) {
+    const done = dir > 0 ? i % 4 : 3 - (i % 4);
+    for (const [x, y] of [[-19, -13], [19, -13], [-19, 13], [19, 13]]) c.put(box(x - 6, y - 3, 12, 6, 2), P.night, undefined, 0.3);
+    c.stand(box(-31, -13, 62, 26, 9), 5 + done, done ? BODY[i % 4] : STEEL);
+    c.at(0, -5 - done, 1, () => { if (!done) { for (const x of [-16, 0, 16]) c.dab(box(x - 5, -8, 10, 16, 1), P.night, 0.7); return; } if (done > 1) c.put(box(-14, -10, 26, 20, 5), mix(BODY[i % 4], '#ffffff', 0.35), undefined, 0.4); if (done > 2) { c.dab(box(-14, -8, 5, 16, 1), P.night, 0.85); c.dab(box(8, -8, 5, 16, 1), P.night, 0.85); for (const y of [-8, 8]) c.dab(disc(29 * dir, y, 2.6), AMBER); } });
+  },
+  move: (g, t) => g.translate((((i * 100 + dir * t * 24) % 700) + 700) % 700 - 350, 0),
+})));
+const helper: Toy = { reach: 62, move: (g, t) => g.rotate(Math.sin(t * 0.9) * 0.7), draw(c) { c.stand(box(-9, -50, 18, 50, 7), 7, '#d8904c'); c.at(0, -7, 1, () => { c.dab(box(-3, -44, 6, 38, 3), P.night, 0.35); c.stand(disc(0, 0, 15), 7, STEEL); c.put(disc(0, -49, 9), STEEL, undefined, 0.4); for (const q of [-1, 1]) c.put(poly(q * 3, -54, q * 11, -57, q * 8, -66, q * 4, -65), P.lemon, undefined, 0.3); }); } };
+const freighter: Toy = { reach: 104, roam: 30, move: float(0.35), draw(c) { c.line(poly(-15, 70, -44, 100), P.cream, 3, 0.4); c.line(poly(15, 70, 44, 100), P.cream, 3, 0.4); c.stand(poly(0, -92, 24, -66, 25, 74, 14, 86, -14, 86, -25, 74, -24, -66), 13, '#8a4c50'); c.at(0, -13, 1, () => { c.put(poly(0, -84, 18, -62, 19, 72, -19, 72, -18, -62), '#c8b8a8', undefined, 0); for (let y = -36; y < 44; y += 17) c.put(box(-13, y, 26, 12, 1), SMUT, undefined, 0.3); c.stand(box(-14, -64, 28, 17, 3), 12, P.cream); c.at(0, -12, 1, () => c.dab(box(-11, -50, 22, 4), P.night)); c.at(0, 60, 1, () => { c.stand(disc(0, 0, 6), 18, P.coral); }); c.bulb(0, -74, 3); }); } };
+const detroit: Land = {
+  ground: ['#35658a', '#596080', '#56608c'], cloud: '#d8dce8',
+  mood: [{ tint: '#1c2458', wash: 0.24, lamps: 0.35 }, { tint: '#181c44', wash: 0.2, lamps: 0.75 }, { tint: '#141848', wash: 0.24, lamps: 1 }],
+  path: wave(300, 22, 1900, 8, 760), wide: 78,
+  road: [['#6c7488', STEEL, AMBER], ['#565c70', '#8a90a4', AMBER], ['#545a72', '#9aa0b8', P.cream]],
+  gate: [[RUST, AMBER], [STEEL, TEAL]],
+  riders: [
+    { reach: 26, gap: 560, speed: -34, lane: 18, in: [0, 1, 2], draw: car('#5f9ac8') }, { reach: 26, gap: 560, speed: -34, lane: 18, shift: 0.45, in: [0, 1, 2], draw: car('#b8c4d0') },
+    { reach: 26, gap: 610, speed: 44, lane: -18, in: [0, 1, 2], draw: car('#d8a050') }, { reach: 26, gap: 610, speed: 44, lane: -18, shift: 0.52, in: [0, 1, 2], draw: car('#6fb0a0') },
+  ],
+  lay(l, z, s) {
+    const side = s % 2 ? 1 : -1;
+    if (z === 0) {
+      // Over the Detroit River on the Ambassador Bridge: the road is its deck.
+      l.patches(9, ['#386a8c', '#2a5070', '#3f7694'], 80, 150);
+      for (let y = 30; y < SECTION; y += 58) l.add(y, 30, 0.2, (c) => { for (let i = 0; i < 4; i++) { const x = c.num(0, W); c.line(poly(x, 0, x + 11, -6, x + 22, 0, x + 33, -6), '#a8d8e0', 2, 0.35); } });
+      for (let y = 60; y < SECTION; y += 40) l.add(y, 60, 1.7, (c) => { // cables and hangers either side
+        const near = Math.min(Math.abs(y - 300), Math.abs(y - 900)) / 300, out = 48 + (1 - near) * 26, next = 48 + (1 - Math.min(Math.abs(y + 40 - 300), Math.abs(y + 40 - 900)) / 300) * 26;
+        for (const q of [-1, 1]) { const x = l.at(y); c.line(poly(x + q * 46, 0, x + q * out, 0), P.cream, 1.6, 0.6); c.at(5, 7, 1, () => c.line(poly(x + q * out, 0, l.at(y + 40) + q * next, 40), '#0c1430', 7, 0.35)); c.line(poly(x + q * out, 0, l.at(y + 40) + q * next, 40), TEAL, 6); c.line(poly(x + q * out, 0, l.at(y + 40) + q * next, 40), '#ffffff', 1.6, 0.7); c.bulb(x + q * out, 0, 2.2, AMBER); }
+      });
+      for (const y of [300, 900]) { // the towers, with the name in lights between them
+        l.hold(l.at(y), y, 120);
+        l.add(y, 170, 3, (c) => c.at(l.at(y), 0, 1, () => {
+          for (const q of [-1, 1]) c.at(q * 74, 0, 1, () => { c.stand(box(-20, -22, 40, 44, 4), 10, '#8a8094'); c.at(0, -10, 1, () => c.stand(box(-11, -13, 22, 26, 2), 66, TEAL)); c.at(0, -76, 1, () => { c.line(poly(-8, -10, 8, 10), '#ffffff', 1.6, 0.5); c.line(poly(8, -10, -8, 10), '#ffffff', 1.6, 0.5); c.bulb(0, 0, 4.4, P.coral); }); });
+          c.at(0, -76, 1, () => { c.stand(box(-64, -7, 128, 14, 2), 7, mix(TEAL, P.night, 0.2)); for (let x = -56; x < 56; x += 16) c.line(poly(x, -13, x + 8, -1, x + 16, -13), P.cream, 1.6, 0.7); });
+        }));
+      }
+      l.toy(110, 590, freighter); l.toy(500, 90, { ...freighter }); l.hold(110, 590, 100); l.hold(500, 90, 100);
+      l.scatter(5, 30, (c, i) => { c.stand(poly(0, -24, 10, -6, 9, 18, -9, 18, -10, -6), 7, [P.cream, '#d8a050', '#b8c4d0'][i % 3]); c.at(0, -7, 1, () => { c.stand(box(-6, -4, 12, 12, 2), 7, P.sky); }); });
+      l.scatter(5, 34, (c) => { c.stand(blob(c, 34), 7, '#5a7a6c'); c.at(0, -7, 1, () => { for (let i = 0; i < 4; i++) bush(c, c.num(-16, 16), c.num(-12, 12), c.num(8, 13), i % 2 ? P.pine : '#6f9a78'); }); });
+      l.scatter(9, 8, (c) => { c.stand(disc(0, 0, 6), 8, P.coral); c.at(0, -8, 1, () => c.bulb(0, 0, 2.6)); });
+    } else if (z === 1) {
+      for (let y = 30; y < SECTION; y += 60) l.add(y, 31, 0, (c) => { for (let x = 0; x < 11; x++) { const q = x * 60 - 12; c.dab(box(q + 1, -29, 58, 58, 2), (x + y / 60) % 2 >= 1 ? '#626a88' : '#555c78'); for (const [a, b] of [[6, -23], [54, -23], [6, 23], [54, 23]]) c.dab(disc(q + a, b, 1.6), '#a8b0c8', 0.6); } });
+      for (const [y, dir] of [[200, 0], [800, 1]] as const) { // the moving line, over the road
+        l.hold(300, y, 56); l.hold(100, y, 60); l.hold(500, y, 60);
+        l.add(y, 80, 2, (c) => { c.stand(box(-20, -32, W + 40, 64), 14, '#2c3450'); c.at(0, -14, 1, () => { c.put(box(-20, -25, W + 40, 50), '#6c7690', undefined, 0); for (let x = 0; x < W + 20; x += 20) c.dab(box(x, -23, 3, 46), '#3c4660', 0.8); for (const q of [-28, 24]) for (let x = -10; x < W + 20; x += 24) c.dab(poly(x, q, x + 12, q, x + 6, q + 5, x - 6, q + 5), AMBER); for (let x = 16; x < W; x += 60) c.bulb(x, 30, 2.6, TEAL); }); });
+        LINE[dir].forEach((t) => l.toy(300, y - 16, t));
+        l.toy(92, y - 58, { ...helper }); l.toy(508, y + 62, { ...helper, move: (g, t) => g.rotate(Math.PI + Math.sin(t * 0.8 + 1) * 0.7) });
+        l.hold(92, y - 70, 50); l.hold(508, y + 70, 50);
+      }
+      for (const [q, y] of [[side, 400], [-side, 1010]] as const) {
+        const x = l.mark(q, y, 82, (c) => { c.at(0, 16, 1, () => plant(c, 146, 80)); for (const k of [-46, 0, 46]) stack(c, k, -34, 76); });
+        for (const k of [-46, 0, 46]) chug(l, x + k, y - 34 - 92, SMOKE('#e8e4ec'));
+      }
+      l.mark(-side, 470, 66, (c) => { // steel coils
+        for (const [x, y] of [[-32, -18], [6, -26], [-14, 22], [32, 14]]) c.at(x, y, 1, () => { c.stand(disc(0, 0, 21), 18, STEEL); c.at(0, -18, 1, () => { for (const r of [17, 13, 9]) c.line(disc(0, 0, r), '#4a5670', 1.4, 0.7); c.dab(disc(0, 0, 6), P.night); }); });
+      });
+      l.mark(side, 1050, 58, (c) => { // a furnace, glowing
+        c.stand(reg(10, 52), 30, '#5a5470'); c.at(0, -30, 1, () => { c.put(reg(10, 40), '#7a4a4c', undefined, 0); c.put(disc(0, 0, 28), '#f0a050', undefined, 0); c.dab(disc(-4, -4, 17), '#ffe0a0'); c.glow(0, 0, 130, AMBER, 0.6); });
+      });
+      l.scatter(16, 24, (c, i) => { c.stand(box(-19, -14, 38, 28, 2), 14 + (i % 3) * 6, [RUST, '#4f8a8c', '#c08a4c'][i % 3]); c.at(0, -14 - (i % 3) * 6, 1, () => { for (let k = -1; k < 2; k++) c.line(poly(k * 11, -12, k * 11, 12), '#ffffff', 1.4, 0.3); }); });
+      l.scatter(6, 40, (c, i) => c.at(0, 8, 1, () => plant(c, 66 + (i % 2) * 10, 44, 22)));
+      l.scatter(12, 22, (c) => { for (let k = 0; k < 3; k++) for (let i = 0; i < 3 - k; i++) c.at(0, 0, 1, () => c.stand(box(-18, -9 + i * 9 + k * 4 - k * 8, 36, 6, 1), 4, STEEL)); });
+      l.scatter(10, 9, lampPost);
+    } else {
+      l.patches(8, ['#606c9c', '#4a5480', '#68749f'], 70, 130);
+      for (let y = 60; y < SECTION; y += 300) l.add(y, 30, 1.2, (c) => { c.dab(box(-20, -17, W + 40, 34), '#474e6c'); c.line(poly(-20, 0, W + 20, 0), P.cream, 2.4, 0.6, [14, 12]); });
+      for (let y = 60; y < SECTION; y += 300) for (const x of [90, 510]) l.hold(x, y, 24);
+      l.mark(side, 250, 92, (c) => { // the Renaissance Center: one great glass cylinder and four round it
+        c.stand(reg(8, 88), 9, '#8a90a8');
+        const glass = (x: number, y: number, r: number, up: number) => c.at(x, y, 1, () => {
+          c.stand(disc(0, 0, r, r * 0.86), up, '#4f94a8');
+          for (let v = 8; v < up; v += 9) { c.line((() => { const p = new Path2D(); p.ellipse(0, -v, r, r * 0.86, 0, 0.12, Math.PI - 0.12); return p; })(), v % 27 === 8 ? '#ffe0a0' : '#c8f4f0', 2.2, 0.75); }
+          c.at(0, -up, 1, () => { c.line(disc(0, 0, r - 4, r * 0.86 - 4), '#ffffff', 1.8, 0.6); c.dab(disc(0, 0, r * 0.5, r * 0.43), '#2c5470'); c.glow(0, up * 0.4, r * 3, TEAL, 0.3); });
+        });
+        glass(-44, -26, 22, 66); glass(44, -26, 22, 66); glass(0, 8, 30, 124); glass(-46, 40, 22, 66); glass(46, 40, 22, 66);
+      });
+      l.mark(-side, 460, 76, (c) => { // the Penobscot: steps up to a red ball
+        c.at(0, 22, 1, () => { high(c, 112, 62, 44, '#a89a98'); c.at(0, -46, 1, () => { high(c, 78, 46, 46, '#b4a6a0'); c.at(0, -46, 1, () => { high(c, 48, 32, 34, '#c0b2a8'); c.at(0, -34, 1, () => { c.stand(box(-3, -3, 6, 6), 26, P.cream); c.at(0, -32, 1, () => { c.put(disc(0, 0, 9), P.coral); c.glow(0, 0, 60, P.coral, 0.7); }); }); }); }); });
+      });
+      l.mark(side, 780, 74, (c) => { // the Guardian: orange brick, a crown of coloured tile
+        c.at(0, 24, 1, () => { high(c, 104, 58, 52, '#c07850'); c.at(0, -52, 1, () => { high(c, 60, 44, 62, '#c88458', () => { for (let i = 0; i < 5; i++) c.dab(poly(-28 + i * 12, 18, -22 + i * 12, 6, -16 + i * 12, 18), [TEAL, P.cream, AMBER][i % 3]); c.stand(box(-15, -13, 30, 24, 1), 18, '#d89a68'); c.at(0, -18, 1, () => { c.dab(poly(-13, 8, 0, -10, 13, 8), TEAL); c.dab(poly(-7, 8, 0, -2, 7, 8), P.cream); }); }); }); });
+      });
+      l.mark(-side, 1080, 66, (c) => { // the round fountain in the plaza
+        c.put(disc(0, 0, 66), '#7a82a0', undefined, 0.6); for (const r of [54, 42]) c.line(disc(0, 0, r), P.cream, 2, 0.4); c.stand(disc(0, 0, 34), 8, STEEL); c.at(0, -8, 1, () => { c.dab(disc(0, 0, 28), '#5fb8d0'); for (let i = 0; i < 12; i++) c.line(poly(Math.cos(i * 0.524) * 24, Math.sin(i * 0.524) * 24, Math.cos(i * 0.524) * 9, Math.sin(i * 0.524) * 9 - 8), '#e8ffff', 2.4, 0.8); c.glow(0, 0, 80, TEAL, 0.5); });
+      });
+      l.scatter(26, 40, (c, i) => c.at(0, 14, 1, () => high(c, c.num(48, 64), c.num(36, 46), c.num(34, 72), ['#a890a8', '#c0705c', '#8494b8', '#b0a08c'][i % 4], () => { c.stand(box(-9, -7, 18, 12, 1), 8, SMUT); })));
+      l.scatter(12, 17, (c, i) => bush(c, 0, 0, c.num(13, 18), [P.pine, '#6f9a78', '#c89a5c'][i % 3]));
+      l.scatter(12, 9, lampPost);
+    }
+    l.scatter(20, 6, (c, i) => c.dab(z ? box(-6, -2, 12, 4, 1) : disc(0, 0, 3, 2), i % 2 ? '#a8b0c8' : AMBER, 0.45), 1.3);
+  },
+};
+
+export const LANDS: Record<number, Land> = { 0: town, 1: canyon, 2: works, 6: garden, 8: arcade, 12: detroit };

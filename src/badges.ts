@@ -3,7 +3,7 @@ import { BELLS, TOP, bellIcon, type Player } from './entities';
 import { TUNING } from './config';
 import { text, textWidth } from './font';
 
-const NAMES = ['', 'SPEED', 'SPREAD', 'WINGMAN', 'SHIELD', 'RAPID', 'BOMBS', 'MAGNET'];
+const NAMES = ['', 'SPEED', 'SPREAD', 'WINGMAN', 'SHIELD', 'RAPID', 'BOMBS', 'MAGNET', 'BACKFIRE'];
 const H = 53, GAP = 4;
 /**
  * One big badge for each power you have: its name, its level as a number, and

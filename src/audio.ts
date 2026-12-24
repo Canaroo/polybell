@@ -2,7 +2,7 @@ import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'nyc' | 'detroit' | 'la' | 'intro' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
 
 interface Song {
   bpm: number;
@@ -51,6 +51,30 @@ const SONGS: Record<Exclude<Track, null>, Song> = {
     bpm: 138, key: 57, chords: [5, 5, 3, 4, 5, 3, 1, 4],
     lead: ['9...9.9.c.b.9...', 'e...c...b.9.b...', 'a...a.a.c.a.7...', 'b.a.8.a.b...8...', '9...9.9.c.b.c...', 'e.d.c.a.c...7...', '8...a...c.b.a...', 'b...8.b.d...b...'],
     bass: '0...7.7.0...7.7.', kick: 'x...x...x...x...', snare: '..xx..xx..xx.xxx', hat: 'x...x...x...x...',
+  },
+  // A walking bass and a swung ride: rush hour.
+  nyc: {
+    bpm: 142, key: 58, chords: [0, 5, 1, 4, 0, 5, 1, 4],
+    lead: ['4..6.7..9..7....', '9..b.c..b..9.7..', '8..a.c..a..8....', '6..8.b..a..8.6..', '7..9.b..c..b....', 'e..c.b..9..7.9..', '8.a.c.e.c..a.8..', 'b..a.8..6.......'],
+    bass: '0...7.0.7...0.7.', kick: 'x.....x.x.......', snare: '....x..x....x..x', hat: 'x..xx..xx..xx..x',
+  },
+  // A stomp on every beat and tambourine on top.
+  detroit: {
+    bpm: 128, key: 60, chords: [0, 0, 3, 3, 1, 4, 0, 4],
+    lead: ['7.7.9.7.4...4...', '7.7.9.b.9.7.....', 'a.a.c.a.7...7...', 'a.a.c.e.c.a.....', '8.8.a.8.5...8...', 'b.b.a.8.6...b...', 'b.9.7.4.7.9.b...', 'b...a...8...6...'],
+    bass: '0.0.7.00..0.7.7.', kick: 'x...x...x...x...', snare: 'x...x...x...x.x.', hat: '..xx..xx..xx..xx',
+  },
+  // Top down, sun going down.
+  la: {
+    bpm: 118, key: 57, chords: [3, 0, 4, 5, 3, 0, 1, 4],
+    lead: ['a...c.a.7...9...', 'b...9...7.4.7...', '8.a.b...d...b...', 'c...9...b.c.....', 'a...c.e.c...a...', 'b.9.7...4...7...', '8...a.c.a...8...', 'b.....8.6...8...'],
+    bass: '0..0..7.0...7.0.', kick: 'x..x....x.x.....', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx',
+  },
+  // Dusk in the desert: slow and wide. The chase has its own sounds.
+  intro: {
+    bpm: 96, key: 57, soft: true, chords: [5, 5, 3, 4, 5, 3, 1, 4],
+    lead: ['9.....c...b.....', '9.......7.......', 'a.....c...e.....', 'b...............', '9..9..c..c..e...', 'a..a..c..c..e...', '8..8..a..a..c...', 'b..b..d..b......'],
+    bass: '0.......7.......', kick: '................', snare: '................', hat: '................',
   },
   carnival: {
     bpm: 148, key: 57, chords: [5, 2, 3, 0, 5, 2, 4, 4],
@@ -109,6 +133,10 @@ class Synth {
   private ducked = false;
 
   /** Must first be called from a user gesture, or browsers keep it silent. */
+  /** Still waiting for the first tap, which browsers insist on before any sound. */
+  get silent() {
+    return this.ctx?.state !== 'running' && (save.music || save.sfx);
+  }
   unlock() {
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -240,9 +268,19 @@ class Synth {
   }
   /** A heart landing in the meter: the note climbs as the meter fills. */
   heart(full: number) { this.play('heart', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.round(full * 12)]), 0.22, 0.08, t, 2, 0.8)); }
-  /** A great whoosh, then a shimmering run that lasts as long as the Flow State does. */
+  /** Stiff paper snapping open: two hard cracks and the flutter after them. */
+  private snap(b: GainNode, t: number) {
+    this.hiss(b, 'highpass', 7000, 2400, 0.045, 0.7, t);
+    this.hiss(b, 'bandpass', 3200, 1500, 0.07, 0.6, t + 0.05);
+    this.tone(b, 'triangle', 420, 130, 0.06, 0.4, t + 0.05);
+    for (let i = 0; i < 4; i++) this.hiss(b, 'bandpass', 2600 - i * 300, 1200, 0.03, 0.22 - i * 0.045, t + 0.12 + i * 0.045);
+  }
+  /** Card being unfolded, for the opening scene. */
+  paper() { this.play('paper', 0.1, (t, b) => this.snap(b, t)); }
+  /** A paper snap and a great whoosh, then a shimmering run that lasts as long as the Flow State does. */
   enterFlow(time: number) {
     this.play('flow', 0.3, (t, b) => {
+      this.snap(b, t);
       this.tone(b, 'sine', 90, 30, 0.9, 0.36, t);
       this.hiss(b, 'bandpass', 500, 7000, 0.6, 0.24, t);
       [0, 4, 7, 11, 14, 19].forEach((s, i) => this.chime(b, hz(74 + s), 0.7, 0.12, t + i * 0.035, 2, 1.8));

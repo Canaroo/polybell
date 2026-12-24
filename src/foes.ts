@@ -1,5 +1,6 @@
 import { C, TAU, THREAT, clamp, face, inner, lerp, mix, neon, poly, rand, reg, type G } from './draw';
 import type { Def, Enemy, World } from './entities';
+import { CITIZENS, type Citizen } from './citizens';
 import { LOCALS, type Local } from './locals';
 
 /**
@@ -11,8 +12,8 @@ export type Foe =
   | 'yoyo' | 'urchin' | 'pinwheel' | 'hat' | 'jaw' | 'sub' | 'dragonfly' | 'snowman' | 'ghost' | 'maestro'
   // things the ones above throw or break into
   | 'jawlet' | 'torpedo' | 'snowball'
-  // everyone in El Paso: see locals.ts
-  | Local;
+  // everyone in El Paso and the three cities after it: see locals.ts and citizens.ts
+  | Local | Citizen;
 
 /** What the name card says when one first appears. */
 export const CARDS: Partial<Record<Foe, [name: string, tip: string]>> = {
@@ -20,6 +21,15 @@ export const CARDS: Partial<Record<Foe, [name: string, tip: string]>> = {
   chile: ['HOT CHILE', 'IT SHIVERS, THEN BREATHES FIRE'],
   roadrunner: ['ROADRUNNER', 'EACH SPRINT KICKS UP DUST. FLY HIGH'],
   armadillo: ['ARMADILLO', 'ROLLED UP, IT BOUNCES BOMBS OFF'],
+  hydrant: ['FIRE HYDRANT', 'IT SPRAYS STRAIGHT UP. FLY AROUND'],
+  apple: ['THE BIG APPLE', 'WHEN THE WORM POPS OUT, IT SHOOTS'],
+  rat: ['PIZZA RAT', 'IT STOPS TO THROW PEPPERONI'],
+  piston: ['PISTON', 'EVERY STOMP SENDS OUT A RING'],
+  welder: ['WELDER', 'SPARKS FLY LEFT AND RIGHT. STAY CENTERED'],
+  tire: ['RUNAWAY TIRE', 'IT BOUNCES OFF THE WALLS'],
+  avocado: ['AVOCADO', 'IT THROWS ITS PIT HIGH IN THE AIR'],
+  snapper: ['PAPARAZZO', 'IT SHOOTS RIGHT AFTER THE FLASH'],
+  skater: ['SKATER', 'EVERY JUMP KICKS UP SHOTS. FLY HIGH'],
   urchin: ['SEA URCHIN', 'POP IT BEFORE IT SWELLS UP'],
   pinwheel: ['PINWHEEL', 'DROPS A ROW OF SHOTS. FIND THE GAP'],
   hat: ['MAGIC HAT', 'THE SPARKLES SHOW WHERE IT GOES'],
@@ -57,6 +67,7 @@ function lane(g: G, x0: number, y0: number, x1: number, y1: number, t: number, a
 
 export const FOES: Record<Foe, Def> = {
   ...LOCALS,
+  ...CITIZENS,
   // Hangs from a string, lines up with you, then drops down it and climbs back.
   yoyo: {
     r: 21, hp: 5, score: 350, color: C.coral,

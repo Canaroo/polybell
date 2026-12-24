@@ -10,11 +10,12 @@ const W = 600;
 /** The colour of each country, by the stage's `look`. */
 const LAND: Record<number, string> = {
   0: '#5d9a78', 10: '#cf9560', 3: '#5f9cc8', 1: '#4a86b0', 4: '#6a4aa8', 2: '#8a4a94', 5: '#4aa4b8', 6: '#5f9464', 7: '#a8b8dc', 8: '#46408c', 9: '#8a3564',
+  11: '#7f8db4', 12: '#3f6f8c', 13: '#e8a088',
 };
 const land = (i: number) => LAND[COURSE[i].look];
 
 /** Where stage `i` sits. */
-const spot = (i: number, H: number): [number, number] => [300 + Math.sin(i * 1.35 + 0.6) * 158, H * 0.86 - i * ((H * 0.66) / LAST)];
+const spot = (i: number, H: number): [number, number] => [300 + [-90, 118, -30, -168, -40, 128, 176, 44, -104, -176, -48, 92, 172, 20][i], H * 0.86 - i * ((H * 0.66) / LAST)];
 /** Along the dotted trail: whole numbers are stages. */
 function trail(u: number, H: number): [number, number] {
   const i = clamp(Math.floor(u), 0, LAST - 1), k = u - i, q = [i - 1, i, i + 1, i + 2].map((n) => spot(n, H));
@@ -28,6 +29,9 @@ const MODELS: Record<number, (c: Cut) => void> = {
     c.put(poly(-27, 20, -10, -22, 2, -10, 12, -24, 28, 20), '#b8705a', 2); c.put(reg(5, 9, 0, 0.45), P.cream, undefined, 0.5);
     c.put(box(14, 0, 6, 24, 3), P.leaf); c.put(box(8, 6, 4, 9, 2), P.leaf, undefined, 0.4); c.put(box(9, 12, 7, 4, 2), P.leaf, undefined, 0.3); c.put(box(21, 3, 4, 8, 2), P.leaf, undefined, 0.4);
   },
+  11: (c) => { for (const [x, w, h, col] of [[-17, 14, 26, '#c07860'], [15, 14, 30, '#8a94bc']] as const) { c.put(box(x - w / 2, 22 - h, w, h, 1), col, x); for (let i = 0; i < 6; i++) c.dab(box(x - 4 + (i % 2) * 5, 26 - h + (i >> 1) * 7, 3, 4), P.lemon); } c.put(box(-8, -12, 16, 34, 1), P.cream, 0); c.put(box(-5, -20, 10, 10, 1), P.cream, 0); c.put(poly(-2, -19, 2, -19, 0, -32), P.lemon); for (let i = 0; i < 8; i++) c.dab(box(-5 + (i % 2) * 6, -8 + (i >> 1) * 7, 3, 4), '#5a78b8'); },
+  12: (c) => { c.put(cog(20, 9), '#8fa4bc'); c.put(disc(0, 0, 14), '#c0604a', undefined, 0.4); c.at(0, 0, 1, () => { c.put(box(-15, -5, 30, 11, 4), P.sky, undefined, 0.6); c.put(poly(-9, -4, -5, -12, 6, -12, 10, -4), P.cream, undefined, 0.4); for (const x of [-8, 8]) c.put(disc(x, 7, 4), P.night, undefined, 0.3); c.dab(disc(-14, 0, 1.8), P.lemon); }); },
+  13: (c) => { c.put(disc(0, -3, 19), '#ffb878'); c.dab(disc(0, -3, 13), '#ffd89a'); c.put(poly(-26, 22, -20, 12, 0, 8, 22, 13, 27, 22), P.coral); for (const [x, h] of [[-9, 32], [11, 26]] as const) { const p = new Path2D(); p.moveTo(x, 20); p.quadraticCurveTo(x + 4, 20 - h / 2, x, 20 - h); c.line(p, P.brown, 3.4); for (let i = 0; i < 6; i++) c.at(x, 20 - h, 1, () => c.put(poly(0, -2, 13, 1, 11, 6, 0, 2), P.leaf, undefined, 0.3), -0.5 + i * 0.83 - 1.6); } },
   3: (c) => { c.put(poly(-2, 14, 2, 14, 2, -24, -2, -24), P.brown); c.put(poly(-4, 6, -4, -22, -22, 6), P.pink); c.put(poly(4, 6, 4, -16, 18, 6), P.cream); c.put(poly(-22, 10, 22, 10, 14, 22, -14, 22), P.coral); },
   1: (c) => { for (let i = 0; i < 3; i++) c.at(0, 10 - i * 9, 1, () => c.stand(poly(-26 + i * 7, 0, -12 + i * 3, -11 + i * 2, 14 - i * 3, -10 + i * 2, 26 - i * 7, 2, 10 - i * 2, 12 - i * 3, -14 + i * 3, 11 - i * 3), 8, ['#a85a5a', '#e08a68', '#f8c898'][i])); },
   4: (c) => tent(c, 0, 20, 0.36, P.coral, P.cream),
@@ -66,6 +70,9 @@ function chart(k: number, H: number, loop: number) {
       const deep = i ? H * 0.045 : H * 0.17, x = c.num(6, W - 6), v = y + ((n + c.r()) / 24 - 0.12) * deep;
       if (Math.abs(x - spot(i, H)[0]) < 74) continue;
       if (look === 10) c.at(x, v, 1, () => { if (n % 3) { c.put(box(-3, -14, 6, 20, 3), P.leaf, 0, 0.5); c.put(box(-9, -8, 4, 8, 2), P.leaf, undefined, 0.3); c.put(box(5, -11, 4, 8, 2), P.leaf, undefined, 0.3); c.dab(box(-9, -3, 17, 3, 1), P.leaf); } else c.put(poly(-14, 7, -8, -5, 6, -7, 13, 7), '#b8705a', 0, 0.5); });
+      else if (look === 11 && n % 2) c.at(x, v + 9, 1, () => { const h = 16 + ((n * 7) % 17); c.put(box(-8, -h, 16, h, 1), ['#c07860', '#8a94bc', '#d8c0a0'][n % 3], 0, 0.6); for (let q = 0; q < 4; q++) c.dab(box(-5 + (q % 2) * 6, -h + 4 + (q >> 1) * 7, 3.4, 4), P.lemon); });
+      else if (look === 12 && n % 3 === 1) c.at(x, v + 8, 1, () => { c.put(poly(-13, 0, -13, -10, -6, -15, -6, -10, 1, -15, 1, -10, 8, -15, 8, 0), '#b8604c', 0, 0.6); c.put(box(9, -24, 5, 24), P.cream, undefined, 0.4); c.put(disc(13, -28, 5), P.cream, undefined, 0.4); });
+      else if (look === 13 && n % 2) c.at(x, v + 8, 1, () => { c.line(poly(0, 0, 2, -20), P.brown, 3); for (let q = 0; q < 6; q++) c.at(2, -20, 1, () => c.put(poly(0, -1.5, 11, 1, 9, 5, 0, 2), P.leaf, undefined, 0.2), -2.1 + q * 0.83); });
       else if (look === 0 && n % 4 === 1) house(c, x, v, 30, 22, 13, P.cream, [P.coral, P.violet, P.sky, P.orange][(n >> 2) % 4]);
       else if (look === 4 && n % 4 === 1) tent(c, x, v + 10, 0.22, [P.pink, P.sky][n % 8 === 1 ? 0 : 1], P.cream);
       else if (look === 6 && n % 5 === 1) c.at(x, v, 1, () => { c.put(cog(11, 9), P.brass); c.dab(disc(0, 0, 4), P.brown); });

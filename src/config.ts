@@ -28,6 +28,8 @@ export const TUNING = {
     blast: [40, 52, 64, 76],
     blastDamage: [2, 3, 3, 4],
     magnet: [120, 190, 260, 340],
+    /** Damage of each shot fired backwards. */
+    backfire: 0.8,
   },
   /**
    * Catching a power that is already at level 3 sends it into overdrive for
@@ -53,7 +55,7 @@ export const TUNING = {
    * `volley`-th single aimed shot comes as a fan of three.
    * `bosses` is how much faster than normal every boss moves and attacks.
    */
-  difficulty: { bullets: 1.42, perStage: 0.045, pace: 1.12, reload: 0.4, volley: 2, bosses: 1.15 },
+  difficulty: { bullets: 1.42, perStage: 0.045, pace: 1.12, reload: 0.42, volley: 3, bosses: 1.15 },
   /**
    * Keeping up with a powered-up ship. Your firepower against a fresh ship's,
    * to the power of `bosses`, is what a boss divides your damage by: 0 ignores
@@ -76,14 +78,15 @@ export const TUNING = {
   /**
    * The Flow State: a screen clear, then `time` seconds in which nothing hurts
    * and anything within `reach` pops. A boss inside the glow loses `grind` a
-   * second. `cue` is the pause that announces it is ready.
+   * second. The first one ever is announced: the game runs at `drag` of full
+   * speed for `lesson` seconds while a card points at the button.
    */
-  flow: { damage: 8, bossDamage: 28, time: 5, reach: 84, grind: 14, cue: 1.3 },
+  flow: { damage: 8, bossDamage: 28, time: 5.75, reach: 84, grind: 14, lesson: 1.5, drag: 0.8 },
   /** The ghost partner: how far away it flies, how long it waits to be fetched, and how close counts. */
   ghost: { reach: 70, waits: 1.6, grab: 62 },
   /** Points on each stage for one, two and three stars. */
   stars: [
-    [135, 225, 335], [95, 155, 235], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
+    [135, 225, 335], [95, 155, 235], [105, 175, 260], [130, 215, 320], [120, 200, 300], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
     [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [225, 375, 560],
   ].map((s) => s.map((n) => n * 1000)),
   /** Points for finishing a stage: each ship still flying, and never losing one. */
@@ -103,8 +106,8 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [350, 470, 270, 180, 280, 490, 500, 390, 540, 510, 720],
-  midBoss: { hp: [46, 78, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
+  bossHp: [350, 470, 440, 360, 460, 270, 180, 280, 490, 500, 390, 540, 510, 720],
+  midBoss: { hp: [46, 78, 72, 66, 72, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
 
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },
