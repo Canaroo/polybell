@@ -1,7 +1,7 @@
 // Polybell service worker. The two placeholders are filled in by vite.config.ts.
 const PREFIX = 'polybell-';
-const CACHE = PREFIX + "447295e01d18";
-const FILES = ["./","manifest.json","assets/index-D4Hszect.css","assets/index-BhzVaLRt.js","index.html","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon.svg","icons/maskable-512.png"];
+const CACHE = PREFIX + "5db0fa71c238";
+const FILES = ["./","manifest.json","assets/index-DT9RFe6B.css","assets/index-DOvyx7qL.js","index.html","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon.svg","icons/maskable-512.png"];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
