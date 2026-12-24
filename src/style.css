@@ -90,10 +90,6 @@ canvas#game {
   justify-content: flex-start;
   padding-top: calc(100% * 0.86);
 }
-.menu.title.tall {
-  padding-top: calc(100% * 0.76);
-  gap: calc(14 * var(--u));
-}
 .menu.panel {
   background: rgba(24, 14, 54, 0.5);
 }
@@ -422,49 +418,6 @@ canvas#game {
 .legend.hearts .line {
   width: auto;
 }
-.stages {
-  display: grid;
-  grid-template-columns: repeat(6, auto);
-  gap: calc(15 * var(--u)) calc(14 * var(--u));
-}
-.menu.full .stages {
-  grid-template-columns: repeat(7, auto);
-  gap: calc(14 * var(--u)) calc(11 * var(--u));
-}
-/* Tall phones: fewer to a row, and bigger. */
-.roomy .menu.full .stages {
-  grid-template-columns: repeat(5, auto);
-  gap: calc(17 * var(--u)) calc(17 * var(--u));
-}
-#ui .stages .btn {
-  flex-direction: column;
-  gap: calc(6 * var(--u));
-  min-width: max(44px, calc(72 * var(--u)));
-  padding: calc(11 * var(--u)) 0 calc(9 * var(--u));
-}
-#ui .menu.full .stages .btn {
-  min-width: calc(70 * var(--u));
-}
-.roomy #ui .menu.full .stages .btn {
-  --h: 19;
-  min-width: calc(94 * var(--u));
-  min-height: 48px;
-}
-.pips {
-  display: flex;
-  gap: calc(3 * var(--u));
-}
-.pips svg {
-  width: calc(15 * var(--u));
-  fill: rgba(16, 9, 40, 0.5);
-  stroke: #a998e8;
-  stroke-width: 2.6;
-  overflow: visible;
-}
-.pips svg.won {
-  fill: var(--lemon);
-  stroke: none;
-}
 .starbar {
   position: relative;
   width: calc(400 * var(--u));
@@ -672,6 +625,28 @@ canvas#game {
   transform: scale(0.93);
   background: rgba(125, 255, 192, 0.4);
 }
+#ui .btn.second {
+  --h: 20;
+  --tilt: 0.7deg;
+  padding: calc(15 * var(--u)) calc(30 * var(--u));
+}
+/* The stage map: clear buttons over the stops drawn on the canvas. */
+.menu.map {
+  justify-content: flex-end;
+  padding-bottom: calc(var(--sb) + max(14px, 18 * var(--u)));
+}
+#ui .stop {
+  position: absolute;
+  width: max(40px, calc(84 * var(--u)));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  outline: none;
+  animation: none;
+}
+#ui .ways .btn {
+  flex: none;
+}
 /* Landscape phones: buttons move into the empty margins beside the playfield. */
 .gutter .icon.pause,
 .gutter .icon.mute,
@@ -692,7 +667,7 @@ canvas#game {
   width: 68px;
 }
 /* Sideways there is no height to spare but plenty of width: PLAY joins the other
-   buttons in one row, and the stages below it reach out past the playfield. */
+   buttons in one row. */
 .gutter .menu.title {
   inset-inline: -66px;
   flex-flow: row wrap;
@@ -717,14 +692,27 @@ canvas#game {
 .gutter #ui .more .btn {
   padding-inline: 14px;
 }
-.gutter #ui .menu.title .stages {
-  order: 1;
-  gap: 8px;
+/* The map keeps the whole playfield; its buttons stand in the margins. */
+.gutter .ways {
+  position: absolute;
+  inset: 0 -80px;
+  pointer-events: none;
 }
-.gutter #ui .menu.title .stages .btn {
-  --h: 24;
-  min-width: 48px;
-  padding-inline: 0;
+.gutter #ui .ways .btn {
+  position: absolute;
+  bottom: 18px;
+  width: 74px;
+  padding: 0;
+}
+.gutter #ui .ways .btn:not(.main) {
+  left: 0;
+}
+.gutter #ui .ways .btn:nth-child(3) {
+  bottom: 80px;
+}
+.gutter #ui .ways .btn.main {
+  right: 0;
+  height: 56px;
 }
 @media (prefers-reduced-motion: reduce) {
   .menu.open > *,

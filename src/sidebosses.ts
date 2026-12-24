@@ -1,3 +1,4 @@
+import { mar } from './damage';
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { C, TAU, face, inner, lerp, neon, poly, rand, reg, type G } from './draw';
@@ -46,6 +47,10 @@ export class Puffer extends MidBoss {
     neon(g, poly(12 * s, 8 * s, 32 * s, 2 * s + fin, 30 * s, 20 * s + fin, 14 * s, 18 * s), C.coral, 2.4);
     bow(g, 6 * s, -44 * s, 13, C.cyan);
     shine(g, 0, 0, 34 * s);
+    g.save();
+    g.scale(s, s);
+    mar(g, 'puffer', this.hurt, this.t, reg(12, 42));
+    g.restore();
     g.translate(-9 * s, 0);
     face(g, 24 * s, this.dying || this.puff > 0.4 ? 'wow' : 'cross', this.t, -1);
   }
@@ -84,8 +89,10 @@ export class RockingHorse extends MidBoss {
     studs(g, line(6, -9, 16, 22, 16), 2.8, C.lemon);
     neon(g, poly(-20, -14, -30, -56, -54, -52, -74, -34, -68, -22, -48, -26, -42, 6), C.white, 3.6);
     neon(g, poly(-20, -10, -12, -34, -20, -58, -34, -62, -28, -40), C.magenta, 3);
+    mar(g, 'horseneck', this.hurt, this.t, poly(-20, -14, -30, -56, -54, -52, -74, -34, -68, -22, -48, -26, -42, 6));
     neon(g, poly(-10, -18, 22, -18, 16, 6, -6, 6), C.violet, 3);
     rosette(g, 5, -5, 9, C.magenta, C.lemon, this.t);
+    mar(g, 'horse', this.hurt, this.t, poly(-40, -12, 42, -14, 48, 8, 36, 24, -34, 24, -44, 8));
     // Bridle, bells and hooves.
     g.strokeStyle = C.red;
     g.lineWidth = 3.5;
@@ -187,6 +194,7 @@ export class WindUpWhale extends Boss {
       studs(g, [x, -20], 6, '#8fe0ff');
     }
     shine(g, -20, 22, 76, -2.3, -1.75);
+    mar(g, 'whale', this.hurt, this.t, body);
     neon(g, poly(-6, 26, 30, 30, 22, 62 + wag * 0.6, 2, 52), C.cyan, 3);
     // Spray from the blowhole.
     for (let i = 0; i < 5; i++) {
@@ -300,8 +308,10 @@ export class MoonCarousel extends Boss {
     g.arc(62 - this.shut * 34, -14, 52, 0, TAU);
     g.fill();
     g.restore();
+    mar(g, 'moon', this.hurt, this.t, reg(16, 58));
     // A nightcap, for the hour.
     neon(g, poly(-40, -44, 22, -56, 44, -84, 62, -66), C.violet, 3);
+    mar(g, 'nightcap', this.hurt, this.t, poly(-40, -44, 22, -56, 44, -84, 62, -66));
     neon(g, poly(-46, -38, 26, -52, 24, -62, -48, -48), C.white, 2.4);
     studs(g, [62, -66], 7, C.white);
     g.translate(-14, 4);

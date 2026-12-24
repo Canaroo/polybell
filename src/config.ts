@@ -55,22 +55,42 @@ export const TUNING = {
    * `volley`-th single aimed shot comes as a fan of three.
    * `bosses` is how much faster than normal every boss moves and attacks.
    */
-  difficulty: { bullets: 1.42, perStage: 0.045, pace: 1.12, reload: 0.42, volley: 3, bosses: 1.15 },
+  difficulty: { bullets: 1.42, perStage: 0.05, pace: 1.12, reload: 0.42, volley: 3, bosses: 1.15 },
   /**
-   * Keeping up with a powered-up ship. Your firepower against a fresh ship's,
-   * to the power of `bosses`, is what a boss divides your damage by: 0 ignores
-   * upgrades, 1 cancels them out. `mercy` is the same for a weakened ship.
-   * `enemies` is the extra health sturdy enemies get per extra ship's worth of
-   * guns, and `burst` caps the Flow State's screen clear at this share of a boss.
-   * `load` is how much thicker, faster-firing and sturdier waves get for a ship
-   * carrying `full` power levels beyond the usual (0.1 = 10%), sliding up from
-   * nothing. `flow` is the share of its health one Flow State can take off a
-   * boss or a mid-boss at full strength; past that it takes only `after` of it.
+   * Keeping up with a powered-up ship, the way the arcade classics do it: a
+   * hidden rank that climbs with every power you carry, and drops the moment
+   * you lose one. `full` power levels beyond the usual is as high as it goes.
+   * At full rank waves come `load` thicker, faster-firing and sturdier (0.24 =
+   * 24%), every shot flies `bullets` faster, small fry get `small` more health,
+   * and bosses move and attack `temper` faster.
+   *
+   * Your firepower against a fresh ship's, to the power of `bosses`, is what a
+   * boss divides your damage by: 0 ignores upgrades, 1 cancels them out.
+   * `mercy` is the same for a weakened ship. `enemies` is the extra health
+   * sturdy enemies get per extra ship's worth of guns. `overdrive` is what a
+   * gun in overdrive adds to your firepower.
+   *
+   * `burst` caps the Flow State's screen clear at this share of a boss, and
+   * `flow` is the share of its health one Flow State can take off a boss or a
+   * mid-boss at full strength; past that it takes only `after` of it.
    */
-  match: { bosses: 0.7, mercy: 0.5, enemies: 0.3, burst: 0.2, load: 0.1, full: 14, flow: { boss: 0.28, mini: 0.42, after: 0.08 } },
+  match: {
+    full: 14, load: 0.24, bullets: 0.1, small: 1, temper: 0.14, bosses: 0.8, mercy: 0.5, enemies: 0.45, overdrive: 0.5, burst: 0.14,
+    flow: { boss: 0.2, mini: 0.3, after: 0.06 },
+  },
+  /**
+   * How a boss fight is paced. `mini` and `boss` are how many seconds one should
+   * last a fresh ship that never misses: [on stage 1, more on each stage after].
+   * However strong you are, it can't be over in less than `least` of that: damage
+   * beyond the pace counts for only `spill`, after an allowance of `slack` of its
+   * health. Its health is split into rounds; a round can't be skipped, and it
+   * braces for `guard` seconds between them. Each round is `rise` faster. Past
+   * `tires` times its length it starts to flag, so no fight turns into a slog.
+   */
+  bout: { mini: [10, 0.4], boss: [32, 1.4], least: 0.6, tires: 1.25, spill: 0.12, slack: 0.05, guard: 1.3, rise: 0.05 },
   /** Gates: width of the gap on the first stage, how much it narrows each stage, and its least. */
   gates: { width: 142, narrows: 5, least: 104 },
-  /** Seconds between a wounded boss's last-stand attacks. */
+  /** Seconds between a wounded boss's special attacks; quicker in its last round. */
   encore: { mini: 4.5, boss: 6 },
   /** Kill chain: every `step` kills adds x1, until `timer` runs out. */
   chain: { timer: 4.5, step: 6, max: 8 },
@@ -112,8 +132,8 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [350, 470, 440, 360, 460, 270, 180, 280, 490, 500, 390, 540, 510, 720],
-  midBoss: { hp: [46, 78, 72, 66, 72, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
+  bossHp: [230, 360, 390, 380, 430, 440, 250, 300, 650, 770, 770, 890, 1050, 1080],
+  midBoss: { hp: [67, 88, 34, 103, 122, 77, 113, 148, 161, 220, 228, 187, 252, 148], loopGrowth: 0.08, bonus: 10000, leavesAfter: 50 },
 
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },

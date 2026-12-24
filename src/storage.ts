@@ -26,7 +26,7 @@ export interface Save {
   cat: number;
 }
 
-const KEY = 'polybell.save.v1', COURSE = 14, RULES = 2;
+const KEY = 'polybell.save.v1', COURSE = 14, RULES = 3;
 const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rules: RULES, rush: 0, intro: false, flow: 0, met: 0, cat: 0 };
 
 function load(): Save {
@@ -54,8 +54,9 @@ function load(): Save {
         s.hi = whole(raw.hi, 0, 1e12);
         for (const k of ['autoShot', 'autoBomb'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
         // Stars are for points now, and the bosses are tougher, so both start afresh.
-        if (raw.rules !== RULES) return s;
-        if (raw.course === COURSE && Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
+        // Boss Rush times start again whenever the bosses change; stars only when the scoring does.
+        if (raw.rules !== RULES && raw.rules !== 2) return s;
+        if (raw.rules === RULES && raw.course === COURSE && Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
         if (Array.isArray(raw.stars)) {
           const [one, ...rest] = raw.stars, paso = ten ? [0] : [rest.shift()];
           const old = raw.course === COURSE ? raw.stars : [one, ...paso, 0, 0, 0, ...rest];

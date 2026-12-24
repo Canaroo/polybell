@@ -10,5 +10,10 @@ import { MoonCarousel, Puffer, RockingHorse, WindUpWhale } from './sidebosses';
 const MIDS = [TOP_MIDS[0], BigBoot, HotDogCart, RobotArm, MovieCamera, Puffer, TOP_MIDS[1], RockingHorse, TOP_MIDS[2], OctoPlush, Snail, Penguin, Joystick, Nutcracker];
 const BOSSES = [TOP_BOSSES[0], SheriffRattler, PigeonKing, MuscleCar, HollywoodDiva, WindUpWhale, TOP_BOSSES[1], MoonCarousel, TOP_BOSSES[2], AdmiralDuck, QueenBumble, SnowGlobe, ClawMachine, GrandMusicBox];
 
-export const midBoss = (stage: number, loop: number): Boss => new MIDS[stage](TUNING.midBoss.hp[stage], loop, TUNING.midBoss.loopGrowth);
-export const stageBoss = (stage: number, loop: number): Boss => new BOSSES[stage](TUNING.bossHp[stage], loop);
+/** How long its fight is meant to be. */
+const paced = (b: Boss, [first, more]: number[], stage: number) => {
+  b.lasts = first + more * stage;
+  return b;
+};
+export const midBoss = (stage: number, loop: number) => paced(new MIDS[stage](TUNING.midBoss.hp[stage], loop, TUNING.midBoss.loopGrowth), TUNING.bout.mini, stage);
+export const stageBoss = (stage: number, loop: number) => paced(new BOSSES[stage](TUNING.bossHp[stage], loop), TUNING.bout.boss, stage);

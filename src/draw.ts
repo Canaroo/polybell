@@ -121,6 +121,7 @@ let rich = false;
  */
 let cast = 0;
 export const setCast = (width: number) => (cast = width);
+export const casting = () => cast > 0;
 const CAST = '#0d0524';
 export const setRich = (on: boolean) => (rich = on);
 function lit(g: G, color: string, fill: string, dull: boolean): CanvasGradient {

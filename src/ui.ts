@@ -4,13 +4,11 @@ import { BELLS, COLORS, drawBell, fmt } from './entities';
 import { drawHeart } from './spirit';
 import { svgText } from './font';
 import { canBuzz } from './haptics';
+import { spot } from './journey';
 import { persist, save } from './storage';
 
 type Act = () => void;
 const STAR = 'M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-4.6-4.1-5.7Z';
-
-/** Left on the button of every stage where Crouton has been found. */
-const PAW = '<svg viewBox="-12 -12 24 24" class="paw" aria-hidden="true"><path d="M0 0C5 0 8 4 7 7.500S2 9 0 9-6 10.500-7 7.500-5 0 0 0Z"/><ellipse cx="-8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="-3.200" cy="-6" rx="2.700" ry="3.700"/><ellipse cx="3.200" cy="-6" rx="2.700" ry="3.700"/></svg>';
 
 const TICK = '<svg viewBox="0 0 24 24" class="mark" aria-hidden="true"><path class="on" d="m5 12.500 5 5 9-11"/><path class="off" d="m6.500 6.500 11 11m0-11-11 11"/></svg>';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -41,8 +39,9 @@ export class UI {
     this.syncMute();
     // Arrow keys walk through whatever menu is open.
     addEventListener('keydown', (e) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      const items = [...this.menu.querySelectorAll('button')];
+      // On the map the road runs upwards.
+      const up = this.menu.classList.contains('map') ? 1 : -1, step = { ArrowDown: -up, ArrowRight: 1, ArrowUp: up, ArrowLeft: -1 }[e.key];
+      const stops = [...this.menu.querySelectorAll<HTMLButtonElement>('.stop')], items = stops.includes(document.activeElement as HTMLButtonElement) ? stops : [...this.menu.querySelectorAll('button')];
       if (!step || !items.length) return;
       e.preventDefault();
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -199,40 +198,52 @@ export class UI {
     return b;
   }
 
-  title(o: { start: (stage: number) => void; rush: Act; scenes: Act }) {
+  title(o: { start: Act; map: Act; scenes: Act }) {
     const again = () => this.title(o);
-    const els: HTMLElement[] = [this.button('PLAY', () => o.start(0), 'main')];
-    if (save.unlocked > 1) {
-      const grid = document.createElement('div');
-      grid.className = 'stages';
-      for (let i = 0; i < save.unlocked; i++) {
-        const b = this.button(String(i + 1), () => o.start(i), 'small'), n = this.won(save.stars[i]);
-        b.setAttribute('aria-label', `Start at stage ${i + 1}, ${COURSE[i].name.toLowerCase()}, ${n} of 3 stars`);
-        b.append(this.pips(save.stars[i]));
-        if (save.cat & (1 << i)) {
-          b.insertAdjacentHTML('beforeend', PAW);
-          b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, Crouton found`);
-        }
-        grid.append(b);
-      }
-      els.push(this.line('START AT STAGE', 'dim'), grid);
-    }
-    const more = this.row();
+    const more = this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('SCREENING ROOM', o.scenes, 'small'));
     more.classList.add('more');
-    if (save.unlocked > 5) more.append(this.button('BOSS RUSH', o.rush, 'small'));
-    more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('SCREENING ROOM', o.scenes, 'small'));
-    els.push(more);
-    if (save.hi) els.push(this.line(`BEST ${fmt(save.hi)}`, 'gold'));
-    els.push(this.version());
-    this.show(`title${save.unlocked > 5 ? ' tall' : ''}${save.unlocked > 6 ? ' full' : ''}`, ...els);
+    this.show(
+      'title',
+      this.button('PLAY', o.start, 'main'),
+      ...(save.unlocked > 1 ? [this.button('STAGE MAP', o.map, 'second')] : []),
+      more,
+      ...(save.hi ? [this.line(`BEST ${fmt(save.hi)}`, 'gold')] : []),
+      this.version(),
+    );
   }
   private version = () => this.line(`VERSION ${__APP_VERSION__}`, 'version');
-  private won = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
-  private pips(bits: number) {
-    const d = document.createElement('span');
-    d.className = 'pips';
-    for (const i of [0, 1, 2]) d.innerHTML += `<svg viewBox="-16 -16 32 32" aria-hidden="true" class="${bits & (1 << i) ? 'won' : ''}"><path d="${STAR}"/></svg>`;
-    return d;
+
+  /** The map itself is drawn on the canvas; over each stop lies a clear button. One tap points the ship at it, the next flies there. */
+  map(o: { pick: number; choose: (stage: number) => void; go: Act; back: Act; rush: Act }) {
+    let pick = o.pick;
+    const stops = COURSE.slice(0, save.unlocked).map(({ name }, i) => {
+      const b = document.createElement('button'), won = [0, 1, 2].filter((n) => save.stars[i] & (1 << n)).length, [x, y] = spot(i, 1);
+      b.className = 'stop';
+      b.style.left = `${x / 6}%`;
+      b.style.top = `${y * 100}%`;
+      b.setAttribute('aria-label', `Stage ${i + 1}, ${name.toLowerCase()}, ${won} of 3 stars, Crouton ${save.cat & (1 << i) ? 'found' : 'still hiding'}`);
+      const choose = () => {
+        pick = i;
+        stops.forEach((s, n) => s.setAttribute('aria-pressed', String(n === i)));
+        o.choose(i);
+      };
+      let ready = false;
+      b.addEventListener('pointerdown', () => (ready = pick === i));
+      b.addEventListener('focus', choose);
+      b.addEventListener('click', (e) => {
+        audio.unlock();
+        if (e.detail ? ready : pick === i) {
+          audio.ui();
+          o.go();
+        } else choose();
+      });
+      b.setAttribute('aria-pressed', String(i === pick));
+      return b;
+    });
+    const row = this.row(this.button('BACK', o.back, 'small'), this.button('FLY!', o.go, 'main'), ...(save.unlocked > 5 ? [this.button('BOSS RUSH', o.rush, 'small')] : []));
+    row.classList.add('ways');
+    this.show('map', ...stops, row);
+    stops[pick].focus({ preventScroll: true });
   }
 
   /** Every scene seen so far, to watch again. */

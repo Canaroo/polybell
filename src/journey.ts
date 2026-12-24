@@ -1,3 +1,4 @@
+import { drawPaw, pawBadge } from './badges';
 import { COURSE, LAST } from './course';
 import { TAU, C, clamp, lerp, mix, poly, reg, setCast, type G } from './draw';
 import { text, textWidth } from './font';
@@ -16,7 +17,7 @@ const LAND: Record<number, string> = {
 const land = (i: number) => LAND[COURSE[i].look];
 
 /** Where stage `i` sits. */
-const spot = (i: number, H: number): [number, number] => [300 + [-90, 118, -30, -168, -40, 128, 176, 44, -104, -176, -48, 92, 172, 20][i], H * 0.86 - i * ((H * 0.66) / LAST)];
+export const spot = (i: number, H: number): [number, number] => [300 + [-90, 118, 0, -168, -64, 96, 184, 44, -90, -176, -48, 92, 176, 20][i], H * 0.84 - i * ((H * 0.63) / LAST)];
 /** Along the dotted trail: whole numbers are stages. Before the first one, it comes in from the corner. */
 function trail(u: number, H: number): [number, number] {
   if (u < 0) {
@@ -145,23 +146,145 @@ export function iris(g: G, x: number, y: number, k: number, H: number) {
   g.fillStyle = '#1c0f45';
   g.fill(p);
 }
+/** Turns the trail gold from `from` to `to`, dot for dot over the pale one, leaving the stops themselves clear. */
+function gild(g: G, from: number, to: number, H: number) {
+  const p = new Path2D(), open = new Path2D();
+  for (let q = from; q < to; q += 0.05) p.lineTo(...trail(q, H));
+  p.lineTo(...trail(to, H));
+  open.rect(-100, -20, W + 200, H + 60);
+  for (let i = 0; i <= LAST; i++) {
+    const [x, y] = spot(i, H);
+    open.moveTo(x + 40, y);
+    open.arc(x, y, 40, 0, TAU);
+  }
+  g.save();
+  g.clip(open, 'evenodd');
+  g.lineCap = g.lineJoin = 'round';
+  g.setLineDash([2, 13]);
+  g.lineWidth = 7.5;
+  g.strokeStyle = C.lemon;
+  g.stroke(p);
+  g.restore();
+}
+function shadowedShip(g: G, x: number, y: number, up: number, turn: number, size: number, t: number, squash: number, glow: number) {
+  g.save();
+  g.fillStyle = 'rgba(10,3,30,0.38)';
+  g.beginPath();
+  g.ellipse(x + 8 + up * 0.3, y + 18, Math.max(12, 24 - up * 0.16), Math.max(5, 10 - up * 0.06), 0, 0, TAU);
+  g.fill();
+  g.translate(x, y - 12 - up);
+  g.rotate(turn);
+  g.scale(size, size);
+  for (const edge of [6, 0]) {
+    setCast(edge);
+    drawShip(g, t, 0, squash, glow);
+  }
+  g.restore();
+}
+const STAR5 = reg(5, 9, 0, 0.5);
+function stars(g: G, x: number, y: number, bits: number, s: number, gap: number) {
+  for (let i = 0; i < 3; i++) {
+    g.save();
+    g.translate(x + (i - 1) * gap, y);
+    g.scale(s, s);
+    g.lineJoin = 'round';
+    g.fillStyle = bits & (1 << i) ? C.lemon : 'rgba(13,5,36,0.6)';
+    g.strokeStyle = bits & (1 << i) ? '#fff3b0' : '#a998e8';
+    g.lineWidth = 1.7;
+    g.fill(STAR5);
+    g.stroke(STAR5);
+    g.restore();
+  }
+}
+export interface Atlas { at: number; pick: number; t: number; since: number; open: number; stars: number[]; cat: number; shut: number }
+/**
+ * The same map, for choosing a stage: what has been won at each stop, the road
+ * so far in gold, and the ship waiting wherever you point it. Stops not reached
+ * yet are in the dark, under lock and key.
+ */
+export function drawMap(g: G, k: number, H: number, m: Atlas, safeTop: number) {
+  g.drawImage(chart(k, H, 0), 0, 0, W, H);
+  const far = m.open - 1;
+  gild(g, 0, far, H);
+  if (far < LAST) {
+    // Night still covers whatever lies ahead.
+    const edge = (spot(far, H)[1] + spot(far + 1, H)[1]) / 2, dark = g.createLinearGradient(0, edge + H * 0.02, 0, edge - H * 0.1);
+    dark.addColorStop(0, 'rgba(20,9,54,0)');
+    dark.addColorStop(1, 'rgba(20,9,54,0.72)');
+    g.fillStyle = dark;
+    g.fillRect(0, 0, W, edge + H * 0.02);
+  }
+  // Farthest first, so a nearer stop's tags lie over the one behind.
+  for (let i = LAST; i >= 0; i--) {
+    const [x, y] = spot(i, H);
+    if (i > far) {
+      g.fillStyle = 'rgba(20,9,54,0.66)';
+      g.beginPath();
+      g.arc(x, y, 39, 0, TAU);
+      g.fill();
+      g.strokeStyle = '#cfc2ff';
+      g.lineWidth = 3.4;
+      g.beginPath();
+      g.arc(x, y - 4, 6.5, Math.PI, 0);
+      g.stroke();
+      g.fillStyle = '#cfc2ff';
+      g.beginPath();
+      g.roundRect(x - 10, y - 4, 20, 15, 3);
+      g.fill();
+      continue;
+    }
+    if (i === m.pick) {
+      const beat = 1 + Math.sin(m.t * 6) * 0.04 + Math.max(0, 0.25 - m.since) * 0.7;
+      g.strokeStyle = '#1c0c40';
+      g.lineWidth = 10;
+      g.beginPath();
+      g.arc(x, y, 43 * beat, 0, TAU);
+      g.stroke();
+      g.strokeStyle = C.lemon;
+      g.lineWidth = 5.5;
+      g.stroke();
+    }
+    // Stars on a tag across the foot of the stop.
+    g.fillStyle = 'rgba(10,3,30,0.4)';
+    g.beginPath();
+    g.roundRect(x - 33, y + 25, 66, 22, 6);
+    g.fill();
+    g.fillStyle = '#3b2684';
+    g.strokeStyle = 'rgba(255,240,216,0.6)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.roundRect(x - 33, y + 21, 66, 22, 6);
+    g.fill();
+    g.stroke();
+    stars(g, x, y + 32.5, m.stars[i], 0.92, 19);
+    // Her paw print on a round of its own.
+    pawBadge(g, x + 30, y - 27, !!(m.cat & (1 << i)));
+  }
+  const [x, y] = trail(m.at, H), moving = Math.abs(m.at - m.pick) > 0.01, lift = moving ? 16 + Math.abs(Math.sin(m.at * Math.PI)) * 20 : Math.abs(Math.sin(m.t * 3)) * 5 + 10;
+  let turn = 0;
+  if (moving) {
+    const [nx, ny] = trail(m.at + Math.sign(m.pick - m.at) * 0.02, H);
+    turn = Math.atan2(nx - x, y - ny);
+  }
+  shadowedShip(g, x, y, lift, turn, 0.84, m.t, 0, moving ? 2.4 : 0.4);
+  // What is known about the stage it has stopped at.
+  const { name } = COURSE[m.pick], top = safeTop + (H < 1000 ? 62 : 110), size = Math.min(25, (25 * 360) / textWidth(name, 25)), found = !!(m.cat & (1 << m.pick));
+  ribbon(g, W / 2, top, 404, 108, '#4a3494');
+  text(g, `STAGE ${m.pick + 1}`, W / 2, top - 40, 14, C.lemon, { align: 'center', edge: 'none' });
+  text(g, name, W / 2, top - 15, size, C.white, { align: 'center', weight: 1.2, edge: 'none' });
+  const note = found ? 'CROUTON FOUND' : 'CROUTON IS HIDING', wide = textWidth(note, 12), x0 = W / 2 - (wide + 104) / 2;
+  stars(g, x0 + 28, top + 32, m.stars[m.pick], 1.05, 22);
+  drawPaw(g, x0 + 84, top + 31, 0.92, found, 0.15);
+  text(g, note, x0 + 104, top + 26, 12, found ? '#ffc4dc' : '#d9cfff', { edge: 'none' });
+  const [sx, sy] = spot(m.pick, H);
+  iris(g, m.shut ? sx : W / 2, m.shut ? sy : H / 2, m.shut ? clamp(1 - m.shut * 2.2, 0, 1) : clamp(m.t * 2.6, 0, 1), H);
+}
 /** One frame of the flight to stage `to`, `t` seconds in. */
 export function drawJourney(g: G, k: number, H: number, to: number, loop: number, t: number, safeTop: number) {
   g.drawImage(chart(k, H, loop), 0, 0, W, H);
   const f = flight(t, to, H), { u, ground: [x, y] } = f, at = to - 1 + f.ease;
   // The part already flown turns gold.
-  const done = new Path2D();
-  for (let q = Math.min(0, to - 1), on = false; q < at; q += 0.02) {
-    const [px, py] = trail(q, H), [sx, sy] = spot(clamp(Math.round(q), 0, LAST), H), clear = Math.hypot(px - sx, py - sy) > 42;
-    if (clear) done[on ? 'lineTo' : 'moveTo'](px, py);
-    on = clear;
-  }
-  g.lineCap = g.lineJoin = 'round';
-  g.setLineDash([2, 13]);
-  g.lineWidth = 7.5;
-  g.strokeStyle = C.lemon;
-  g.stroke(done);
-  g.setLineDash([]);
+  gild(g, Math.min(0, to - 1), at, H);
   // The stage ahead waits with a ring round it, then takes a bow as the ship touches down.
   const [tx, ty] = spot(to, H), home = t - DOWN, beat = 1 + Math.sin(t * 7) * 0.05;
   g.lineWidth = 6;
@@ -195,13 +318,6 @@ export function drawJourney(g: G, k: number, H: number, to: number, loop: number
   g.globalAlpha = 1;
   // Eager little hops before it sets off, and one last bounce when it lands.
   const hop = to && t < OFF ? Math.abs(Math.sin((t / OFF) * TAU)) * (t < OFF / 2 ? 7 : 13) : home > 0 ? Math.abs(Math.sin(Math.min(1, home / 0.55) * TAU)) * 14 * Math.max(0, 1 - home / 0.55) : 0;
-  const high = f.up + hop;
-  g.save();
-  g.fillStyle = 'rgba(10,3,30,0.38)';
-  g.beginPath();
-  g.ellipse(f.x + 8 + high * 0.3, y + 18, 24 - high * 0.16, 10 - high * 0.06, 0, 0, TAU);
-  g.fill();
-  g.translate(f.x, f.y - 12 - hop);
   let turn = 0;
   if (u > 0 && u < 1) {
     const p = flight(t + 0.02, to, H);
@@ -210,14 +326,8 @@ export function drawJourney(g: G, k: number, H: number, to: number, loop: number
     const p = flight(DOWN - 0.03, to, H), q = flight(DOWN - 0.01, to, H);
     turn = Math.atan2(q.x - p.x, p.y - q.y) * (1 - clamp(home / 0.2, 0, 1));
   }
-  g.rotate(turn);
   const squash = hop < 3 && (t < OFF || home > 0) ? 0.5 : 0;
-  g.scale(1.35, 1.35);
-  for (const edge of [6, 0]) {
-    setCast(edge);
-    drawShip(g, t, 0, squash, u > 0 && u < 1 ? 2.4 : 0.4);
-  }
-  g.restore();
+  shadowedShip(g, f.x, y, y - f.y + hop, turn, 1.35, t, squash, u > 0 && u < 1 ? 2.4 : 0.4);
   if (t > 1 && t < TRIP - 0.7) text(g, 'TAP TO SKIP', W / 2, H - 34, 13, C.white, { align: 'center', alpha: clamp((t - 1) * 2, 0, 0.8) });
   const name = COURSE[to].name, size = Math.min(27, (27 * 440) / textWidth(name, 27)), fade = clamp(t * 4, 0, 1);
   ribbon(g, W / 2, 104 + safeTop, Math.max(300, textWidth(name, size) + 56), 84, '#4a3494', fade);

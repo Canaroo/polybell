@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.9.0 --no-git-tag-version` before building.
+`npm version 1.10.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -112,29 +112,35 @@ Muscle Car, and Los Angeles the Movie Camera and the Hollywood Diva.
 
 Every other stage has a mid-boss, a boss, and one new enemy that arrives alone, then
 returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
-Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the title
-screen. Boss Rush opens after stage 5, and finishing stage 14 starts a faster loop.
+Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the
+stage map. Boss Rush, also on the map, opens after stage 5, and finishing stage 14 starts a faster loop.
 
-Each stage has three score targets, one star each, and the title screen remembers your best.
+Each stage has three score targets, one star each, and the stage map remembers your best.
 Everything adds up: enemies, bells, overdrives, Flow States, ships left, and losing none.
 
 Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
 sides or behind with an arrow to warn you, and the scenery itself pinches in, leaving one gap to thread: canyon cliffs in El Paso, scaffolding in New York,
 palm trees in Los Angeles. Every stage has its own shapes, and the same bright edge shows exactly what is solid.
 
-Between stages, and when starting from the title, the ship flies the map to the next one. Tap to skip.
+Between stages, and when you press PLAY, the ship flies the map to the next one. Tap to skip. The **stage map** on the
+title screen is the same map: each stop shows its stars and whether Crouton has been found there. Tap a stop to send the
+ship to it, and tap again (or FLY) to start. Stops you haven't reached are dark and locked.
 
 Each boss gets an entrance with scenery from its own stage: the full show the first time you meet it, a short one
 after that. Its name card then slides down to become the health bar at the bottom of the screen.
 
-Bosses match your power: a loaded ship still beats them sooner, but never in seconds. When one is
-nearly beaten it makes a **last stand**, an extra attack it hasn't used before.
+Boss fights come in **rounds**: three for a boss, two for a mid-boss, marked by notches on the health bar. Between rounds
+the boss shrugs off shots for a moment, clears the air, and comes back faster with an attack it hasn't used before. The
+last round adds another. Later bosses take longer than early ones.
+
+Bosses match your power: a loaded ship still beats them sooner, but no burst of shots can skip a round. If a fight drags on
+well past its usual length, the boss tires and takes more damage.
 
 Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
 score, or restart the whole stage.
 
-Waves come a little faster and tougher enemies last a little longer the more power levels you carry, up to 10%. Lose a
-power and it eases off.
+The game keeps pace with your firepower. The more power levels you carry, Overdrive included, the thicker the waves, the
+faster the shots and the tougher the enemies. Lose a power and it eases off.
 
 You start with 3 ships and earn more by score. When you're hit you lose one power level, which
 floats out as a bell you can win back.
@@ -142,7 +148,8 @@ floats out as a bell you can win back.
 ## Crouton
 
 A grey and white tabby lives in the background of every stage. Fly close and she looks up and meows, for a small bonus
-once a flight. Each stage where you have found her gets a paw print on the title screen.
+once a flight. Each stage where you have found her gets a paw print on the stage map,
+and during play the badge beside the stage number turns from an empty outline to a pink paw.
 
 ## The Screening Room
 
@@ -159,7 +166,8 @@ and watched again from the Screening Room on the title screen.
 | `src/foes.ts` | The headline enemies |
 | `src/crouton.ts` | The cat: her coat, her poses, and her places in every stage |
 | `src/theatre.ts` | Boss entrances |
-| `src/regalia.ts` | The rosette behind each boss, and the splits that open in it |
+| `src/regalia.ts` | The rosette behind each boss |
+| `src/damage.ts` | Wear and tear: what breaks on each boss, and how |
 | `src/placard.ts` | The die-cut card behind every message |
 | `src/bands.ts` | The music for New York, Detroit and Los Angeles, written out in parts |
 | `src/locals.ts`, `src/desert.ts`, `src/paso.ts` | El Paso: its enemies, its two bosses, its scenery |
@@ -203,7 +211,7 @@ and watched again from the Screening Room on the title screen.
 - **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.
 - **Shots from the ground climb first.** Small and dim, they can't hurt you; at full size they can.
-- **Damage shows on the body.** Big enemies crack below 50% health and flicker below 20%. Bosses split open at 75%, 48% and 22%.
+- **Damage shows on the body.** Big enemies crack below 50% health and flicker below 20%. Each boss breaks in three steps the way its material would (china chips, tin dents, plush splits at the seams, glass stars), always cut to the part it is on and never across the face.
 - **Sideways stages keep the same promises.** Ground targets stand on dark plinths, and flyers cast shade on the ground line.
 - **The HUD stays in the top band**, where the ship can't fly.
 - **Menus are card, the fight is neon.** Buttons are tilted paper tabs that press flat, and screens slide off as loose sheets. Nothing in the fight tilts or carries texture.
@@ -214,7 +222,7 @@ and watched again from the Screening Room on the title screen.
 Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace,
 how often enemies fire, how often they fire fans and how fast bosses are; hearts, the Flow State, the ghost, boss health, star targets, extra ships, bells, upgrades and
 haptics are there too. `match` sets how closely
-bosses keep up with a powered-up ship, and `gates` how tight the gaps are. Beyond that:
+everything keeps up with a powered-up ship, `bout` how long boss fights last, and `gates` how tight the gaps are. Beyond that:
 
 - **Waves:** each stage is a list of timed calls in `src/stages.ts`, and `SHOWS` there lists its formations, flankers and gates.
 - **Enemy health and score:** `DEFS` in `src/entities.ts` and `FOES` in `src/foes.ts`.

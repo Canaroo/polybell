@@ -8,8 +8,8 @@ import { text, textWidth } from './font';
 import { notice, placard } from './placard';
 import { reach } from './walls';
 import { beats, drawBill, drawShow, over, pennants, rehearse, ringAround, type Bar, type Show } from './theatre';
-import { TRIP, drawJourney, iris, ribbon } from './journey';
-import { drawBadges } from './badges';
+import { TRIP, drawJourney, drawMap, iris, ribbon } from './journey';
+import { drawBadges, drawPaw, pawBadge } from './badges';
 import { FLOW, drawHeart } from './spirit';
 import { Input } from './input';
 import { INTRO, drawIntro, endIntro, startIntro, stepIntro, stillOf } from './intro';
@@ -18,7 +18,7 @@ import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
 
-type State = 'title' | 'intro' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
+type State = 'title' | 'map' | 'intro' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
 
 const STEP = 1 / 120;
 /** Height of the HUD band, in game units. */
@@ -115,8 +115,6 @@ function resize() {
   cabinet.style.cssText = `left:${left}px;top:${top}px;width:${w}px;height:${h}px`;
   cabinet.classList.toggle('framed', !full);
   cabinet.classList.toggle('gutter', gutter);
-  // Tall phones have room for bigger stage buttons in more rows.
-  cabinet.classList.toggle('roomy', H >= 1000);
   const st = Math.max(0, inset('top') - top), sb = Math.max(0, inset('bottom') - top);
   cabinet.style.setProperty('--u', `${scale}px`);
   cabinet.style.setProperty('--st', `${st}px`);
@@ -165,7 +163,31 @@ function goTitle() {
   titleMenu();
   if (stale) location.reload();
 }
-const titleMenu = () => ui.title({ start: depart, rush: startRush, scenes: screening });
+const titleMenu = () => {
+  state = 'title';
+  ui.title({ start: () => depart(0), map: openMap, scenes: screening });
+};
+/** Choosing a stage: the journey map, with the ship standing at the chosen stop. */
+const atlas = { at: 0, from: 0, pick: 0, since: 9, shut: 0 };
+function openMap() {
+  state = 'map';
+  stateT = 0;
+  const pick = save.unlocked - 1;
+  Object.assign(atlas, { at: pick, from: pick, pick, since: 9, shut: 0 });
+  ui.map({ pick, choose, go: () => (atlas.shut ||= STEP), back: titleMenu, rush: startRush });
+}
+function choose(i: number) {
+  if (i === atlas.pick || atlas.shut) return;
+  Object.assign(atlas, { from: atlas.at, pick: i, since: 0 });
+  audio.tick();
+}
+function stepMap(dt: number) {
+  const { from, pick } = atlas, d = pick - from;
+  atlas.since += dt;
+  const k = calm.matches ? 1 : clamp(atlas.since / Math.min(1, 0.3 + Math.abs(d) * 0.11), 0, 1);
+  atlas.at = from + d * k * k * (3 - 2 * k);
+  if (atlas.shut && (atlas.shut += dt) > 0.5) newGame(pick);
+}
 /** Everything there is to watch. The opening is unlocked from the start. */
 const SCENES = [{ name: 'THE SHOE HEIST', place: 'MARFA, TEXAS', still: () => stillOf() }];
 function screening() {
@@ -214,7 +236,7 @@ function newGame(stage: number) {
   world.newGame(stage);
   startStage(stage, 0);
 }
-/** A new game from the title screen flies there first. */
+/** A new game from PLAY flies in from the corner of the map first. */
 function depart(stage: number) {
   rush = false;
   world.newGame(stage);
@@ -267,6 +289,7 @@ function showClear() {
   const last = stage === LAST;
   const rows: [string, string][] = [['ENEMIES AND BOSSES', fmt(fought)], ['BELLS AND OVERDRIVE', fmt(world.bellPoints)], ['SHIPS LEFT', fmt(ships)]];
   if (clean) rows.push(['NO SHIPS LOST', fmt(clean)]);
+  rows.push(['CROUTON', save.cat & (1 << stage) ? 'FOUND' : 'STILL HIDING']);
   ui.clear({
     title: last ? (loop ? `LOOP ${loop} CLEAR!` : 'YOU DID IT!') : 'STAGE CLEAR!',
     rows,
@@ -311,6 +334,7 @@ function step(dt: number) {
     if (stateT >= TRIP) arrive();
     return;
   }
+  if (state === 'map') return stepMap(dt);
   if (state === 'intro') {
     stepIntro(dt, stateT);
     if (stateT >= INTRO) endScene();
@@ -443,11 +467,32 @@ function hud() {
 
   // Right: where you are.
   const wide = Math.min(210, badgeRight - 330), mid = badgeRight - wide / 2 - 4, where = rush ? `BOSS RUSH ${clock(rushTime)}` : label();
-  text(g, where, mid, y + 11, Math.min(13, (13 * wide) / textWidth(where, 13)), '#d9cfff', { align: 'center', edge: 'none' });
+  const room = rush ? wide : wide - 34, size = Math.min(13, (13 * room) / textWidth(where, 13)), at = rush ? mid : mid + 17;
+  text(g, where, at, y + 11, size, '#d9cfff', { align: 'center', edge: 'none' });
+  if (!rush) pawPrint(at - textWidth(where, size) / 2 - 21, y + 17);
 
   // Below: a badge for every power you have.
   const { tag } = world;
   drawBadges(g, world.player, 8, y + 33, badgeRight - 4, tag?.kind ?? 0, tag ? clamp(1 - (world.time - tag.t) * 1.6, 0, 1) : 0);
+}
+/** Whether Crouton has been found in this stage. The moment she is, her paw print flies up here from where she sat. */
+function pawPrint(x: number, y: number) {
+  const { paw } = world, found = !!(save.cat & (1 << world.stage)), t = paw ? world.time - paw.t : 9, trip = paw?.first && !calm.matches ? 0.9 : 0;
+  const pop = paw && t > trip ? Math.max(0, 1 - (t - trip) * 1.7) : 0;
+  if (pop > 0) {
+    g.save();
+    g.globalAlpha = pop;
+    g.strokeStyle = '#ff9ec4';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(x, y, 15 + (1 - pop) * 22, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
+  pawBadge(g, x, y, found && t >= trip, 1 + Math.sin(pop * Math.PI) * 0.7);
+  if (!paw || t >= trip) return;
+  const k = t / trip, e = k * k * (3 - 2 * k);
+  drawPaw(g, paw.x + (x - paw.x) * e, paw.y + (y - paw.y) * e - Math.sin(k * Math.PI) * 50, 2.8 - 1.85 * e, true, Math.sin(k * 9) * 0.35);
 }
 /** Who you're fighting and how much is left of it, along the bottom where nothing else happens. */
 const foe = { who: null as object | null, chip: 1, hit: 0, was: 1, met: null as object | null };
@@ -509,9 +554,9 @@ function bossBar() {
   g.fillRect(bx, by, bw * k, 6);
   g.fillStyle = `rgba(255,255,255,${foe.hit * 0.45})`;
   g.fillRect(bx, by, bw * k, bh);
-  // A notch at every quarter, and a bright edge where the health ends.
+  // A notch where each round ends, and a bright edge where the health does.
   g.fillStyle = '#120a2e';
-  for (const q of [0.25, 0.5, 0.75]) g.fillRect(bx + wide * q - 1.5, by, 3, bh);
+  for (const q of b.gates) g.fillRect(bx + wide * q - 2.5, by, 5, bh);
   g.fillStyle = C.white;
   g.fillRect(bx + bw * k - 3, by, 3, bh);
   g.restore();
@@ -802,6 +847,11 @@ function render() {
     ui.hud(false, false, false, world.charge, false);
     return;
   }
+  if (state === 'map') {
+    drawMap(g, k, world.H, { ...atlas, t: stateT, open: save.unlocked, stars: save.stars, cat: save.cat }, notch);
+    ui.hud(false, false, false, world.charge, false);
+    return;
+  }
   if (state === 'intro') {
     drawIntro(g, k, world.H, stateT, notch, calm.matches);
     if (audio.silent) text(g, input.touch || matchMedia('(pointer: coarse)').matches ? 'TAP FOR SOUND' : 'CLICK FOR SOUND', 20, notch + 26, 14, C.white, { alpha: 0.75 });
@@ -872,7 +922,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   sw.addEventListener('controllerchange', () => {
     if (!updating) return;
     stale = true;
-    if (state === 'title') location.reload();
+    if (state === 'title' || state === 'map') location.reload();
   });
   sw.register('./sw.js', { updateViaCache: 'none' })
     .then((reg) => {
@@ -887,5 +937,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
-  Object.assign(window, { polybell: { reach, world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
+  Object.assign(window, { polybell: { reach, depart, world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
 }

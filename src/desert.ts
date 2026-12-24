@@ -1,3 +1,4 @@
+import { mar } from './damage';
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { C, TAU, THREAT, clamp, face, inner, lerp, mix, neon, poly, rand, reg, type G } from './draw';
@@ -8,6 +9,8 @@ import { bow, fill, line, shine, studs, within } from './trims';
 /** The two bosses of El Paso: a boot, and the snake that lived in it. */
 const SAND = '#e8b878';
 const HAT_BRIM = new Path2D('M-46 4C-52-8-34-2-24-4L24-4C34-2 52-8 46 4C30 13-30 13-46 4Z'), HAT_TOP = new Path2D('M-24-2C-26-24-20-37-9-34C-3-29 3-29 9-34C20-37 26-24 24-2Z');
+const HAT = new Path2D(HAT_BRIM);
+HAT.addPath(HAT_TOP);
 /** A ten-gallon hat, sitting at 0,0. */
 export function stetson(g: G, col: string, band: string) {
   neon(g, HAT_TOP, col, 3);
@@ -73,6 +76,7 @@ export class BigBoot extends MidBoss {
     studs(g, line(5, -44, 46, 30, 46), 2.4, C.lemon);
     neon(g, poly(28, 26, 44, 30, 46, 42, 34, 44), C.lemon, 2.4);
     shine(g, 0, 4, 34, -0.4, 0.4);
+    mar(g, 'boot', this.hurt, this.t, boot);
     g.translate(2, 8);
     face(g, 22, this.dying ? 'wow' : this.stamp ? 'cross' : 'grin', this.t, -1);
   }
@@ -223,6 +227,12 @@ export class SheriffRattler extends Boss {
         for (let i = -4; i <= 4; i++) fill(g, poly(this.x + x + i * 30 - 13, this.floor + y, this.x + x + i * 30, this.floor + y - 13, this.x + x + i * 30 + 13, this.floor + y, this.x + x + i * 30, this.floor + y + 13), dark, 0.9);
         fill(g, poly(this.x + x - 120, this.floor + y + 14, this.x + x + 120, this.floor + y + 14, this.x + x + 120, this.floor + y + 40, this.x + x - 120, this.floor + y + 40), '#fff0c8', 0.55);
       });
+      g.save();
+      g.translate(this.x + x, this.floor + y);
+      const own = new Path2D();
+      own.ellipse(0, 0, rx, 26, 0, 0, TAU);
+      if (y < -70 || y > -40) mar(g, 'snakecoil', this.hurt, this.t, own);
+      g.restore();
     }
     // The neck, one long tube with diamonds down its back.
     const n = new Path2D();
@@ -238,6 +248,14 @@ export class SheriffRattler extends Boss {
       g.restore();
     }
     const b = this.neck(0.2);
+    for (const [u, n] of [[0.62, this.hurt], [0.42, this.hurt - 1]]) {
+      const p = this.neck(u), q = this.neck(u + 0.03), band = poly(-30, -23, 30, -23, 30, 23, -30, 23);
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(Math.atan2(q.y - p.y, q.x - p.x));
+      mar(g, 'snakeneck', Math.max(0, n), this.t, band);
+      g.restore();
+    }
     g.save();
     g.translate(b.x - 4, b.y);
     neon(g, reg(6, 25, 0, 0.62), C.lemon, 3);
@@ -264,6 +282,7 @@ export class SheriffRattler extends Boss {
     g.translate(-10, -30);
     g.rotate(-0.12);
     stetson(g, C.peach, C.magenta);
+    mar(g, 'snakehat', this.hurt, this.t, HAT);
     bow(g, 18, -8, 6, C.lemon);
     g.restore();
     g.translate(-14, -12);

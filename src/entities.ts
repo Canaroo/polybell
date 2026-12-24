@@ -1000,6 +1000,8 @@ const loadout = (stage: number) => {
 /** Damage that lands on something straight ahead, per beat of the basic cannon. */
 const gunPower = (p: { spread: number; options: number; charms: number[]; ghost?: boolean }) =>
   (p.ghost ? 2 : 1) * ([1, 1.5, 1.65, 1.85][p.spread] + p.options * 0.45) * (TUNING.charms.rapid[0] / TUNING.charms.rapid[p.charms[0]]);
+/** What guns in overdrive add on top: spread, wingmen and rapid fire. */
+const surge = (over: number[]) => 1 + [2, 3, 5].filter((k) => over[k] > 0).length * TUNING.match.overdrive;
 
 export class Player {
   x = W / 2; y = 0; tx = W / 2; ty = 0; tilt = 0; sq = 0;
@@ -1507,14 +1509,13 @@ export class World {
   }
   /**
    * How hard the guns hit, as a multiple of what a fresh ship has on this stage.
-   * Overdrive is left out on purpose: that one is meant to feel unfair.
    */
   get firepower() {
     return gunPower(this.player) / gunPower(loadout(this.stage));
   }
   /** How much of a shot a boss shrugs off, so a loaded ship still gets a proper fight. */
   get toughness() {
-    const k = this.firepower;
+    const k = this.firepower * surge(this.player.over);
     return k ** (k > 1 ? TUNING.match.bosses : TUNING.match.mercy);
   }
   beginStage(stage: number, loop: number) {
@@ -1529,6 +1530,7 @@ export class World {
     this.clear();
     this.kills = this.waveSize = this.waveDown = 0;
     this.petted = false;
+    this.paw = null;
     this.shipsLost = this.bellPoints = this.stars = this.maxed = 0;
     this.scoreFrom = this.score;
     this.player.reset(this);
@@ -1569,14 +1571,14 @@ export class World {
   }
   /** Bullet and minion speed: rises by stage, then by loop. */
   get speedMul() {
-    return Math.min(2, (TUNING.difficulty.bullets + this.tier * TUNING.difficulty.perStage) * (1 + this.loop * 0.17));
+    return Math.min(2.1, (TUNING.difficulty.bullets + this.tier * TUNING.difficulty.perStage) * (1 + this.loop * 0.17) * (1 + this.load * TUNING.match.bullets));
   }
 
   // --- spawning ---
   spawn(kind: Kind, x: number, y = -40): Enemy {
     const d = DEFS[kind];
-    // Small fry never change; anything sturdy keeps pace with your guns.
-    const hp = d.hp < 3 ? d.hp : d.hp * (1 + Math.max(0, this.firepower - 1) * TUNING.match.enemies) * (1 + this.load * TUNING.match.load);
+    // Small fry toughen up a touch; anything sturdy keeps pace with your guns.
+    const hp = d.hp < 3 ? d.hp * (1 + this.load * TUNING.match.small) : d.hp * (1 + Math.max(0, this.firepower - 1) * TUNING.match.enemies) * (1 + this.load * TUNING.match.load);
     const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp, max: hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false, wave: false, guarded: false };
     if (kind === 'plane') Object.assign(e, { vx: Math.PI / 2, vy: 235 * lerp(1, this.speedMul, 0.5), a: x < W / 2 ? -1 : 1, cd: rand(1.4, 0.7) });
     if (kind === 'puff') Object.assign(e, { a: rand(240, 130), b: clamp(x, 80, W - 80) });
@@ -1933,6 +1935,8 @@ export class World {
     audio.ghost();
     buzz(TUNING.haptics.bell);
   }
+  /** Where and when Crouton was last greeted, for the paw print in the HUD. */
+  paw: { x: number; y: number; t: number; first: boolean } | null = null;
   /** Flying close to Crouton makes her look up. The first hello of a flight pays a little; the first ever in a stage is remembered. */
   private updateCat() {
     const p = this.player;
@@ -1943,6 +1947,7 @@ export class World {
     buzz(TUNING.haptics.bell);
     const bit = 1 << this.stage, first = !(save.cat & bit), paid = this.petted;
     this.petted = true;
+    this.paw = { x: at.x, y: at.y, t: this.time, first };
     if (first) {
       save.cat |= bit;
       persist();
@@ -2056,7 +2061,7 @@ export class World {
     }
     this.player.update(dt, this, input);
     this.updateEnemies(dt);
-    this.boss?.update(dt * TUNING.difficulty.bosses, this);
+    this.boss?.update(dt * TUNING.difficulty.bosses * (1 + this.load * TUNING.match.temper), this);
     if (this.boss?.gone) {
       const { mini } = this.boss;
       this.boss = null;

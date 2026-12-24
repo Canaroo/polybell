@@ -1,3 +1,4 @@
+import { BITE, mar } from './damage';
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { C, TAU, THREAT, clamp, face, inner, lerp, mix, neon, poly, rand, reg, type G } from './draw';
@@ -57,6 +58,7 @@ export class HotDogCart extends MidBoss {
     const brolly = new Path2D('M-46-78C-34-124 76-124 88-78L70-70L54-80L38-70L21-80L4-70L-12-80L-28-70Z');
     neon(g, brolly, C.lemon, 3.6);
     within(g, brolly, () => { for (const x of [-34, 6, 46]) fill(g, new Path2D(`M21-116L${x}-60L${x + 22}-60Z`), C.coral); });
+    mar(g, 'brolly', this.hurt, this.t, brolly);
     // The cart: a steel box with a striped skirt, and a window with the menu inside.
     neon(g, poly(-52, -34, 54, -34, 50, 34, -48, 34), STEEL, 4.2, '#4a6a94');
     const body = poly(-52, -34, 54, -34, 50, 34, -48, 34);
@@ -74,8 +76,17 @@ export class HotDogCart extends MidBoss {
     g.save();
     g.translate(-18, -52);
     g.rotate(Math.sin(this.t * 6) * 0.07);
+    // Bites are cut right out of it, so whatever is behind shows through.
+    g.save();
+    if (this.hurt > 1) for (const [x, y, r] of BITE) {
+      const rest = new Path2D();
+      rest.rect(-90, -60, 180, 120);
+      rest.arc(x, y, r, 0, TAU);
+      g.clip(rest, 'evenodd');
+    }
     limb(g, new Path2D('M-36 2C-18 12 18 12 36 2'), 27, BUN);
     limb(g, new Path2D('M-46-5C-20 6 20 6 46-5'), 17, C.coral);
+    g.save();
     g.strokeStyle = C.lemon;
     g.lineWidth = 4;
     g.lineCap = g.lineJoin = 'round';
@@ -83,7 +94,11 @@ export class HotDogCart extends MidBoss {
     for (let i = 0; i <= 10; i++) g.lineTo(-36 + i * 7.2, -5 + (i % 2 ? 4 : -4) + Math.sin((i / 10) * Math.PI) * 6);
     g.stroke();
     g.restore();
+    g.restore();
+    mar(g, 'hotdog', this.hurt, this.t);
+    g.restore();
     studs(g, line(4, 18, -16, 42, -16), 3, C.lemon);
+    mar(g, 'cart', this.hurt, this.t, body);
     shine(g, 0, 0, 38, -2.7, -2.2);
     g.translate(-14, -8);
     face(g, 22, this.dying ? 'wow' : 'cross', this.t, -1);
@@ -172,6 +187,7 @@ export class PigeonKing extends Boss {
       fill(g, oval(-48, -8, 38, 14, 0.3), C.magenta, 0.7);
       fill(g, oval(0, 60, 70, 20), C.white, 0.3);
     });
+    mar(g, 'pigeon', this.hurt, this.t, body);
     // The wing beats once for every wall of feathers.
     const up = this.flap > 0 ? Math.sin((1 - this.flap / 0.55) * Math.PI) : 0;
     g.save();
@@ -180,17 +196,20 @@ export class PigeonKing extends Boss {
     const wing = new Path2D('M-22-8C10-30 56-14 84 22L70 24L66 36L50 34L42 44L26 38C0 36-24 18-22-8Z');
     neon(g, wing, mix(DOVE, C.white, 0.3), 3.8, '#6f82cc');
     for (const k of [0, 1]) inner(g, new Path2D(`M${-4 + k * 6} ${4 + k * 10}C${20 + k * 4} ${2 + k * 10} ${40} ${10 + k * 8} ${62 - k * 10} ${24 + k * 7}`), '#2a3470', 0.9, 3.4);
+    mar(g, 'wing', this.hurt, this.t, wing);
     g.restore();
     // A gold chain, because it can.
     studs(g, Array.from({ length: 7 }, (_, i) => [-70 + i * 9, -34 + Math.sin((i / 6) * Math.PI) * 15 + i * 1.5]).flat(), 4.4, C.lemon);
     g.translate(this.head.x - this.x, this.head.y - this.y);
     limb(g, new Path2D('M18 40C16 22 10 12 4 4'), 42, DOVE);
     neon(g, circle(0, 0, 33), DOVE, 4.4, '#5a6cb4');
+    if (this.hurt > 1) mar(g, 'dovehead', this.hurt, this.t, circle(0, 0, 33));
     neon(g, poly(-26, -4, -58, 8, -26, 16), C.tangerine, 3);
     neon(g, oval(-28, -4, 8, 5), C.white, 2);
     neon(g, poly(-22, -26, -28, -56, -10, -42, 2, -62, 13, -42, 31, -54, 24, -24), C.lemon, 3.4);
     studs(g, [-28, -56, 2, -62, 31, -54], 4, C.magenta);
     studs(g, [-10, -34, 2, -36, 14, -33], 3, C.cyan);
+    mar(g, 'crown', this.hurt, this.t, poly(-22, -26, -28, -56, -10, -42, 2, -62, 13, -42, 31, -54, 24, -24));
     g.translate(-2, 0);
     face(g, 24, this.dying ? 'wow' : this.mode === 2 ? 'grin' : 'cross', this.t, -1);
   }
@@ -257,6 +276,7 @@ export class RobotArm extends MidBoss {
     for (const [x, y] of [[-24, -20], [24, -20], [-24, 20], [24, 20]]) studs(g, [x, y], 3.4, C.white);
     neon(g, reg(8, 26, Math.PI / 8), C.cyan, 2.4, '#123a58');
     shine(g, 0, 0, 30);
+    mar(g, 'robot', this.hurt, this.t, reg(8, 37, Math.PI / 8));
     face(g, 21, this.dying ? 'wow' : this.cd < 0.4 ? 'cross' : 'grin', this.t);
   }
 }
@@ -404,6 +424,7 @@ export class MuscleCar extends Boss {
       studs(g, [k * 38, -82], 4, C.red);
     }
     bulbs(g, line(5, -22, -72, 22, -72), 2.6, this.t);
+    mar(g, 'car', this.hurt, this.t, body);
     g.translate(0, -24);
     neon(g, reg(10, 25), C.lemon, 3);
     face(g, 24, this.dying ? 'wow' : 'cross', this.t);
@@ -461,10 +482,12 @@ export class MovieCamera extends MidBoss {
     neon(g, poly(-44, -20, -84, -32, -84, 34, -44, 22), C.cyan, 3.6, '#1a4668');
     neon(g, oval(-84, 1, 9, 33), C.white, 3, this.cd < 0.35 || this.roll > 0 ? THREAT.rim : '#0f2740');
     fill(g, oval(-86, -10, 3, 8), C.white, 0.9);
+    mar(g, 'lens', this.hurt, this.t, oval(-84, 1, 9, 33));
     neon(g, reg(5, 13, this.t * 0.5, 0.5), C.lemon, 2.2);
     studs(g, line(3, 44, -22, 44, 6), 4, C.lemon);
     if (Math.sin(this.t * 6) > 0) studs(g, [-34, -24], 5, C.red);
     shine(g, 4, 0, 36, -2.7, -2.2);
+    mar(g, 'camera', this.hurt, this.t, body);
     g.translate(10, -8);
     face(g, 23, this.dying ? 'wow' : this.roll > 0 ? 'grin' : 'cross', this.t, -1);
   }
@@ -541,6 +564,14 @@ export class HollywoodDiva extends Boss {
     limb(g, p, 38, TRUNK);
     const rings = Math.max(6, Math.round((this.floor - this.y) / 26));
     for (let i = 2; i < rings; i++) { const q = this.trunk(i / rings), x = q.x - this.x, y = q.y - this.y; inner(g, new Path2D(`M${x - 17} ${y - 3}Q${x} ${y + 7} ${x + 17} ${y - 3}`), '#5a2f34', 0.9, 3.4); }
+    for (const u of [0.4, 0.62]) {
+      const a = this.trunk(u), b = this.trunk(u + 0.03);
+      g.save();
+      g.translate(a.x - this.x, a.y - this.y);
+      g.rotate(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2);
+      mar(g, 'trunk', this.hurt - (u > 0.5 ? 1 : 0), this.t, poly(-19, -46, 19, -46, 19, 46, -19, 46));
+      g.restore();
+    }
     const foot = this.trunk(0.86);
     g.save();
     g.translate(foot.x - this.x, foot.y - this.y);
@@ -565,6 +596,7 @@ export class HollywoodDiva extends Boss {
     });
     studs(g, [-20, -46, 6, -50, 30, -40], 8, TRUNK); // coconuts
     bow(g, 36, -30, 15, C.magenta);
+    mar(g, 'diva', this.hurt, this.t, circle(0, 0, 47));
     // Earrings that catch the light.
     for (const x of [-42, 45]) { g.save(); g.translate(x, 30 + Math.sin(this.t * 4 + x) * 2); neon(g, reg(5, 10, this.t, 0.5), C.lemon, 2); g.restore(); }
     // The sunglasses: enormous, and pointed.
@@ -572,6 +604,7 @@ export class HollywoodDiva extends Boss {
       const l = new Path2D(`M${x - 19} ${-14}C${x - 6} -20 ${x + 10} -19 ${x + 18} -12C${x + 19} 6 ${x + 8} 11 ${x - 2} 10C${x - 14} 9 ${x - 20} 0 ${x - 19} -14Z`);
       neon(g, l, C.cyan, 3.4, '#241250');
       fill(g, poly(x - 11, -11, x - 3, -13, x - 9, 4, x - 14, 0), C.white, 0.8);
+      if (x > 0) mar(g, 'shades', this.hurt, this.t, l);
     }
     neon(g, poly(-46, -15, -58, -26, -42, -22), C.cyan, 2.4);
     neon(g, poly(31, -15, 46, -27, 34, -22), C.cyan, 2.4);

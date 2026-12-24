@@ -3,9 +3,13 @@ import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, po
 import { INK, bulbs, fill, line, ring, rosette, shine, stitch, studs } from './trims';
 import { TUNING } from './config';
 import { W, chargeRing, fmt, heat, woundTint, type World } from './entities';
-import { drawMedal, drawSplits, ruin, splits } from './regalia';
+import { mar } from './damage';
+import { drawMedal } from './regalia';
 import { buzz } from './haptics';
 import { ENCORES, type Encore } from './moves';
+
+/** In its last round a boss borrows a second special attack, to keep you guessing. */
+const SECOND: Record<Encore, Encore> = { rows: 'fans', fans: 'cross', cross: 'spiral', spiral: 'rows', snake: 'fans' };
 
 /** 0 = missed, 1 = hurt it, 2 = bounced off. */
 export type Hit = 0 | 1 | 2;
@@ -31,27 +35,31 @@ export abstract class Boss {
   /** Seconds until its next attacks; a last stand holds both back. */
   protected cd = 1;
   protected cd2 = 0;
-  /** What it does when nearly beaten, and how much health it loses first. */
+  /** Its special attack from the second round on, and how much health it loses first. */
   protected readonly encore: Encore = 'rows';
-  protected encoreAt = 0.6;
+  protected encoreAt = 0;
+  /** Seconds its fight is meant to last. */
+  lasts = 30;
+  /** Rounds fought so far, seconds left of bracing for the next, and damage it can take right now without shrugging it off. */
+  round = 0;
+  private guard = 0;
+  private room = 0;
   /** Beat of the last stand under way, or -1; and the wait for the next beat or stand. */
   private beat = -1;
   private wait = 0;
-  private stood = false;
+  private stands = 0;
   private helped = false;
   private boomIn = 0;
   /** Seconds left on the "new phase" flare. */
   private flare = 0;
-  private enraged = false;
-  /** Where it splits as it is worn down, worked out from its own shape at the first one. */
-  private splits: ReturnType<typeof splits> | null = null;
-  /** How badly split it was a moment ago. */
+  /** How badly damaged it was a moment ago. */
   private worn = 0;
   /** Health the Flow State under way has taken off already. */
   private bitten = 0;
 
   constructor(hp: number, protected loop: number, growth = 0.35) {
     this.hp = this.max = Math.round(hp * (1 + loop * growth));
+    this.room = this.max * TUNING.bout.slack;
   }
   /** A Flow State begins: it gets one fresh helping of damage. */
   braced() {
@@ -65,8 +73,12 @@ export abstract class Boss {
     return false;
   }
 
-  /** Health fraction lost at which the boss visibly loses its temper. */
-  protected angerAt = 0.5;
+  /** Announces its own changes of mood. */
+  protected readonly speaks: boolean = false;
+  /** Where its health is divided: 1 is full. */
+  get gates() {
+    return this.mini ? [0.5] : [2 / 3, 1 / 3];
+  }
   /** Announces a change of behaviour. Looks only: it changes no timing. */
   protected alarm(w: World, message: string) {
     this.flare = 1.4;
@@ -100,17 +112,30 @@ export abstract class Boss {
     return this.t > this.intro && !this.dying;
   }
   hitTest(x: number, y: number): Hit {
-    return this.dying || this.y < 0 || this.x > W + 20 ? 0 : this.shape(x, y);
+    const hit = this.dying || this.y < 0 || this.x > W + 20 ? 0 : this.shape(x, y);
+    return hit && this.guard > 0 ? 2 : hit;
   }
   /** `raw` damage ignores how well armed you are. */
   damage(n: number, w: World, raw = false) {
-    if (!this.fighting) return;
+    if (!this.fighting || this.guard > 0) return;
     let hit = raw ? n : n / w.toughness;
     if (w.player.flow > 0) {
       // One Flow State takes a good bite out of it, never the whole thing.
       const { boss, mini, after } = TUNING.match.flow, full = Math.min(hit, Math.max(0, this.max * (this.mini ? mini : boss) - this.bitten));
       this.bitten += full;
       hit = full + (hit - full) * after;
+    } else if (!raw) {
+      // Ahead of the pace of the fight, most of a hit is shrugged off.
+      hit *= 1 + 3 * Math.max(0, (this.t - this.intro) / TUNING.difficulty.bosses / this.lasts - TUNING.bout.tires);
+      const full = Math.min(hit, this.room);
+      this.room -= full;
+      hit = full + (hit - full) * TUNING.bout.spill;
+    }
+    const gate = (this.gates[this.round] ?? 0) * this.max;
+    if (gate && this.hp - hit <= gate) {
+      this.hp = gate;
+      this.flash = 0.05;
+      return this.nextRound(w);
     }
     this.hp -= hit;
     this.flash = 0.05;
@@ -161,19 +186,19 @@ export abstract class Boss {
       if (this.y < -140 || this.x > W + 140) this.gone = true;
       return;
     }
+    const { least, slack, rise } = TUNING.bout;
+    this.room = Math.min(this.max * slack, this.room + (this.max * dt) / Math.max(1, this.lasts * least * TUNING.difficulty.bosses));
+    this.guard -= dt;
+    dt *= 1 + this.round * rise;
     this.fight(dt, w);
-    if (this.rage > this.encoreAt) this.lastStand(dt, w);
-    const worn = ruin(this.hp / this.max);
+    if (this.round && this.rage > this.encoreAt) this.lastStand(dt, w);
+    const worn = this.hurt;
     if (worn > this.worn) {
       w.burst(this.x, this.y, C.white, 26, 420);
       audio.shatter(4);
     }
     this.worn = worn;
     this.flare -= dt;
-    if (!this.enraged && this.rage > this.angerAt) {
-      this.enraged = true;
-      this.alarm(w, 'LOOK OUT!');
-    }
     // One cloud per boss: a single chance to power up mid-fight.
     if (!this.mini && !this.helped && this.t > this.intro + TUNING.bossCloud) {
       this.helped = true;
@@ -182,25 +207,39 @@ export abstract class Boss {
     const p = w.player;
     if (p.dead <= 0 && p.inv <= 0 && p.over[4] <= 0 && (this.shape(p.cx, p.cy) !== 0 || this.touches(p.cx, p.cy, p.core))) w.hurt();
   }
-  /** Its usual attacks pause while it throws everything it has left. */
+  /** A round is over: its shots are swept away, and it braces before coming back angrier. */
+  private nextRound(w: World) {
+    this.round++;
+    this.guard = TUNING.bout.guard;
+    this.wait = 2;
+    this.beat = -1;
+    this.cd = Math.max(this.cd, 1.4);
+    this.cd2 = Math.max(this.cd2, 1.4);
+    w.shock(this.x, this.y, 900, C.white);
+    w.jolt(8);
+    if (!this.speaks) this.alarm(w, this.round === this.gates.length ? 'LAST STAND!' : 'LOOK OUT!');
+  }
+  /** Its usual attacks pause while it does something special. */
   private lastStand(dt: number, w: World) {
     this.wait -= dt;
     if (this.beat < 0) {
       if (this.wait > 0 || this.occupied || w.player.dead > 0) return;
-      if (!this.stood) this.alarm(w, 'LAST STAND!');
-      this.stood = true;
       this.beat = 0;
       this.wait = 1.3; // time for its last ordinary shots to clear
     }
     this.cd = Math.max(this.cd, 1.1);
     this.cd2 = Math.max(this.cd2, 1.1);
     if (this.wait > 0) return;
-    this.wait = ENCORES[this.encore](this, w, this.beat++, this.max + this.t);
+    this.wait = ENCORES[this.final && this.stands % 2 ? SECOND[this.encore] : this.encore](this, w, this.beat++, this.max + this.t);
     if (this.wait > 0) return;
     this.beat = -1;
-    this.wait = TUNING.encore[this.mini ? 'mini' : 'boss'];
+    this.stands++;
+    this.wait = (TUNING.encore[this.mini ? 'mini' : 'boss'] * (this.final ? 0.7 : 1)) / (1 + w.load * TUNING.match.load);
   }
-  /** Busy with something a last stand must not interrupt. */
+  private get final() {
+    return this.round >= this.gates.length;
+  }
+  /** Busy with something a special attack must not interrupt. */
   protected get occupied() {
     return false;
   }
@@ -263,8 +302,8 @@ export abstract class Boss {
     g.translate(this.x, this.y);
     setFlash(this.dying ? (Math.sin(this.dying * 40) > 0.4 ? 0.8 : 0) : this.flash > 0 ? 0.3 : 0);
     if (this.dying) g.scale(1 + this.dying * 0.12, 1 + this.dying * 0.12);
-    const wound = this.dying ? 3 : ruin(this.hp / this.max);
-    if (wound > 1 && !this.dying) heat(woundTint(wound - 1, this.t) * 0.7);
+    // Nearly beaten, it flushes: the marks on it do the rest of the talking.
+    if (this.hurt > 2 && !this.dying) heat(woundTint(1, this.t) * 0.5);
     g.save();
     setRich(true);
     this.paint(g, w);
@@ -272,13 +311,17 @@ export abstract class Boss {
     g.restore();
     setTint('', 0);
     setFlash(0);
-    if (wound) drawSplits(g, (this.splits ??= splits((x, y) => this.shape(this.x + x, this.y + y) !== 0)), wound, this.t);
     g.restore();
   }
   /** Side view: where it parks, and the middle of the sky it bobs around. */
   protected berth = W - 135;
   protected midY(w: World) {
     return (w.floor + w.safeTop + 64) / 2;
+  }
+  /** How far gone it looks: 0 whole, 1 marked, 2 battered, 3 coming apart. In step with its rounds. */
+  protected get hurt() {
+    const k = this.hp / this.max;
+    return this.dying || k <= 0.17 ? 3 : k <= (this.mini ? 0.5 : 0.334) ? 2 : k <= (this.mini ? 0.76 : 0.667) ? 1 : 0;
   }
   protected get rage() {
     return 1 - this.hp / this.max;
@@ -406,13 +449,16 @@ export class DiscoTeapot extends Boss {
     bulbs(g, line(8, -46, -40, 46, -40), 3.2, t);
     studs(g, [62, 0, -62, 0], 4, C.magenta);
     shine(g, 0, 4, 60, -2.75, -2.3);
+    mar(g, 'teapot', this.hurt, this.t, POT);
     stitch(g, HANDLE, C.white);
     const l = Math.sin(this.lid * Math.PI) * 24;
     g.save();
     g.translate(0, -46 - l);
     g.rotate(l * 0.008);
+    if (this.hurt > 2) g.rotate(-0.07);
     neon(g, poly(-44, 0, -28, -18, 28, -18, 44, 0), C.tangerine, 3.5);
     studs(g, [-24, -8, -8, -8, 8, -8, 24, -8], 3.4, C.lemon);
+    mar(g, 'lid', this.hurt, this.t, poly(-44, 0, -28, -18, 28, -18, 44, 0));
     g.translate(0, -27);
     neon(g, reg(8, 9), C.lemon, 3);
     g.restore();
@@ -547,6 +593,7 @@ export class ClockworkPinwheel extends Boss {
         g.fill(PETAL_FOLD);
         g.globalAlpha = 1;
         stitch(g, PETAL_FOLD, mix(col, '#5a2a6a', 0.6), 1.6);
+        if (i % 3 < this.hurt) mar(g, 'petal', this.hurt, this.t, PETAL);
         g.restore();
       });
     if (this.open > 0.6) drawPetals();
@@ -554,6 +601,7 @@ export class ClockworkPinwheel extends Boss {
     g.rotate(-this.spin * 1.5);
     neon(g, GEAR, C.mint, 3.5);
     studs(g, ring(8, 41), 3, C.lemon);
+    mar(g, 'gear', this.hurt, this.t, GEAR);
     g.restore();
     const hot = this.open > 0.6;
     const beat = 1 + Math.sin(this.t * 10) * 0.05 * this.open;
@@ -617,7 +665,7 @@ export class PolyChandelier extends Boss {
     }
   }
   protected encoreAt = 0.8;
-  protected angerAt = 9; // it announces its own phases
+  protected readonly speaks = true;
   protected charging() {
     const at = { x: this.x, y: this.y + 40, r: 40, left: this.cd };
     if (this.phase === 0) return [at];
@@ -695,7 +743,9 @@ export class PolyChandelier extends Boss {
       g.scale(s, s);
       neon(g, poly(-6, 0, 6, 0, 6, -20, -6, -20), C.white, 2, mix(m.col, C.white, 0.4));
       const f = 1 + Math.sin(t * 12 + m.i * 2) * 0.2;
-      neon(g, poly(0, -38 * f, 6, -26, 0, -21, -6, -26), C.tangerine, 2, C.lemon);
+      // One by one its candles blow out.
+      if ((m.i * 5 + m.n) % 7 >= this.hurt * 1.5) neon(g, poly(0, -38 * f, 6, -26, 0, -21, -6, -26), C.tangerine, 2, C.lemon);
+      else mar(g, 'snuffed', this.hurt, t + m.i * 0.3);
       const crystal = CONFETTI[(m.i + m.n) % 6];
       neon(g, poly(0, 6, 7, 15, 0, 32, -7, 15), crystal, 2.2);
       g.restore();
@@ -712,6 +762,7 @@ export class PolyChandelier extends Boss {
     fill(g, poly(0, -4, 62, -4, 0, 66), INK, 0.16);
     bulbs(g, line(7, -31, -44, 31, -44), 3, t);
     studs(g, [-46, 4, -31, 22, -16, 40, 46, 4, 31, 22, 16, 40], 2.8, C.lemon);
+    mar(g, 'crystal', this.hurt, this.t, poly(-34, -46, 34, -46, 62, -4, 0, 66, -62, -4));
     neon(g, poly(0, 58, 9, 70, 0, 90, -9, 70), C.cyan, 2.4);
     g.save();
     g.translate(0, -6);

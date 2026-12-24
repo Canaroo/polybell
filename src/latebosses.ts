@@ -1,3 +1,4 @@
+import { mar } from './damage';
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { C, TAU, THREAT, clamp, face, inner, lerp, neon, pick, poly, rand, reg, setRich, type G } from './draw';
@@ -58,6 +59,7 @@ export class OctoPlush extends MidBoss {
     stitch(g, poly(23, 8, 34, 7, 35, 16, 24, 17), INK, 1.5);
     bow(g, 4, -46, 16, C.cyan);
     shine(g, 0, 4, 40);
+    mar(g, 'octopus', this.hurt, this.t, head);
     g.translate(-8, 0);
     face(g, 27, this.dying ? 'wow' : 'grin', this.t, -1);
   }
@@ -91,9 +93,11 @@ export class Snail extends MidBoss {
     for (let i = 0; i < 7; i++) fill(g, poly(0, 0, ...[0, 0.45].flatMap((q) => [Math.cos(i * 0.898 + q) * 43, Math.sin(i * 0.898 + q) * 43])), i % 2 ? C.magenta : C.white, 0.35);
     studs(g, ring(14, 40), 2.8, C.lemon);
     for (const r of [34, 22, 10]) inner(g, reg(8, r, r), C.lemon, 0.75, 2.6);
+    mar(g, 'snail', this.hurt, this.t, reg(14, 46));
     g.restore();
     studs(g, [-66, -16, -52, -16], 5, C.white);
     studs(g, line(7, -40, 36, 56, 36), 2.8, C.lemon);
+    mar(g, 'snailbody', this.hurt, this.t, poly(-62, 44, -72, 18, -56, 8, -40, 26, 52, 26, 74, 44));
     // The key in its back.
     g.save();
     g.translate(52, -34);
@@ -139,7 +143,9 @@ export class Penguin extends MidBoss {
     neon(g, poly(20, 0, 34, -2, 44, 28 + flap * 0.5, 28, 32 + flap * 0.5), C.red, 2.4);
     for (const q of [0.25, 0.6]) studs(g, [-30 + q * 60, 5 - q * 8], 2.4, C.white);
     studs(g, [-14, 24, -13, 36], 3.2, C.lemon);
+    mar(g, 'penguin', this.hurt, this.t, body);
     neon(g, poly(-34, -40, 30, -46, 20, -66, -6, -74, -28, -60), C.magenta, 2.8);
+    mar(g, 'bobble', this.hurt, this.t, poly(-34, -40, 30, -46, 20, -66, -6, -74, -28, -60));
     neon(g, poly(-38, -36, 34, -43, 33, -51, -38, -46), C.white, 2.2);
     studs(g, [-6, -76], 7, C.white);
     neon(g, poly(-30, -14, -54, -8, -30, -4), C.tangerine, 2.6);
@@ -177,6 +183,7 @@ export class Joystick extends MidBoss {
     });
     studs(g, [-56, 35, 56, 35], 2.6, C.white);
     studs(g, [-24, 40, 24, 40], 4.5, C.red);
+    mar(g, 'stickpanel', this.hurt, this.t, poly(-62, 30, 62, 30, 74, 62, -74, 62));
     neon(g, poly(-15, 30, 15, 30, 11, 40, -11, 40), C.white, 2);
     for (const [x, c] of [[-44, C.lemon], [44, C.mint]] as const) {
       g.save();
@@ -191,6 +198,7 @@ export class Joystick extends MidBoss {
     g.translate(0, -66);
     neon(g, reg(14, 34), C.coral, 4);
     shine(g, 0, 0, 26);
+    mar(g, 'stickball', this.hurt, this.t, reg(14, 34));
     neon(g, poly(-20, -24, -26, -46, -8, -34, 0, -52, 8, -34, 26, -46, 20, -24), C.lemon, 2.6);
     studs(g, [-26, -47, 0, -53, 26, -47], 3.6, C.cyan);
     face(g, 24, this.dying ? 'wow' : 'grin', this.t, this.lean);
@@ -238,18 +246,22 @@ export class Nutcracker extends MidBoss {
     neon(g, poly(30, 0, 46, 18 - salute, 38, 26 - salute, 26, 12), C.red, 2.6);
     for (const y of [6, 18]) inner(g, poly(-16, y, 16, y), C.lemon, 0.9, 3);
     studs(g, [-16, 6, 16, 6, -16, 18, 16, 18], 2.8, C.lemon);
+    mar(g, 'nutcoat', this.hurt, this.t, poly(-32, -4, 32, -4, 28, 32, -28, 32));
     for (const k of [-1, 1]) {
       neon(g, poly(k * 20, -6, k * 40, -4, k * 38, 6, k * 22, 5), C.lemon, 2.2);
       neon(g, poly(k * 4, 54, k * 28, 54, k * 30, 68, k * 3, 68), C.violet, 2.4);
     }
     inner(g, poly(0, 28, 0, 54), INK, 0.7, 2.5);
+    mar(g, 'nutlegs', this.hurt, this.t, poly(-22, 26, 22, 26, 26, 62, -26, 62));
     neon(g, poly(-24, -46, 24, -46, 24, -6, -24, -6), C.peach, 3.4);
+    mar(g, 'nutface', this.hurt, this.t, poly(-24, -46, 24, -46, 24, -6, -24, -6));
     neon(g, poly(-22, -20, 22, -20, 14, -8, 0, -13, -14, -8), C.white, 2);
     neon(g, poly(-15, -16 + this.jaw * 8, 15, -16 + this.jaw * 8, 11, -2 + this.jaw * 8, -11, -2 + this.jaw * 8), C.white, 2.4);
     neon(g, poly(-26, -46, 26, -46, 22, -84, -22, -84), C.violet, 3.4);
     neon(g, poly(-30, -44, 30, -44, 27, -51, -27, -51), C.lemon, 2.2);
     neon(g, poly(0, -84, -12, -104, 0, -116, 12, -104), C.magenta, 2.6);
     neon(g, poly(-8, -58, 0, -74, 8, -58), C.lemon, 2.4);
+    mar(g, 'nuthat', this.hurt, this.t, poly(-26, -46, 26, -46, 22, -84, -22, -84));
     g.translate(-4, -32);
     face(g, 16, this.dying ? 'wow' : 'cross', this.t, -1);
   }
@@ -368,6 +380,7 @@ export class AdmiralDuck extends Boss {
       studs(g, [-49.5 + i * 13, 26], 4.4, C.lemon);
     }
     studs(g, line(8, -44, 47, 52, 44), 2.6, C.white);
+    mar(g, 'duck', this.hurt, this.t, body);
     neon(g, poly(88, -38, 72, -30, 84, -14), C.tangerine, 2.2);
     neon(g, poly(-66, -44, -104, -34, -98, -22, -66, -24), C.tangerine, 3.4);
     g.save();
@@ -377,7 +390,9 @@ export class AdmiralDuck extends Boss {
     neon(g, poly(-34, -23, 32, -23, 30, -32, -31, -32), C.white, 2);
     studs(g, [-3, -44], 7, C.lemon);
     studs(g, [-29, -52, 29, -52], 3, C.lemon);
+    mar(g, 'duckcap', this.hurt, this.t, poly(-34, -22, 32, -22, 24, -36, 38, -52, 0, -62, -38, -52, -26, -36));
     shine(g, 0, 0, 27, -0.9, -0.3);
+    mar(g, 'duckhead', this.hurt, this.t, reg(16, 35));
     face(g, 24, this.dying ? 'wow' : 'cross', this.t, -1);
     g.restore();
   }
@@ -443,6 +458,7 @@ export class QueenBumble extends Boss {
       inner(g, poly(34, -22, 100, -44), C.white, 0.8, 2);
       inner(g, poly(34, -22, 92, -14), C.white, 0.8, 2);
       studs(g, [92, -50, 104, -34], 4, C.magenta);
+      mar(g, 'beewing', this.hurt - (k < 0 ? 1 : 0), this.t, poly(30, -22, 92, -70, 122, -34, 96, -4));
       neon(g, poly(34, 0, 92, 8, 84, 36, 50, 26), C.cyan, 2.6);
       g.restore();
     }
@@ -469,9 +485,11 @@ export class QueenBumble extends Boss {
     for (let i = 0; i < 9; i++) neon(g, poly(-48 + i * 11, 6, -37 + i * 11, 6, -42.5 + i * 11, 18), C.white, 1.8);
     studs(g, [0, 18], 7, C.cyan);
     shine(g, 0, 6, 46, -2.4, -1.9);
+    mar(g, 'bee', this.hurt, this.t, body);
     neon(g, poly(-26, -52, -32, -84, -14, -68, 0, -92, 14, -68, 32, -84, 26, -52), C.magenta, 3.2);
     studs(g, [-32, -84, 0, -92, 32, -84], 4.5, C.lemon);
     studs(g, [-14, -58, 0, -58, 14, -58], 3.4, C.cyan);
+    mar(g, 'beecrown', this.hurt, this.t, poly(-26, -52, -32, -84, -14, -68, 0, -92, 14, -68, 32, -84, 26, -52));
     g.translate(0, -20);
     face(g, 32, this.dying ? 'wow' : this.act % 3 === 2 ? 'cross' : 'grin', this.t);
   }
@@ -509,7 +527,7 @@ export class SnowGlobe extends Boss {
     } else {
       // Icicles: two of five columns; you always have three to stand in.
       const wide = (W - 130) / 5, a = Math.floor(rand(5)), b = (a + 2 + Math.floor(rand(2))) % 5;
-      for (const k of [a, b]) w.lasers.push({ x: (k + 0.5) * wide, y: w.safeTop + 50, ang: Math.PI / 2, w: 58, warn: 1.1, dur: 0.6, t: 0, color: THREAT.rim });
+      for (const k of [a, b]) w.lasers.push({ x: (k + 0.5) * wide, y: w.safeTop + 50, ang: Math.PI / 2, w: 58, warn: 1.25, dur: 0.6, t: 0, color: THREAT.rim });
       audio.charge();
       if (mad) w.aim({ x: this.x - 50, y: this.y }, 3, 0.3, 140);
       this.next(3, 1.75);
@@ -536,6 +554,7 @@ export class SnowGlobe extends Boss {
       for (let i = 0; i < 8; i++) fill(g, poly(-80 + i * 20, 82, -60 + i * 20, 82, -70 + i * 20, 66), i % 2 ? C.white : C.lemon);
     });
     bulbs(g, line(9, -52, 54, 52, 54), 3.4, this.t);
+    mar(g, 'globebase', this.hurt, this.t, poly(-56, 44, 56, 44, 70, 82, -70, 82));
     const glass = new Path2D();
     glass.arc(0, -6, 66, 0, TAU);
     neon(g, glass, C.cyan, 4.4, '#3b4aa0');
@@ -566,6 +585,10 @@ export class SnowGlobe extends Boss {
     g.lineCap = 'round';
     g.beginPath();
     g.arc(0, -6, 54, -2.5, -1.9);
+    g.stroke();
+    g.globalAlpha = 1;
+    mar(g, 'globe', this.hurt, this.t, glass);
+    g.beginPath();
     g.stroke();
     g.globalAlpha = 1;
     g.translate(-16, -14);
@@ -695,6 +718,7 @@ export class ClawMachine extends Boss {
     });
     neon(g, poly(-66, -62, 66, -62, 72, 62, -72, 62), C.violet, 4.6);
     studs(g, [-60, -56, 60, -56, -65, 55, 65, 55], 3.4, C.lemon);
+    mar(g, 'claw', this.hurt, this.t, poly(-66, -62, 66, -62, 72, 62, -72, 62));
     bulbs(g, [...line(7, -61, -40, -66, 32), ...line(7, 61, -40, 66, 32)], 3, this.t);
     neon(g, poly(-54, -34, 54, -34, 54, 30, -54, 30), C.cyan, 3, '#2f2f78');
     fill(g, poly(-54, -34, -18, -34, -44, 30, -54, 30), C.white, 0.12);
@@ -702,6 +726,7 @@ export class ClawMachine extends Boss {
     neon(g, poly(-52, -62, -40, -88, 40, -88, 52, -62), C.magenta, 3);
     rosette(g, 0, -75, 10, C.lemon, C.white, this.t);
     studs(g, [-28, -75, 28, -75], 4, C.cyan);
+    mar(g, 'clawsign', this.hurt, this.t, poly(-52, -62, -40, -88, 40, -88, 52, -62));
     neon(g, poly(-50, 42, -36, 42, -36, 48, -50, 48), C.white, 1.8);
     studs(g, [-43, 38], 4.5, C.red);
     studs(g, [40, 46, 52, 46], 4, C.lemon);
@@ -715,6 +740,7 @@ export class ClawMachine extends Boss {
       g.fillStyle = Math.floor(this.t * 5 + i) % 2 ? C.lemon : C.coral;
       g.fillRect(-57 + i * 17, -53, 10, 9);
     }
+    mar(g, 'clawglass', this.hurt, this.t, poly(-54, -34, 54, -34, 54, 30, -54, 30));
     neon(g, poly(-24, 40, 24, 40, 24, 54, -24, 54), C.magenta, 2.6);
     fill(g, poly(-19, 44, 19, 44, 19, 54, -19, 54), INK, 0.8);
     g.translate(0, -8);
@@ -730,7 +756,7 @@ export class GrandMusicBox extends Boss {
   readonly bonus = 150000;
   protected berth = W - 145;
   protected encoreAt = 0.8;
-  protected angerAt = 9; // it announces its own movements
+  protected readonly speaks = true;
   private phase = 0;
   protected cd = 1.2;
   protected cd2 = 2.4;
@@ -820,6 +846,7 @@ export class GrandMusicBox extends Boss {
     neon(g, poly(-132, -8, 0, -8, 0, 8, -132, 8), C.magenta, 3.6);
     neon(g, poly(-122, 8, -10, 8, -10, 14, -122, 14), C.cyan, 2);
     studs(g, line(8, -122, 0, -12, 0), 3.4, C.lemon);
+    mar(g, 'musiclid', this.hurt, this.t, poly(-132, -8, 0, -8, 0, 8, -132, 8));
     g.restore();
     // The dancer on her spring.
     g.save();
@@ -847,6 +874,7 @@ export class GrandMusicBox extends Boss {
     studs(g, line(9, -68, 64, 68, 64), 2.6, C.white);
     rosette(g, -52, 40, 10, C.magenta, C.lemon, this.t);
     rosette(g, 46, 40, 10, C.magenta, C.lemon, -this.t);
+    mar(g, 'musicbox', this.hurt, this.t, chest);
     for (const x of [-58, 58]) neon(g, poly(x - 9, 70, x + 9, 70, x + 6, 82, x - 6, 82), C.lemon, 2.2);
     for (let i = 0; i < 9; i++) inner(g, poly(-56 + i * 14, 2, -56 + i * 14, 12 + (Math.sin(this.t * 9 + i) > 0.6 ? 6 : 0)), C.lemon, 0.9, 3);
     g.save();

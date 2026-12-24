@@ -3,8 +3,7 @@ import { CARD as P, Cut, box, cog, disc, petals, seeded } from './paper';
 
 /**
  * What makes a boss a centrepiece: a big folded-paper rosette turning slowly
- * behind it, hung with things from its own stage, and the great splits that open
- * in it as it is worn down.
+ * behind it, hung with things from its own stage.
  */
 const { cream, coral, lemon, mint, sky, pink, orange, violet, plum, brown, leaf, pine, night, brass, grey } = P;
 type Bit = (c: Cut, i: number) => void;
@@ -127,64 +126,5 @@ export function drawMedal(g: G, name: string, mini: boolean, k: number, loop: nu
     g.drawImage(img, -s, -s, s * 2, s * 2);
     g.restore();
   }
-  g.restore();
-}
-
-// --- damage ------------------------------------------------------------------------------
-/** How far gone a boss is: 0 whole, then a split, a spread, and coming apart. */
-export const ruin = (left: number) => (left <= 0.22 ? 3 : left <= 0.48 ? 2 : left <= 0.75 ? 1 : 0);
-interface Split { main: Path2D; torn: Path2D; at: number }
-/**
- * Splits that start at a boss's own edge and run inward. `solid` says what is
- * part of it, so they always sit on its body, whatever its shape; they stop short
- * of the middle, where its face is.
- */
-export function splits(solid: (x: number, y: number) => boolean): Split[] {
-  const r = seeded(31), out: Split[] = [];
-  // Spread round the body: the first two well apart, the rest filling in.
-  [-0.7, 2.5, 0.75, -2.3, 1.62, 3.3, -1.45].forEach((a, i) => {
-    let edge = 0;
-    for (let d = 8; d < 190; d += 3) if (solid(Math.cos(a) * d, Math.sin(a) * d)) edge = d;
-    if (edge < 24) return;
-    const s = clamp(edge / 78, 0.6, 1.15), long = edge * (i < 2 ? 0.56 : 0.44), steps = 4, nx = -Math.sin(a), ny = Math.cos(a), pts: [number, number][] = [];
-    for (let n = 0; n <= steps; n++) {
-      const d = edge - 1 - (long * n) / steps, off = n && n < steps ? (n % 2 ? 1 : -1) * (3.5 + r() * 3.5) * s : 0;
-      pts.push([nx * off + Math.cos(a) * d, ny * off + Math.sin(a) * d]);
-    }
-    // A wedge: wide at the edge, a point at the end, and one thin branch.
-    const main = new Path2D(), torn = new Path2D(), wide = (n: number) => (1 - n / steps) * 6.5 * s + 0.4;
-    const turn = a + Math.PI + (i % 2 ? 0.8 : -0.8), [bx, by] = pts[2], l = long * 0.42, tx = -Math.sin(turn), ty = Math.cos(turn);
-    for (const [p, grow] of [[torn, 3 * s], [main, 0]] as const) {
-      pts.forEach(([x, y], n) => p.lineTo(x + nx * (wide(n) + grow), y + ny * (wide(n) + grow)));
-      const [ex, ey] = pts[steps];
-      p.lineTo(ex - Math.cos(a) * grow * 2, ey - Math.sin(a) * grow * 2);
-      for (let n = steps; n >= 0; n--) p.lineTo(pts[n][0] - nx * (wide(n) + grow), pts[n][1] - ny * (wide(n) + grow));
-      p.closePath();
-      const q = 2.2 * s + grow, limb = [[bx + tx * q, by + ty * q], [bx + Math.cos(turn) * (l + grow * 1.6), by + Math.sin(turn) * (l + grow * 1.6)], [bx - tx * q, by - ty * q]];
-      // Same winding as the wedge, so the two join instead of cancelling out.
-      limb.forEach(([x, y], n) => p[n ? 'lineTo' : 'moveTo'](x, y));
-      p.closePath();
-    }
-    out.push({ main, torn, at: i < 2 ? 1 : i < 4 ? 2 : 3 });
-  });
-  return out;
-}
-/** Torn white paper round a dark split with embers in it. */
-export function drawSplits(g: G, all: Split[], level: number, t: number) {
-  const beat = 0.5 + Math.sin(t * (4 + level * 2)) * 0.5;
-  g.save();
-  g.lineJoin = 'round';
-  const seen = all.filter((s) => s.at <= level);
-  g.strokeStyle = '#160a30';
-  g.lineWidth = 4;
-  for (const s of seen) g.stroke(s.torn);
-  g.fillStyle = '#fff6e6';
-  for (const s of seen) g.fill(s.torn);
-  g.fillStyle = '#1a0a2c';
-  for (const s of seen) g.fill(s.main);
-  g.strokeStyle = level > 2 ? '#ffb04a' : '#c8703a';
-  g.globalAlpha = 0.45 + beat * 0.55;
-  g.lineWidth = level > 2 ? 1.8 : 1.1;
-  for (const s of seen) g.stroke(s.main);
   g.restore();
 }
