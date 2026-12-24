@@ -63,6 +63,12 @@ const PALETTES: Palette[] = [
   { top: '#24345c', bottom: '#8a6a6a', glowA: '#5a78b0', glowB: '#c88a5a', grid: '#9ab0e0', hot: '#ffe85c', decorA: '#ffe85c', decorB: '#5ff2ff' },
   { top: '#0f1c3c', bottom: '#5a3444', glowA: '#1f6a86', glowB: '#b8703a', grid: '#5fb0c0', hot: '#ffc09a', decorA: '#5ff2ff', decorB: '#ffc09a' },
   { top: '#4a3a7a', bottom: '#d88a78', glowA: '#b86aa0', glowB: '#ffb070', grid: '#ffc0a8', hot: '#8dffd0', decorA: '#ffe85c', decorB: '#7dffc0' },
+  { top: '#1a2458', bottom: '#4a7ab0', glowA: '#4a6ad0', glowB: '#7a4ab8', grid: '#7ab0ff', hot: '#ffe85c', decorA: '#ffe85c', decorB: '#ff6fd0' },
+  { top: '#2c2648', bottom: '#77668c', glowA: '#8a6ab0', glowB: '#5a88a8', grid: '#c0b0e0', hot: '#8dffd0', decorA: '#5ff2ff', decorB: '#ffe85c' },
+  { top: '#17333c', bottom: '#3c7474', glowA: '#2f8a8a', glowB: '#a86a5a', grid: '#8fd0c8', hot: '#ffe85c', decorA: '#ffc09a', decorB: '#5ff2ff' },
+  { top: '#241838', bottom: '#74503c', glowA: '#6a4a8a', glowB: '#b07a3c', grid: '#d0a878', hot: '#8dffd0', decorA: '#ffe85c', decorB: '#7dffc0' },
+  { top: '#1c1048', bottom: '#8a3c78', glowA: '#6a2fb0', glowB: '#d06a4a', grid: '#c07ae0', hot: '#5ff2ff', decorA: '#ffe85c', decorB: '#5ff2ff' },
+  { top: '#122a3c', bottom: '#2f5a60', glowA: '#2f7a78', glowB: '#7a4a90', grid: '#80c0c0', hot: '#ffe85c', decorA: '#ffe85c', decorB: '#ff8fc4' },
 ];
 export function palette(look: number, loop: number): Palette {
   const p = PALETTES[look];

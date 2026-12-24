@@ -1,9 +1,11 @@
 import { BANDS, unpack, type Band, type Drum, type Note, type Voice } from './bands';
+import { LEVELS, SOLOS, type Solo } from './instruments';
 import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'nyc' | 'detroit' | 'la' | 'intro' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale' | 'boss' | null;
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'nyc' | 'detroit' | 'la' | 'intro' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale'
+  | 'diner' | 'cartridge' | 'gallery' | 'festival' | 'holiday' | 'library' | 'boss' | null;
 
 interface Song {
   bpm: number;
@@ -18,6 +20,8 @@ interface Song {
   snare: string;
   hat: string;
   soft?: boolean;
+  /** Sleigh bells instead of hi-hats. */
+  tamb?: boolean;
 }
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
@@ -89,6 +93,42 @@ const SONGS: Record<Exclude<Track, null | keyof typeof BANDS>, Song> = {
     lead: ['c.b.c.e.c...9...', 'a.9.a.c.a...7...', '9.8.9.b.9...7...', 'b.a.b.d.b...8...', 'e...c...b.c.b.9.', 'c...a...9.a.9.7.', '8.a.c.a.8.5.8.a.', 'b.9.6.9.b.d.b...'],
     bass: '0.7.7.0.7.7.0.7.', kick: 'x.....x.....x...', snare: '..x.x...x.x...x.', hat: 'x.x.x.x.x.x.x.xx',
   },
+  // Counter stools and a jukebox: a boogie that walks up and back.
+  diner: {
+    bpm: 142, key: 62, chords: [0, 0, 3, 3, 4, 3, 0, 4],
+    lead: ['7.9.b.9.7...4...', '7.9.b.c.b.9.7...', 'a.c.e.c.a...7...', 'a...c...a.7.5...', 'b.d.b.8.6...8...', 'a.c.a.7.5.7.a...', '9.7.4.7.9...b...', 'b...8...b.8.6...'],
+    bass: '0.0.7.0.0.7.7.0.', kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
+  },
+  // Small, square and in a tremendous hurry.
+  cartridge: {
+    bpm: 152, key: 60, chords: [0, 3, 4, 0, 5, 3, 1, 4],
+    lead: ['7.9.b...9.7.4...', 'a.a.c...a.7.5...', 'b...8.6.8...b...', '9.7.9.b.7.......', 'c.c.e...c.9.7...', 'a...c.a.7...5...', '8.a.c...a...8...', 'b.8.6.8.b.d.b...'],
+    bass: '0.0.7.0.0.0.7.7.', kick: 'x...x...x...x...', snare: '....x.......x.x.', hat: 'x.x.x.x.x.x.xxx.',
+  },
+  // A slow walk round the pictures, hands behind the back.
+  gallery: {
+    bpm: 120, key: 65, chords: [0, 2, 3, 4, 0, 5, 1, 4],
+    lead: ['4...7...9...7...', '6...9...b...9...', 'a..9..7.5.......', '8...6.8.b.......', '9...b.9.7...4...', 'c...9...7.9.....', 'a.8...5.8...a...', 'b...8...6.......'],
+    bass: '0.....7.0...7...', kick: 'x.......x.......', snare: '....x.......x..x', hat: '..x...x...x...x.',
+  },
+  // Four on the floor and everybody's hands up.
+  festival: {
+    bpm: 156, key: 52, chords: [5, 5, 3, 4, 5, 0, 3, 4],
+    lead: ['9.9...9.c.9.7...', '9.9...c.e.c.9...', 'a.a...c.a.7.a...', 'b.b...d.b.8.b...', 'e...c...9.c.....', 'b...9...7.9.b...', 'a.c.a.7.5.7.a...', 'b.8.b.d.b.......'],
+    bass: '0000000000007070', kick: 'x...x...x...x.x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
+  },
+  // Spooky for four bars, then somebody finds the sleigh bells.
+  holiday: {
+    bpm: 138, key: 60, chords: [5, 5, 3, 3, 0, 4, 1, 2],
+    lead: ['9.....c.b.a.9...', '7.....9.........', 'a.....c.b.a.7...', '5...7...a.......', '7.7.9.b.9.7.4...', '8.8.b.d.b.8.6...', '8...a...c...a...', '9...6...b.......'],
+    bass: '0...7...0...7.7.', kick: 'x.......x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', tamb: true,
+  },
+  // Lamplight, dust, and a story with a wolf in it.
+  library: {
+    bpm: 118, key: 57, chords: [5, 1, 4, 0, 5, 3, 1, 2],
+    lead: ['9.....c...b.9...', 'a...8.....5...8.', 'b.....8...6.8...', '7...9...b.......', 'c...e...c...9...', 'a.....c...a.7...', '8...a.c...a.8...', '9...b...6.......'],
+    bass: '0.....7.0.....7.', kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x..xx.',
+  },
   boss: {
     bpm: 162, key: 53, chords: [5, 5, 3, 4, 5, 5, 3, 2],
     lead: ['5.55.5.7.5.4.5..', '9.99.9.b.9.8.9..', 'a.a.9.a.7...5...', '8.8.6.8.b...8...', '5.55.5.7.5.4.5..', 'c.cc.b.9.b.c....', 'a...9...7...5...', '6.6.8.6.4.6.8.b.'],
@@ -107,6 +147,8 @@ class Synth {
   private ctx: AudioContext | null = null;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  /** Whoever has the tune. */
+  private leadBus!: GainNode;
   /** Sounds you must never miss: these skip the queue, and everything else dips under them. */
   private alertBus!: GainNode;
   private dip!: GainNode;
@@ -136,6 +178,9 @@ class Synth {
       this.dip = ctx.createGain();
       this.sfxBus.connect(this.dip);
       this.musicBus.connect(this.dip);
+      this.leadBus = ctx.createGain();
+      this.leadBus.connect(this.musicBus);
+      this.level();
       this.dip.connect(squash);
       const limit = ctx.createDynamicsCompressor();
       limit.threshold.value = -5;
@@ -168,6 +213,7 @@ class Synth {
   // --- voices ---------------------------------------------------------------
   private env(bus: AudioNode, at: number, vol: number, dur: number, attack = 0.004): GainNode {
     const g = this.ctx!.createGain();
+    g.gain.value = 0; // silent until then: one early sample at full volume is a click
     g.gain.setValueAtTime(0.0001, at);
     g.gain.linearRampToValueAtTime(vol, at + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(dur, attack + 0.01));
@@ -401,6 +447,12 @@ class Synth {
       case 4: for (let i = 0; i < 20; i++) this.hiss(b, 'bandpass', 1100, 700, 0.035, 0.12 + i * 0.012, t + i * 0.045); this.hiss(b, 'highpass', 5000, 9000, 0.7, 0.34, t + 0.95); break;
       case 1: for (let i = 0; i < 6; i++) this.hiss(b, 'bandpass', 2400 + i * 300, 1400, 0.05, 0.34, t + i * 0.12); bells([76, 81, 86], 0.16); break;
       case 2: bells([84, 81, 86, 83, 88], 0.09, 0.13); this.tone(b, 'sine', 300, 1100, 0.5, 0.12, t); break;
+      case 14: run('square', [60, 67, 72, 76, 79, 84], 0.07, 0.07, 0.07); run('square', [48, 48, 55, 48], 0.14, 0.12, 0.05); this.hiss(b, 'lowpass', 3000, 300, 0.4, 0.2, t + 0.55); break; // switched on
+      case 15: for (let i = 0; i < 4; i++) this.hiss(b, 'bandpass', 700 + i * 240, 2400 - i * 200, 0.24, 0.42, t + i * 0.24); bells([77, 81, 84], 0.2, 0.12); break; // four strokes of a wet brush
+      case 16: bells([91], 0.1, 0.24); this.chime(b, hz(91), 0.9, 0.22, t + 0.26, 2, 1.6); this.hiss(b, 'highpass', 3000, 5200, 1.2, 0.2, t + 0.45); break; // order up, and a sizzle
+      case 17: this.tone(b, 'sawtooth', 70, 120, 0.8, 0.07, t); for (let i = 0; i < 5; i++) this.hiss(b, 'bandpass', 3200, 1500, 0.09, 0.3, t + 0.5 + i * 0.13); this.tone(b, 'sine', 120, 50, 0.3, 0.34, t + 1.2); break; // a creak, pages, thud
+      case 18: for (const [n, d] of [[40, 0], [47, 0.02], [52, 0.04], [56, 0.06], [59, 0.08], [64, 0.1]]) this.tone(b, 'sawtooth', hz(n), hz(n) * 0.995, 1.3, 0.05, t + d); this.hiss(b, 'bandpass', 900, 1500, 1.5, 0.3, t + 0.2); break; // one big chord, and a roar
+      case 19: for (let i = 0; i < 9; i++) this.hiss(b, 'highpass', 8200, 9600, 0.05, 0.3, t + i * 0.13); this.tone(b, 'sine', 420, 880, 0.7, 0.1, t); this.tone(b, 'sine', 880, 390, 0.6, 0.1, t + 0.7); break; // sleigh bells, and something at the window
       default: bells([72, 76, 79, 84], 0.12); run('triangle', [60, 64, 67, 72], 0.12, 0.16, 0.12);
     }
   }
@@ -437,9 +489,14 @@ class Synth {
   over() { this.play('over', 0.5, (t, b) => [12, 9, 5, 4, 0].forEach((s, i) => this.chime(b, hz(60 + s), 0.9, 0.15, t + i * 0.2, 2, 1.2))); }
 
   // --- music ----------------------------------------------------------------
+  /** Brings the theme instruments to one loudness: a held note carries further than a plucked one. */
+  private level() {
+    if (this.ctx) this.leadBus.gain.value = LEVELS[SOLOS[this.track!]!] ?? 1;
+  }
   music(track: Track) {
     if (track === this.track) return;
     this.track = track;
+    this.level();
     this.step = 0;
     this.nextAt = 0;
   }
@@ -470,24 +527,35 @@ class Synth {
     }
   }
   /** Two slightly detuned waves through a filter that opens and closes: horns, slaps, scratches and leads. */
-  private reed(type: Wave, f: number, dur: number, vol: number, t: number, o: { from: number; peak: number; to: number; rise: number; attack: number; spread: number; q?: number; bend?: number }) {
+  private reed(type: Wave, f: number, dur: number, vol: number, t: number, o: { from: number; peak: number; to: number; rise: number; attack: number; spread: number; q?: number; bend?: number; /** Vibrato: [times a second, cents] */ wobble?: [number, number] }) {
     const ctx = this.ctx!, filter = ctx.createBiquadFilter(), g = ctx.createGain(), end = t + dur;
     filter.type = 'lowpass';
     filter.Q.value = o.q ?? 1;
     filter.frequency.setValueAtTime(o.from, t);
     filter.frequency.linearRampToValueAtTime(o.peak, t + o.rise);
     filter.frequency.exponentialRampToValueAtTime(o.to, Math.max(end, t + o.rise + 0.02));
+    g.gain.value = 0;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + o.attack);
     g.gain.setValueAtTime(vol, Math.max(t + o.attack, end - 0.03));
     g.gain.linearRampToValueAtTime(0.0001, end + 0.05);
-    filter.connect(g).connect(this.musicBus);
+    filter.connect(g).connect(this.leadBus);
     for (const d of [-o.spread, o.spread]) {
       const w = ctx.createOscillator();
       w.type = type;
       w.detune.value = d;
       w.frequency.setValueAtTime(f * (o.bend ?? 1), t);
       if (o.bend) w.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+      if (o.wobble) {
+        const lfo = ctx.createOscillator(), deep = ctx.createGain();
+        lfo.frequency.value = o.wobble[0];
+        // Held notes grow into it, as a player's would.
+        deep.gain.setValueAtTime(0, t);
+        deep.gain.linearRampToValueAtTime(o.wobble[1], t + 0.16);
+        lfo.connect(deep).connect(w.detune);
+        lfo.start(t);
+        lfo.stop(end + 0.07);
+      }
       w.connect(filter);
       w.start(t);
       w.stop(end + 0.07);
@@ -512,6 +580,95 @@ class Synth {
       case 'keys': this.chime(b, f, Math.max(dur, 0.32), 0.11 * vol, t, 1, 1.1); break;
     }
   }
+  /** The melody, on the instrument that belongs to the place. */
+  private solo(v: Solo, f: number, dur: number, len: number, t: number) {
+    const b = this.leadBus, low = f / 2;
+    /** A string let go: bright at the touch, then gone. */
+    const pluck = (type: Wave, q: number, ring: number, vol: number, bright: number, at = t) => {
+      const ctx = this.ctx!, o = ctx.createOscillator(), dull = ctx.createBiquadFilter();
+      o.type = type;
+      o.frequency.value = q;
+      dull.type = 'lowpass';
+      dull.frequency.setValueAtTime(bright, at);
+      dull.frequency.exponentialRampToValueAtTime(Math.max(300, q * 1.2), at + ring * 0.6);
+      o.connect(dull).connect(this.env(b, at, vol, ring, 0.006));
+      o.start(at);
+      o.stop(at + ring + 0.02);
+    };
+    switch (v) {
+      case 'recorder': // a breath, then a clear, slightly shaky note
+        this.hiss(b, 'bandpass', f * 2, f * 1.5, 0.05, 0.1, t);
+        this.reed('triangle', f, dur * 0.8, 0.075, t, { from: 1800, peak: 3600, to: 2600, rise: 0.04, attack: 0.022, spread: 2, wobble: [5.5, 14] });
+        break;
+      case 'kazoo': // humming through waxed paper
+        this.reed('sawtooth', low, dur * 0.82, 0.06, t, { from: 900, peak: 2100, to: 1500, rise: 0.05, attack: 0.02, spread: 5, q: 6, bend: 0.93, wobble: [6.5, 22] });
+        this.reed('square', low * 1.004, dur * 0.8, 0.022, t, { from: 3000, peak: 5200, to: 3600, rise: 0.05, attack: 0.02, spread: 14 });
+        break;
+      case 'koto': // plucked, bent a touch, and its octave after it
+        pluck('sawtooth', f, 0.7, 0.13, 6500);
+        pluck('triangle', f, 0.9, 0.1, 4000);
+        this.tone(b, 'sine', f * 2.01, f * 2, 0.16, 0.05, t);
+        break;
+      case 'calliope': // whistles run on steam, never quite in tune
+        this.hiss(b, 'bandpass', f * 3, f * 2, dur * 0.7, 0.05, t);
+        this.reed('sine', f, dur * 0.72, 0.075, t, { from: 5000, peak: 6000, to: 5000, rise: 0.03, attack: 0.025, spread: 13 });
+        this.reed('triangle', f * 2, dur * 0.72, 0.028, t, { from: 5000, peak: 6000, to: 5000, rise: 0.03, attack: 0.025, spread: 16 });
+        break;
+      case 'bottles': // blown across the top
+        this.hiss(b, 'bandpass', f, f, Math.min(dur, 0.3), 0.3, t);
+        this.reed('sine', f, dur * 0.8, 0.1, t, { from: 3000, peak: 4000, to: 3000, rise: 0.05, attack: 0.05, spread: 3 });
+        this.tone(b, 'sine', f * 0.97, f, 0.1, 0.08, t);
+        break;
+      case 'steelpan':
+        this.chime(b, f, Math.max(0.42, dur), 0.17, t, 2.003, 0.9);
+        this.tone(b, 'sine', f * 2.4, f * 2, 0.22, 0.09, t);
+        this.tone(b, 'sine', f * 3.01, f * 3.01, 0.12, 0.045, t);
+        break;
+      case 'harpsichord': // two quills to a note
+        pluck('sawtooth', f, 0.5, 0.1, 9000);
+        pluck('square', f * 2, 0.34, 0.035, 9000);
+        this.hiss(b, 'highpass', 5000, 4000, 0.012, 0.1, t);
+        break;
+      case 'accordion':
+        this.reed('sawtooth', f, dur * 0.92, 0.036, t, { from: 1400, peak: 2800, to: 2000, rise: 0.08, attack: 0.035, spread: 15 });
+        this.reed('square', low, dur * 0.92, 0.024, t, { from: 1000, peak: 1900, to: 1400, rise: 0.08, attack: 0.035, spread: 9 });
+        break;
+      case 'talkbox': // the filter does the talking: 'wow'
+        this.reed('sawtooth', low, dur * 0.88, 0.055, t, { from: 380, peak: 2300, to: 460, rise: Math.min(0.09, dur * 0.4), attack: 0.008, spread: 6, q: 11, bend: 0.94 });
+        this.reed('square', f, dur * 0.8, 0.024, t, { from: 700, peak: 3000, to: 800, rise: Math.min(0.09, dur * 0.4), attack: 0.008, spread: 4, q: 7 });
+        break;
+      case 'harp': // a finger roll into each note
+        pluck('triangle', low, 1.1, 0.13, 2600);
+        pluck('triangle', f, 1.2, 0.17, 5200, t + 0.018);
+        this.tone(b, 'sine', f * 2, f * 2, 0.5, 0.045, t + 0.03);
+        break;
+      case 'twang': // bent up to the note, with a slap of echo
+        this.reed('sawtooth', low, dur * 0.9, 0.06, t, { from: 4200, peak: 4300, to: 700, rise: 0.006, attack: 0.003, spread: 3, q: 4, bend: 0.94, wobble: [5, 12] });
+        pluck('sawtooth', low, 0.24, 0.05, 3000, t + len * 1.5);
+        break;
+      case 'pulse': // one square wave, and a second one answering
+        this.tone(b, 'square', f, f, Math.max(0.1, dur * 0.8), 0.075, t);
+        this.tone(b, 'square', f, f, len * 1.2, 0.024, t + len * 1.5);
+        this.tone(b, 'square', f * 2, f, 0.03, 0.05, t);
+        break;
+      case 'clarinet': // hollow: only the odd harmonics
+        this.reed('square', low, dur * 0.94, 0.07, t, { from: 500, peak: 1500, to: 1100, rise: 0.09, attack: 0.04, spread: 1, wobble: [4.6, 9] });
+        this.hiss(b, 'bandpass', 1800, 1500, 0.05, 0.03, t);
+        break;
+      case 'overdrive': // a fifth on the bottom and everything turned up
+        this.reed('sawtooth', low, dur * 0.94, 0.048, t, { from: 2600, peak: 4200, to: 2400, rise: 0.03, attack: 0.004, spread: 10, q: 2, bend: 0.95, wobble: [6, 16] });
+        this.reed('square', low * 1.5, dur * 0.9, 0.022, t, { from: 2000, peak: 3400, to: 1700, rise: 0.03, attack: 0.004, spread: 8, q: 2 });
+        break;
+      case 'theremin': // slides into every note and trembles there
+        this.reed('sine', f, dur * 0.98, 0.12, t, { from: 5000, peak: 6000, to: 5000, rise: 0.05, attack: 0.04, spread: 2, bend: 0.86, wobble: [6.2, 38] });
+        this.reed('triangle', f, dur * 0.98, 0.03, t, { from: 3000, peak: 4000, to: 3000, rise: 0.05, attack: 0.04, spread: 6, bend: 0.86, wobble: [6.2, 38] });
+        break;
+      case 'oboe':
+        this.reed('sawtooth', low, dur * 0.94, 0.055, t, { from: 800, peak: 1800, to: 1300, rise: 0.07, attack: 0.03, spread: 2, q: 5, wobble: [5.2, 13] });
+        this.reed('square', low * 2, dur * 0.9, 0.012, t, { from: 1500, peak: 3200, to: 2200, rise: 0.07, attack: 0.03, spread: 2 });
+        break;
+    }
+  }
   private drum(d: Drum, vol: number, t: number) {
     const b = this.musicBus;
     if (d === 'kick') this.tone(b, 'sine', 150, 42, 0.15, 0.42 * vol, t);
@@ -529,8 +686,15 @@ class Synth {
     const n = s.lead[bar][i];
     if (n !== '.') {
       const f = hz(degree(s.key + 12, parseInt(n, 16)));
+      const solo = SOLOS[this.track!];
       if (s.soft) this.chime(b, f, 1.1, 0.16, t, 4, 1.1);
-      else {
+      else if (solo) {
+        // Held until the next note, or nearly.
+        let held = 1;
+        while (i + held < 16 && s.lead[bar][i + held] === '.') held++;
+        this.solo(solo, f, Math.min(held, 6) * len, len, t);
+        this.chime(b, f, len * 2, 0.035, t, 2, 1);
+      } else {
         this.chime(b, f, len * 3.4, 0.17, t, 2, 1.3);
         this.tone(b, 'square', f, f, len * 1.8, 0.04, t);
       }
@@ -547,7 +711,10 @@ class Synth {
     }
     if (s.kick[i] === 'x') this.tone(b, 'sine', 150, 42, 0.14, 0.42, t);
     if (s.snare[i] === 'x') { this.hiss(b, 'highpass', 1500, 2400, 0.11, 0.15, t); this.tone(b, 'triangle', 240, 140, 0.07, 0.12, t); }
-    if (s.hat[i] === 'x') this.hiss(b, 'highpass', 7500, 9000, 0.035, 0.06, t);
+    if (s.hat[i] === 'x') {
+      if (s.tamb) this.drum('tamb', 1, t);
+      else this.hiss(b, 'highpass', 7500, 9000, 0.035, 0.06, t);
+    }
   }
 }
 

@@ -15,6 +15,7 @@ import { FOES, type Foe } from './foes';
 import { addGate, blocked, drawGates, follow, updateGates, type Gate, type March } from './moves';
 import { buzz } from './haptics';
 import type { Input } from './input';
+import { ladder, type Run } from './run';
 import { Scenery } from './scenery';
 import { FLOW, PINK, ROCKET, drawAura, drawGhostShip, drawHands, drawHeart, drawPiggy, drawRocket, drawSpirit } from './spirit';
 import { wear } from './wear';
@@ -1518,6 +1519,23 @@ export class World {
     const k = this.firepower * surge(this.player.over);
     return k ** (k > 1 ? TUNING.match.bosses : TUNING.match.mercy);
   }
+  /** The game as it stands, to come back to. */
+  snapshot(checkpoint: boolean): Run {
+    const { speed, spread, options, shield, charms, ghost } = this.player, { stage, loop, lives, score } = this;
+    return { stage, loop, checkpoint, lives: Math.max(1, lives), score, points: this.stagePoints, lost: this.shipsLost > 0, speed, spread, options, shield, charms: [...charms], ghost: ghost || !!this.spirit, charge: this.charge };
+  }
+  /** Picks up a game left earlier; `rejoin` finishes the job once its stage has begun. */
+  restore(run: Run) {
+    this.newGame(run.stage);
+    const { speed, spread, options, shield, charms, ghost } = run, { step, next } = ladder(run.score);
+    Object.assign(this.player, { speed, spread, options, shield, charms: [...charms], ghost, ghostIn: 0 });
+    Object.assign(this, { score: run.score, lives: run.lives, charge: run.charge, lifeStep: step, nextLife: next });
+  }
+  rejoin({ points, lost }: Run) {
+    this.scoreFrom = this.score - points;
+    this.shipsLost = +lost;
+    this.stars = TUNING.stars[this.stage].filter((n) => points >= n).length;
+  }
   beginStage(stage: number, loop: number) {
     this.stage = stage;
     this.loop = loop;
@@ -1596,6 +1614,10 @@ export class World {
     }
     if (kind === 'jaw') Object.assign(e, { vx: (x < W / 2 ? 1 : -1) * 105, vy: 62 });
     if (kind === 'hubcap') Object.assign(e, { b: clamp(x, 110, W - 110), a: x < W / 2 ? 1 : -1, cd: 99 });
+    if (kind === 'splat' || kind === 'flapjack' || kind === 'bauble') Object.assign(e, { b: clamp(x, 110, W - 110), a: x < W / 2 ? 0 : Math.PI, cd: 99 });
+    if (kind === 'burger') Object.assign(e, { b: clamp(x, 135, W - 135), cd: 2.2 });
+    if (kind === 'squeeze') e.cd = 1.9;
+    if (kind === 'cracker') Object.assign(e, { a: rand(330, 190) + this.safeTop, b: x, cd: 3.6 });
     if (kind === 'tire') Object.assign(e, { vx: (x < W / 2 ? 1 : -1) * 150, vy: 96 });
     if (kind === 'welder') Object.assign(e, { a: rand(290, 170) + this.safeTop, b: x, cd: 1.9 });
     if (kind === 'piston') e.cd = 1.3;
@@ -1616,10 +1638,14 @@ export class World {
     this.scenery.startle();
     e.b = y;
     if (kind === 'piggy') Object.assign(e, { a: rand(470, 390), cd: rand(2.6, 1.8) });
-    if (kind === 'gull' || kind === 'bat' || kind === 'gazette' || kind === 'board') e.cd = 99;
+    if (kind === 'gull' || kind === 'bat' || kind === 'gazette' || kind === 'board' || kind === 'blip' || kind === 'folio' || kind === 'plectrum') e.cd = 99;
     if (kind === 'apple') Object.assign(e, { vx: rand(515, 440), cd: rand(2.2, 1.5) });
     if (kind === 'snapper') Object.assign(e, { vx: rand(520, 440), cd: rand(1.9, 1.4) });
     if (kind === 'hydrant') e.cd = 1.9;
+    if (kind === 'mimic' || kind === 'amp') e.cd = rand(2.2, 1.7);
+    if (kind === 'inkwell') e.cd = rand(2, 1.4);
+    if (kind === 'cymbal') e.cd = 2.2;
+    if (kind === 'folio') e.a = 0;
     if (kind === 'avocado') e.cd = rand(2, 1.4);
     if (kind === 'chile') Object.assign(e, { vx: rand(520, 450), cd: rand(1.9, 1.3) });
     if (kind === 'jelly') e.cd = rand(2, 1.2);

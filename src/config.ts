@@ -87,7 +87,7 @@ export const TUNING = {
    * braces for `guard` seconds between them. Each round is `rise` faster. Past
    * `tires` times its length it starts to flag, so no fight turns into a slog.
    */
-  bout: { mini: [10, 0.4], boss: [32, 1.4], least: 0.6, tires: 1.25, spill: 0.12, slack: 0.05, guard: 1.3, rise: 0.05 },
+  bout: { mini: [10, 0.28], boss: [32, 0.95], least: 0.6, tires: 1.25, spill: 0.12, slack: 0.05, guard: 1.3, rise: 0.05 },
   /** Gates: width of the gap on the first stage, how much it narrows each stage, and its least. */
   gates: { width: 142, narrows: 5, least: 104 },
   /** Seconds between a wounded boss's special attacks; quicker in its last round. */
@@ -110,8 +110,8 @@ export const TUNING = {
   ghost: { reach: 70, waits: 1.6, grab: 62 },
   /** Points on each stage for one, two and three stars. */
   stars: [
-    [135, 225, 335], [95, 155, 235], [105, 175, 260], [130, 215, 320], [120, 200, 300], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
-    [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [225, 375, 560],
+    [135, 225, 335], [95, 155, 235], [105, 175, 260], [130, 215, 320], [120, 200, 300], [140, 235, 350], [100, 165, 250], [150, 250, 370], [140, 235, 350], [155, 260, 390],
+    [145, 245, 365], [225, 375, 560], [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [175, 290, 435], [190, 315, 470], [170, 280, 420], [225, 375, 560],
   ].map((s) => s.map((n) => n * 1000)),
   /** Points for finishing a stage: each ship still flying, and never losing one. */
   finish: { ship: 5000, noLoss: 25000 },
@@ -132,8 +132,8 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [230, 360, 390, 380, 430, 440, 250, 300, 650, 770, 770, 890, 1050, 1080],
-  midBoss: { hp: [67, 88, 34, 103, 122, 77, 113, 148, 161, 220, 228, 187, 252, 148], loopGrowth: 0.08, bonus: 10000, leavesAfter: 50 },
+  bossHp: [230, 360, 380, 370, 400, 420, 430, 250, 550, 610, 300, 920, 750, 750, 850, 1000, 1020, 1030, 1050, 1080],
+  midBoss: { hp: [67, 94, 31, 99, 113, 121, 73, 124, 141, 154, 144, 218, 215, 216, 185, 241, 237, 237, 236, 135], loopGrowth: 0.08, bonus: 10000, leavesAfter: 50 },
 
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },

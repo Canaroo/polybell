@@ -14,6 +14,7 @@ import { FLOW, drawHeart } from './spirit';
 import { Input } from './input';
 import { INTRO, drawIntro, endIntro, startIntro, stepIntro, stillOf } from './intro';
 import { place } from './moves';
+import { decode, encode, unpack, type Run } from './run';
 import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
@@ -46,6 +47,8 @@ let newBest = false;
 let rush = false, rushTime = 0;
 /** The current stage was started from its checkpoint. */
 let fromCheckpoint = false;
+/** ...with a clean score, so its stars are out of reach. */
+let partial = false;
 let scale = 1, left = 0, top = 0;
 /** Upper limit on canvas pixels per CSS pixel; lowered if the device struggles. */
 let quality = 3;
@@ -59,12 +62,14 @@ const world = new World({
   gameOver() {
     state = 'gameover';
     stateT = 0;
+    if (!rush) save.run = null;
     audio.music(null);
     audio.over();
     recordScore();
   },
   midDown() {
     if (state !== 'playing') return;
+    mark(true);
     world.banner('CHECKPOINT', 'RETRY FROM HERE', C.mint);
     audio.checkpoint();
   },
@@ -165,8 +170,77 @@ function goTitle() {
 }
 const titleMenu = () => {
   state = 'title';
-  ui.title({ start: () => depart(0), map: openMap, scenes: screening });
+  ui.title({ start: () => fresh(() => depart(0)), resume: save.run && { at: whereabouts(save.run), go: resume }, map: openMap, scenes: screening, code: () => codeMenu() });
 };
+// --- saving --------------------------------------------------------------------
+const whereabouts = (r: Run) => `${r.loop ? `LOOP+${r.loop}  ` : ''}STAGE ${r.stage + 1}${r.checkpoint ? ' CHECKPOINT' : ''}`;
+/** Remembers the game from here on. It happens by itself at the start of every stage and at every checkpoint. */
+function mark(checkpoint: boolean) {
+  if (rush) return;
+  save.run = world.snapshot(checkpoint);
+  persist();
+}
+/** On the way out: ships lost since the last mark stay lost. */
+function leave() {
+  if (rush || !save.run || (state !== 'playing' && state !== 'boss')) return;
+  save.run.lives = Math.max(1, Math.min(save.run.lives, world.lives));
+  persist();
+}
+function resume() {
+  const r = save.run;
+  if (!r) return titleMenu();
+  rush = false;
+  world.restore(r);
+  startStage(r.stage, r.loop, r.checkpoint, r);
+}
+/** A new game takes the place of a saved one, so ask first if there is anything to lose. */
+function fresh(go: () => void) {
+  const r = save.run;
+  if (!r || (!r.stage && !r.loop && !r.checkpoint)) return go();
+  state = 'title';
+  ui.ask({ title: 'START OVER?', lines: ['YOU HAVE A SAVED GAME:', whereabouts(r), 'A NEW GAME TAKES ITS PLACE'], yes: ['NEW GAME', go], no: ['KEEP IT', titleMenu] });
+}
+function codeMenu(problem = '') {
+  const any = save.unlocked > 1 || save.hi > 0 || save.run, code = any ? encode({ ...save, flow: save.flow === 2 }) : '';
+  ui.code({ code, link: `${location.origin}${location.pathname}#save=${code}`, problem, load: offer, back: titleMenu });
+}
+/** Says what is in a code before anything changes. */
+function offer(text: string) {
+  const p = decode(text);
+  if (!p) return codeMenu('THAT CODE DOESN\'T WORK. CHECK IT AGAIN');
+  const count = (n: number) => n.toString(2).replace(/0/g, '').length;
+  ui.ask({
+    title: 'LOAD THIS SAVE?',
+    rows: [
+      ['STAGES OPEN', `${p.unlocked} OF ${COURSE.length}`],
+      ['STARS', String(p.stars.reduce((a, b) => a + count(b), 0))],
+      ['CROUTON FOUND', String(count(p.cat))],
+      ['BEST SCORE', fmt(p.hi)],
+      ...(p.run ? [['SAVED GAME', whereabouts(p.run)] as [string, string]] : []),
+    ],
+    lines: ['WHAT YOU EARNED HERE IS KEPT', ...(p.run && save.run ? [`IT REPLACES YOUR GAME AT ${whereabouts(save.run)}`] : [])],
+    yes: ['LOAD', () => {
+      unpack(save, p);
+      persist();
+      audio.fanfare();
+      titleMenu();
+    }],
+    no: ['CANCEL', titleMenu],
+  });
+}
+/** Opened from a save link: offer what it carries, and take it out of the address so it isn't offered again. */
+function linked() {
+  const code = /[#&]save=([^&]+)/.exec(location.hash)?.[1];
+  if (!code) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (state !== 'title') {
+    leave();
+    goTitle();
+  }
+  offer(code);
+  return true;
+}
+addEventListener('hashchange', linked);
 /** Choosing a stage: the journey map, with the ship standing at the chosen stop. */
 const atlas = { at: 0, from: 0, pick: 0, since: 9, shut: 0 };
 function openMap() {
@@ -186,7 +260,7 @@ function stepMap(dt: number) {
   atlas.since += dt;
   const k = calm.matches ? 1 : clamp(atlas.since / Math.min(1, 0.3 + Math.abs(d) * 0.11), 0, 1);
   atlas.at = from + d * k * k * (3 - 2 * k);
-  if (atlas.shut && (atlas.shut += dt) > 0.5) newGame(pick);
+  if (atlas.shut && (atlas.shut += dt) > 0.5) fresh(() => newGame(pick));
 }
 /** Everything there is to watch. The opening is unlocked from the start. */
 const SCENES = [{ name: 'THE SHOE HEIST', place: 'MARFA, TEXAS', still: () => stillOf() }];
@@ -256,18 +330,21 @@ function travel(stage: number, loop: number) {
 }
 const arrive = () => startStage(next, nextLoop);
 const skip = () => state === 'travel' && stateT > 0.5 && (stateT = Math.max(stateT, TRIP - 0.5));
-function startStage(stage: number, loop: number, checkpoint = false) {
+function startStage(stage: number, loop: number, checkpoint = false, from?: Run) {
   state = 'playing';
   stateT = stageT = 0;
   heartHint = -1;
   paused = false;
   world.beginStage(stage, loop);
+  if (from) world.rejoin(from);
+  else mark(checkpoint);
   show = null;
   foe.met = null;
   world.quiet = false;
   runner = new StageRunner(stage, loop, rush, checkpoint);
   world.route(runner.flight.seconds, runner.flight.from);
   fromCheckpoint = checkpoint;
+  partial = checkpoint && !from;
   input.release();
   ui.close();
   audio.duck(false);
@@ -283,17 +360,19 @@ function showClear() {
   const had = save.stars[stage];
   save.stars[stage] |= (1 << won) - 1;
   if (stage < LAST) save.unlocked = Math.max(save.unlocked, stage + 2);
+  const last = stage === LAST;
+  // From here a saved game goes on to the next stage.
+  save.run = { ...world.snapshot(false), stage: last ? 0 : stage + 1, loop: last ? loop + 1 : loop, points: 0, lost: false };
   recordScore();
   audio.music(null);
   audio.fanfare();
-  const last = stage === LAST;
   const rows: [string, string][] = [['ENEMIES AND BOSSES', fmt(fought)], ['BELLS AND OVERDRIVE', fmt(world.bellPoints)], ['SHIPS LEFT', fmt(ships)]];
   if (clean) rows.push(['NO SHIPS LOST', fmt(clean)]);
   rows.push(['CROUTON', save.cat & (1 << stage) ? 'FOUND' : 'STILL HIDING']);
   ui.clear({
     title: last ? (loop ? `LOOP ${loop} CLEAR!` : 'YOU DID IT!') : 'STAGE CLEAR!',
     rows,
-    stars: { points, goals, had, checkpoint: fromCheckpoint },
+    stars: { points, goals, had, checkpoint: partial },
     next: last ? `START LOOP+${loop + 1}` : 'NEXT STAGE',
     go: () => travel(last ? 0 : stage + 1, last ? loop + 1 : loop),
   });
@@ -305,7 +384,14 @@ function togglePause() {
   audio.duck(paused);
   // Straight back into the fight: no card sliding across the bullets.
   if (!paused) return ui.close(true);
-  ui.pause({ resume: togglePause, quit: goTitle });
+  ui.pause({
+    resume: togglePause,
+    kept: save.run && !rush ? whereabouts(save.run) : '',
+    quit() {
+      leave();
+      goTitle();
+    },
+  });
 }
 function toggleMute() {
   const on = !(save.music || save.sfx);
@@ -317,6 +403,7 @@ function toggleMute() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    leave();
     if (inPlay()) togglePause();
     audio.suspend();
   } else audio.unlock();
@@ -910,7 +997,7 @@ function frame(now: number) {
 
 resize();
 goTitle();
-if (!save.intro) watch(() => newGame(0));
+if (!linked() && !save.intro) watch(() => newGame(0));
 requestAnimationFrame((now) => {
   last = now;
   frame(now);
@@ -937,5 +1024,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (import.meta.env.DEV) {
   // Lets a test drive the game without a human: see README.
-  Object.assign(window, { polybell: { reach, depart, world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
+  Object.assign(window, { polybell: { encode, decode, resume, reach, depart, world, input, save, audio, DEFS, step, render, startStage, newGame, watch, startRush, TUNING, rushTime: () => rushTime, state: () => state, runner: () => runner, pause: (v: boolean) => (paused = v) } });
 }

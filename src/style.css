@@ -776,3 +776,44 @@ canvas#game {
   border-radius: 50%;
   transform: rotate(14deg);
 }
+/* CONTINUE says where to. */
+#ui .btn.going {
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  padding-block: calc(13 * var(--u));
+}
+#ui .btn.going .line {
+  opacity: 0.8;
+}
+/* The save code, on its own ticket, and the place to type one. */
+.ticket {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: calc(16 * var(--u)) calc(22 * var(--u));
+  background: rgba(16, 7, 42, 0.6);
+  border: calc(2 * var(--u)) dashed rgba(255, 240, 216, 0.4);
+}
+.ticket .line {
+  --h: 21;
+}
+.entry {
+  align-items: stretch;
+}
+#ui .typed {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  width: calc(300 * var(--u));
+  min-height: 44px;
+  padding: 0 calc(14 * var(--u));
+  /* Any smaller and iPhones zoom the page in. */
+  font: 700 max(16px, calc(19 * var(--u))) ui-monospace, Menlo, Consolas, monospace;
+  color: var(--plum);
+  background: #fff0d8;
+  border: 0;
+  border-radius: calc(6 * var(--u));
+}
+#ui .typed:focus-visible {
+  outline: calc(4 * var(--u)) solid var(--mint);
+}

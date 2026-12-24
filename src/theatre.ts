@@ -96,6 +96,34 @@ const PANELS: Record<number, Panel> = {
     for (let x = w, n = 0; x > -10; x -= 48, n++) { const col = ['#4a3c98', '#5c4cb0', '#3f6a9c', '#7050b0'][(i * 3 + n * 2) % 4]; c.put(box(x - 47, 0, 47, h - 1, 2), col, x - 14, 0.5); if ((i * 5 + n * 3) % 7 === 0) c.dab([box(x - 34, 12, 20, 8), box(x - 38, 20, 28, 8), box(x - 34, 28, 6, 6), box(x - 20, 28, 6, 6)][0], P.mint), c.dab(box(x - 38, 20, 28, 8), P.mint), c.dab(box(x - 34, 28, 6, 6), P.mint), c.dab(box(x - 20, 28, 6, 6), P.mint); else if ((i + n) % 6 === 0) c.dab(disc(x - 24, 23, 8), P.lemon); }
   }),
   9: cloth(['#a83c64', '#8c2f5c'], P.brass, (c, i) => { if (i % 2) return; c.put(disc(-5, 9, 7, 5), P.lemon, undefined, 0.4); c.line(poly(1, 8, 1, -15, 11, -10), P.lemon, 3.4); }),
+  14: rows(44, (i) => [0, -22, 22, -22][i % 4], (c, w, i, h) => { // castle blocks
+    for (let x = w, n = 0; x > 0; x -= 44, n++) { c.put(box(x - 43, 0, 43, h - 1, 1), ['#6a78b8', '#5c6aa8', '#7886c4'][(i + n * 2) % 3], x - 9, 0.7); c.dab(box(x - 38, 5, 10, 10), '#ffffff', 0.3); c.dab(box(x - 12, h - 13, 7, 7), P.night, 0.25); }
+    if (i % 5 === 2) for (const x of [70, 180]) c.at(x, h / 2, 1, () => { for (const [a, b] of [[-3, -3], [-2, -3], [1, -3], [2, -3], [-3, -2], [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [-3, -1], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1]]) c.dab(box(a * 5, b * 5 + 4, 5.2, 5.2), P.pink); });
+  }),
+  15: (c, H) => { // two bare canvases, somebody already at work on them
+    c.put(box(-20, -20, EDGE + 14, H + 40), '#a87850', undefined, 1.4); c.put(box(-20, -20, EDGE - 6, H + 40), P.cream, undefined, 0.8);
+    const cols = [P.coral, P.sky, P.lemon, P.mint, P.violet];
+    for (let y = 40, i = 0; y < H + 60; y += 118, i++) { const col = cols[i % 5]; c.line(new Path2D(`M-20 ${y + 30}Q80 ${y - 44} 150 ${y + 8}T270 ${y - 14}`), col, 40, 0.9); c.line(new Path2D(`M-20 ${y + 22}Q80 ${y - 52} 150 ${y}T262 ${y - 20}`), '#ffffff', 4, 0.4); for (const [x, q, r] of [[210, 40, 13], [236, 60, 7], [60, 46, 9]]) c.dab(disc(x, y + q, r), cols[(i + 2) % 5], 0.9); }
+  },
+  16: rows(56, () => 0, (c, w, i, h) => { // the diner's chequered doors
+    for (let x = w, n = 0; x > 0; x -= 56, n++) c.put(box(x - 56, 0, 56, h, 0), (i + n) % 2 ? P.cream : '#4a9a9c', undefined, 0.2);
+    c.put(box(w - 12, 0, 18, h, 0), P.coral, w, 0.6); c.dab(box(w - 8, 0, 4, h), '#ffffff', 0.4);
+    if (i % 5 === 2) c.at(150, h / 2, 1, () => { c.put(disc(0, 0, 58), '#c8d4e4', undefined, 1); c.put(disc(0, 0, 49), '#a8dce8', undefined, 0.3); c.put(disc(0, 0, 32), P.cream, undefined, 0.3); c.put(disc(4, 0, 21, 18), '#ffffff', undefined, 0.5); c.put(disc(6, -2, 9), P.lemon, undefined, 0.3); });
+  }),
+  17: (c, H) => { // a great book shutting
+    c.put(box(-20, -20, EDGE + 22, H + 40, 8), '#7a4468', EDGE, 1.6); c.put(box(-20, 14, EDGE + 4, H - 28), P.brass, undefined, 0.5); c.put(box(-20, 22, EDGE - 4, H - 44), '#8a5078', undefined, 0.4);
+    for (let y = 130; y < H; y += 250) c.at(150, y, 1, () => { c.line(reg(4, 92), P.brass, 5); c.line(reg(4, 74), P.brass, 2.4); c.put(petals(8, 40), P.brass, undefined, 0.6); c.put(disc(0, 0, 15), P.cream, undefined, 0.4); });
+    for (const y of [40, H - 40]) c.put(poly(EDGE - 62, y - 20, EDGE + 2, y - 20, EDGE + 2, y + 44, EDGE - 18, y + 24), P.lemon, undefined, 0.7);
+  },
+  18: rows(104, (i) => [0, -10][i % 2], (c, w, i, h) => { // a wall of speakers
+    for (let x = w, n = 0; x > 0; x -= 104, n++) c.at(x - 52, h / 2, 1, () => { c.put(box(-51, -51, 102, 102, 6), ['#3c3468', '#463c78'][(i + n) % 2], undefined, 1); c.put(disc(0, 0, 40), '#241a48', undefined, 0.3); c.line(disc(0, 0, 38), [P.pink, P.sky, P.lemon][(i + n) % 3], 3.4); c.put(disc(0, 0, 24), '#5a4e94', undefined, 0.5); c.put(disc(0, 0, 11), P.grey, 2, 0.4); for (const a of [-44, 44]) for (const b of [-44, 44]) c.dab(disc(a, b, 3), P.cream, 0.8); });
+  }),
+  19: (c, H) => { // wrapping paper from every party of the year, tied with ribbon
+    c.put(box(-20, -20, EDGE + 22, H + 40), '#3f8a78', EDGE, 1.4);
+    for (let y = 30, i = 0; y < H + 40; y += 74, i++) for (let x = 24 + (i % 2) * 37, n = 0; x < EDGE - 50; x += 74, n++) c.at(x, y, 1, () => { const k = (i + n * 2) % 5; if (k === 0) c.put(reg(5, 15, 0, 0.5), P.lemon, undefined, 0.3); else if (k === 1) c.put(new Path2D('M0 14C-24-4-14-20 0-8C14-20 24-4 0 14Z'), P.pink, undefined, 0.3); else if (k === 2) { c.put(disc(0, 2, 15, 12), P.orange, undefined, 0.3); c.dab(box(-2, -15, 4, 6), P.cream); } else if (k === 3) c.put(disc(0, 0, 11, 15), P.sky, undefined, 0.3); else c.put(petals(6, 13), P.cream, undefined, 0.3); });
+    c.put(box(EDGE - 26, -20, 34, H + 40), P.coral, EDGE, 0.9); c.dab(box(EDGE - 19, -20, 6, H + 40), '#ffffff', 0.35);
+    for (const y of [H * 0.24, H * 0.76]) c.put(new Path2D(`M${EDGE} ${y}C${EDGE - 34} ${y - 62} ${EDGE - 104} ${y - 44} ${EDGE - 88} ${y}C${EDGE - 104} ${y + 44} ${EDGE - 34} ${y + 62} ${EDGE} ${y}Z`), P.coral, undefined, 1);
+  },
 };
 let kept = { key: '', img: null as HTMLCanvasElement | null };
 function panel(look: number, loop: number, H: number, k: number) {
@@ -133,6 +161,12 @@ const MOTES: Record<number, { n: number; rise: number; draw: Mote }> = {
   7: { n: 32, rise: -130, draw: (c, i) => { const r = 6 + (i % 3) * 4; for (let k = 0; k < 3; k++) c.at(0, 0, 1, () => c.line(poly(-r, 0, r, 0), '#ffffff', 3), k * 1.047); } },
   8: { n: 26, rise: 160, draw: (c, i) => c.put(box(-7, -7, 14, 14), [P.mint, P.pink, P.lemon, P.sky][i % 4], undefined, 0.4) },
   9: { n: 22, rise: 100, draw: (c, i) => { const col = i % 2 ? P.lemon : P.cream; c.put(disc(-5, 8, 7, 5), col, undefined, 0.4); c.line(poly(1, 7, 1, -14, 11, -9), col, 3.4); } },
+  14: { n: 26, rise: 170, draw: (c, i) => { c.put(box(-9, -9, 18, 18), [P.lemon, P.pink, P.mint][i % 3], undefined, 0.4); c.dab(box(-5, -5, 6, 6), '#ffffff', 0.6); } },
+  15: { n: 24, rise: -140, draw: (c, i) => { const col = [P.coral, P.sky, P.lemon, P.mint, P.violet][i % 5]; c.put(new Path2D('M0-18C5-8 13-3 12 6C11 14 5 17 0 17C-5 17-11 14-12 6C-13-3-5-8 0-18Z'), col, undefined, 0.4); c.dab(disc(-4, 7, 3), '#ffffff', 0.7); } },
+  16: { n: 13, rise: 110, draw: smoke('#eef2f4') },
+  17: { n: 22, rise: 130, draw: (c, i) => { c.put(poly(-13, -16, 13, -13, 11, 16, -14, 13), P.cream, undefined, 0.5); for (let y = -8; y < 10; y += 6) c.dab(box(-8, y, 13 + (i % 3) * 2, 2), P.plum, 0.5); } },
+  18: { n: 30, rise: -160, draw: (c, i) => (i % 3 ? c.put(box(-7, -4, 14, 8, 1), [P.lemon, P.sky, P.pink, P.mint][i % 4], undefined, 0.3) : c.put(reg(5, 13, 0, 0.5), P.lemon, 0, 0.5)) },
+  19: { n: 28, rise: -135, draw: (c, i) => { if (i % 4 === 0) c.put(new Path2D('M0 12C-20-3-12-17 0-7C12-17 20-3 0 12Z'), P.pink, undefined, 0.4); else if (i % 4 === 1) for (let k = 0; k < 3; k++) c.at(0, 0, 1, () => c.line(poly(-10, 0, 10, 0), '#ffffff', 3), k * 1.047); else if (i % 4 === 2) c.put(disc(0, 0, 8, 11), P.sky, undefined, 0.4); else c.put(new Path2D('M0-9C9-14 13 10 0 10C-13 10-9-14 0-9Z'), P.orange, undefined, 0.4); } },
 };
 /** The scenery and everything it stirs up. Drawn over the fight and under the score. */
 export function drawShow(g: G, s: Show, H: number, floor: number, side: boolean, k: number) {
@@ -150,7 +184,7 @@ export function drawShow(g: G, s: Show, H: number, floor: number, side: boolean,
     }
   }
   if (!s.full) return;
-  const { n, rise, draw } = MOTES[s.look], from = s.mini ? 0.3 : b.open - 0.35, base = side ? floor : H, billow = Math.abs(rise) < 125 && [10, 11, 12].includes(s.look);
+  const { n, rise, draw } = MOTES[s.look], from = s.mini ? 0.3 : b.open - 0.35, base = side ? floor : H, billow = Math.abs(rise) < 125 && [10, 11, 12, 16].includes(s.look);
   const c = new Cut(g, 0.001, Math.random, turning(s.look, s.loop));
   for (let i = 0; i < (s.mini ? n * 0.6 : n); i++) {
     const t = s.t - from - ((i * 7) % 11) * 0.05, life = 1.9 + (i % 5) * 0.14;
@@ -164,9 +198,9 @@ export function drawShow(g: G, s: Show, H: number, floor: number, side: boolean,
     draw(c, i, t);
     g.restore();
   }
-  if (s.look === 13 || s.look === 12) beams(g, s, b.open, H);
+  if (s.look === 13 || s.look === 12 || s.look === 18) beams(g, s, b.open, H);
 }
-/** Searchlights for Hollywood, headlamps for Detroit. */
+/** Searchlights for Hollywood and the festival, headlamps for Detroit. */
 function beams(g: G, s: Show, from: number, H: number) {
   const t = s.t - from + 0.2, a = clamp(Math.min(t * 3, (2.1 - t) * 1.6), 0, 1);
   if (a <= 0) return;
@@ -175,7 +209,7 @@ function beams(g: G, s: Show, from: number, H: number) {
   g.fillStyle = '#fff2c0';
   for (const m of [-1, 1]) {
     g.save();
-    if (s.look === 13) { g.translate(W / 2 + m * 230, H); g.rotate(m * (-0.32 + Math.sin(t * 2.6) * 0.3)); g.fill(poly(-12, 0, 12, 0, 88, -H * 1.1, -88, -H * 1.1)); }
+    if (s.look !== 12) { g.translate(W / 2 + m * 230, H); g.rotate(m * (-0.32 + Math.sin(t * 2.6) * 0.3)); g.fill(poly(-12, 0, 12, 0, 88, -H * 1.1, -88, -H * 1.1)); }
     else { g.translate(W / 2 + m * 34, 150); g.rotate(m * -0.09); g.fill(poly(-11, 0, 11, 0, 78, H, -78, H)); }
     g.restore();
   }

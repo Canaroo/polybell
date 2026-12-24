@@ -21,6 +21,8 @@ const CAP = half(8, 7), CONE = poly(-8, 1, 8, 1, 1, -17), STRAW = poly(-15, 2, 1
 const LEAF = new Path2D('M0 0C-3-9-12-10-14-5-11 0-5 1 0 0C3-10 12-12 14-7 11-1 5 1 0 0Z'), CREAM = new Path2D('M-10 2Q-12-3-6-3-6-8 0-7 6-8 6-3 12-3 10 2Z');
 const SNORKEL = new Path2D('M4 3L9-3V-14H13V1Z'), MUFF = new Path2D('M-14 9A14 14 0 0 1 14 9L11 9A11 11 0 0 0-11 9Z'), CROWN = poly(-9, 1, -10, -10, -5, -5, 0, -12, 5, -5, 10, -10, 9, 1);
 
+const BERET = new Path2D('M-12-1C-17-11 8-15 13-6C15-1 6 1 0 1C-6 1-11 1-12-1Z');
+
 /** One small hat per world, by the stage's `look`. Drawn with the top of the head at 0,0. */
 const HATS: Record<number, (g: G, t: number) => void> = {
   0(g, t) { // propeller cap
@@ -92,6 +94,31 @@ const HATS: Record<number, (g: G, t: number) => void> = {
   9(g) { // a stage crown
     neon(g, CROWN, C.lemon, 1.8);
     neon(g, reg(4, 2.6), C.magenta, 1);
+  },
+  14(g) { // a crown, four squares high
+    neon(g, poly(-10, 1, -10, -11, -6, -11, -6, -7, -2, -7, -2, -11, 2, -11, 2, -7, 6, -7, 6, -11, 10, -11, 10, 1), C.lemon, 1.8);
+    inner(g, poly(-2, -4, 2, -4, 2, -1, -2, -1), C.magenta, 1, 2);
+  },
+  15(g) { // beret
+    neon(g, BERET, C.magenta, 1.8);
+    inner(g, poly(-2, -9, 0, -13), C.magenta, 1, 2.6);
+  },
+  16(g) { // a short-order cook's paper cap
+    neon(g, poly(-11, 1, -9, -10, 0, -7, 9, -10, 11, 1), C.white, 1.8, '#d8e4f4');
+    inner(g, poly(-10, -2, 10, -2), C.coral, 1, 2.6);
+  },
+  17(g, t) { // mortarboard, tassel swinging
+    neon(g, half(8, 5), C.violet, 1.6);
+    neon(g, poly(-15, -7, 0, -13, 15, -7, 0, -1), C.violet, 1.8);
+    inner(g, poly(0, -7, 11, -5, 12 + Math.sin(t * 5) * 2, 4), C.lemon, 1, 1.8);
+  },
+  18(g) { // a mohawk with ambitions
+    neon(g, poly(-9, 2, -13, -8, -6, -6, -5, -16, 0, -8, 6, -17, 6, -6, 13, -9, 9, 2), C.cyan, 1.8);
+  },
+  19(g, t) { // half the holidays at once
+    for (const s of [-1, 1]) neon(g, ring(s * 5, -13, 3, 8), C.white, 1.4, '#f4d0e4');
+    neon(g, poly(-9, -2, 9, -2, 13, -9 + Math.sin(t * 4)), C.red, 1.8);
+    neon(g, poly(-11, -4, 11, -4, 11, 1, -11, 1), C.white, 1.6);
   },
 };
 /** Dresses an enemy for the world it is in. */

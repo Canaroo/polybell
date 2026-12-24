@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.10.0 --no-git-tag-version` before building.
+`npm version 1.11.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -87,22 +87,30 @@ copies every move and fires everything you fire, until you lose a ship. Then: po
 
 ## Stages
 
-Fourteen stages, some flown up the screen and some sideways, get harder as they go:
+Twenty stages, some flown up the screen and some sideways, get harder as they go:
 
-1. Pastel Playground
-2. El Paso, Texas (sideways)
-3. New York City (sideways)
-4. Detroit, Michigan
-5. Los Angeles (sideways)
-6. Toy Box Bay (sideways)
-7. Origami Skyway
-8. Moonlit Carnival (sideways)
-9. Neon Candy Factory
-10. Bathtub Reef (sideways)
-11. Clockwork Garden
-12. Frosting Peaks (sideways)
-13. Midnight Arcade
-14. The Grand Music Box (sideways)
+| | Stage | Direction | Tune carried by |
+| --- | --- | --- | --- |
+| 1 | Pastel Playground | Up | Recorder |
+| 2 | El Paso, Texas | Sideways | The city's own band |
+| 3 | New York City | Sideways | The city's own band |
+| 4 | Detroit, Michigan | Up | The city's own band |
+| 5 | Los Angeles | Sideways | The city's own band |
+| 6 | Blue Plate Diner | Up | Twangy guitar |
+| 7 | Toy Box Bay | Sideways | Kazoo |
+| 8 | Origami Skyway | Up | Koto |
+| 9 | Cartridge Kingdom | Sideways | 8-bit chip |
+| 10 | The Paintbox Gallery | Up | Clarinet |
+| 11 | Moonlit Carnival | Sideways | Steam organ |
+| 12 | Neon Candy Factory | Up | Blown bottles |
+| 13 | Bathtub Reef | Sideways | Steel pan |
+| 14 | Clockwork Garden | Up | Harpsichord |
+| 15 | Frosting Peaks | Sideways | Accordion |
+| 16 | Midnight Arcade | Up | Talk box |
+| 17 | Thunder Rock Festival | Sideways | Overdriven guitar |
+| 18 | Holiday Mash-Up | Up | Theremin and sleigh bells |
+| 19 | Storybook Library | Sideways | Oboe |
+| 20 | The Grand Music Box | Sideways | Harp |
 
 El Paso has a cast of its own: bats, tumbleweeds, hot chiles, roadrunners, armadillos and scorpions,
 then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their star.
@@ -110,10 +118,14 @@ then the Big Boot and Sheriff Rattler, below the Franklin Mountains and their st
 The other cities do too: New York has the Hot Dog Cart and the Pigeon King, Detroit the Robot Arm and the
 Muscle Car, and Los Angeles the Movie Camera and the Hollywood Diva.
 
+Six more places have three enemies each and two bosses of their own: the diner (Waffle Iron, Triple Decker), the cartridge
+(Cartridge Chomper, Pixel Dragon), the gallery (Palette, Masterpiece), the festival (Drum Kit, Headliner), the holidays
+(Count Pumpkinclaus, Merry Mash-Up) and the library (Bookworm, Big Bad Book).
+
 Every other stage has a mid-boss, a boss, and one new enemy that arrives alone, then
 returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
 Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the
-stage map. Boss Rush, also on the map, opens after stage 5, and finishing stage 14 starts a faster loop.
+stage map. Boss Rush, also on the map, opens after stage 5, and finishing stage 20 starts a faster loop.
 
 Each stage has three score targets, one star each, and the stage map remembers your best.
 Everything adds up: enemies, bells, overdrives, Flow States, ships left, and losing none.
@@ -145,6 +157,17 @@ faster the shots and the tougher the enemies. Lose a power and it eases off.
 You start with 3 ships and earn more by score. When you're hit you lose one power level, which
 floats out as a bell you can win back.
 
+## Saving
+
+The game saves itself at the start of every stage and at every checkpoint. **SAVE & QUIT** in the pause menu goes back to the
+title, where **CONTINUE** picks the game up from that point with the ships, powers and score you had there. Ships lost since then stay
+lost. Closing the app does the same. A game over ends the saved game, and Boss Rush runs aren't saved.
+
+**SAVE CODE** on the title screen moves everything to another device: send yourself the link, or type the code. It carries the stages
+you have opened, stars, Crouton sightings, records and the game in progress. Loading one never takes anything away: the better of the two is kept, and only a game in progress is replaced, after asking. Nothing is sent to
+a server; the code is the save. On an iPhone, the home-screen app keeps its saves apart from Safari's, so type or paste
+the code inside the app.
+
 ## Crouton
 
 A grey and white tabby lives in the background of every stage. Fly close and she looks up and meows, for a small bonus
@@ -165,6 +188,10 @@ and watched again from the Screening Room on the title screen.
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
 | `src/foes.ts` | The headline enemies |
 | `src/crouton.ts` | The cat: her coat, her poses, and her places in every stage |
+| `src/guests.ts`, `src/guestbosses.ts` | Enemies and bosses of the diner, cartridge, gallery, festival, holidays and library |
+| `src/newlands.ts`, `src/cartridge.ts`, `src/festival.ts`, `src/storybook.ts` | Their scenery |
+| `src/instruments.ts` | Which instrument carries each stage's tune, and how loud |
+| `src/run.ts` | A game in progress, and save codes |
 | `src/theatre.ts` | Boss entrances |
 | `src/regalia.ts` | The rosette behind each boss |
 | `src/damage.ts` | Wear and tear: what breaks on each boss, and how |
@@ -180,7 +207,7 @@ and watched again from the Screening Room on the title screen.
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |
 | `src/bosses.ts` | The boss life cycle, and the three top-down bosses |
 | `src/sidebosses.ts` | Bosses and mid-bosses of the sideways stages |
-| `src/latebosses.ts` | Bosses and mid-bosses of stages 7 to 11 |
+| `src/latebosses.ts` | Bosses and mid-bosses of the reef, garden, peaks, arcade and music box |
 | `src/roster.ts` | Which boss guards which stage |
 | `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
@@ -198,7 +225,7 @@ and watched again from the Screening Room on the title screen.
 | `src/input.ts` | Keyboard, touch and mouse |
 | `src/ui.ts`, `src/style.css` | Menus and touch buttons |
 | `src/draw.ts`, `src/font.ts` | Palettes, glow drawing, the vector font |
-| `src/storage.ts` | High score, unlocked stages, stars, settings |
+| `src/storage.ts` | High score, unlocked stages, stars, settings, the game in progress |
 | `sw.js`, `manifest.json` | PWA files; `vite.config.ts` fills in the precache list |
 
 ### Visual rules

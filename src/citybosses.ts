@@ -8,13 +8,13 @@ import { bow, bulbs, circle, fill, line, ring, shine, studs, within } from './tr
 
 /** The six who run New York, Detroit and Los Angeles. */
 const STEEL = '#a9c4dc', DOVE = '#9fb4e8', BUN = '#e8b068', TRUNK = '#c98a5c', FROND = '#7be08a';
-const oval = (x: number, y: number, rx: number, ry: number, turn = 0) => {
+export const oval = (x: number, y: number, rx: number, ry: number, turn = 0) => {
   const p = new Path2D();
   p.ellipse(x, y, rx, ry, turn, 0, TAU);
   return p;
 };
 /** One thick limb: dark edge, bright rim, softer middle. */
-function limb(g: G, p: Path2D, wide: number, col: string) {
+export function limb(g: G, p: Path2D, wide: number, col: string) {
   g.save();
   g.lineCap = g.lineJoin = 'round';
   for (const [c, lw] of [['#140c30', wide + 12], [mix(col, C.white, 0.3), wide + 2], [mix(col, C.ink, 0.15), wide - 5]] as const) {

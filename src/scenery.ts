@@ -1,7 +1,11 @@
 import { TUNING } from './config';
 import { turning } from './course';
 import { clamp, mix, poly, type G } from './draw';
-import { LANDS, SECTION, Plot, type Prop } from './lands';
+import { cartridge } from './cartridge';
+import { festival } from './festival';
+import { LANDS as HOMELANDS, SECTION, Plot, type Prop } from './lands';
+import { NEWLANDS } from './newlands';
+import { storybook } from './storybook';
 import { Crouton } from './crouton';
 import { Cut, puffs, seeded } from './paper';
 import { losangeles } from './losangeles';
@@ -9,7 +13,8 @@ import { newyork } from './newyork';
 import { paso } from './paso';
 import { SETS as THEATRES, TILE, type Live } from './sets';
 
-const SETS: typeof THEATRES = { ...THEATRES, 10: paso, 11: newyork, 13: losangeles };
+const SETS: typeof THEATRES = { ...THEATRES, 10: paso, 11: newyork, 13: losangeles, 14: cartridge, 17: storybook, 18: festival };
+const LANDS: typeof HOMELANDS = { ...HOMELANDS, ...NEWLANDS };
 const W = 600;
 const STRIP = 360;
 /** Spare width either side, so a shaken screen never shows an edge. */

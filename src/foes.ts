@@ -1,6 +1,7 @@
 import { C, TAU, THREAT, clamp, face, inner, lerp, mix, neon, poly, rand, reg, type G } from './draw';
 import type { Def, Enemy, World } from './entities';
 import { CITIZENS, type Citizen } from './citizens';
+import { GUESTS, type Guest } from './guests';
 import { LOCALS, type Local } from './locals';
 
 /**
@@ -13,7 +14,9 @@ export type Foe =
   // things the ones above throw or break into
   | 'jawlet' | 'torpedo' | 'snowball'
   // everyone in El Paso and the three cities after it: see locals.ts and citizens.ts
-  | Local | Citizen;
+  | Local | Citizen
+  // and in the six stages after those: see guests.ts
+  | Guest;
 
 
 const YOYO = { wait: 1.25, drop: 0.42, hang: 0.55, back: 0.7 }, YOYO_LOOP = YOYO.wait + YOYO.drop + YOYO.hang + YOYO.back;
@@ -43,6 +46,7 @@ function lane(g: G, x0: number, y0: number, x1: number, y1: number, t: number, a
 export const FOES: Record<Foe, Def> = {
   ...LOCALS,
   ...CITIZENS,
+  ...GUESTS,
   // Hangs from a string, lines up with you, then drops down it and climbs back.
   yoyo: {
     r: 21, hp: 5, score: 350, color: C.coral,

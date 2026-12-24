@@ -38,6 +38,12 @@ const BITS = {
   key: ((c, i) => { c.put(box(-9, -9, 18, 18, 4), [sky, coral, mint, lemon][i % 4], undefined, 0.6); c.dab([poly(0, -5, 5, 4, -5, 4), disc(0, 0, 4.5), box(-4, -4, 8, 8), poly(-5, 0, 0, -5, 5, 0, 0, 5)][i % 4], cream); }) as Bit,
   note: ((c, i) => { const col = [cream, lemon][i % 2]; c.put(disc(-6, 9, 6.5, 5), col, undefined, 0.5); c.line(path('M0 8V-14Q12-12 10-1'), col, 3.6); }) as Bit,
   honey: ((c, i) => { c.put(reg(6, 15), i % 2 ? lemon : orange, 0, 0.6); c.line(reg(6, 9), cream, 2, 0.7); }) as Bit,
+  coin: ((c, i) => { if (i % 2) { for (const [x, y] of [[-12, -8], [-4, -8], [4, -8], [-12, 0], [-4, 0], [4, 0], [-4, 8]]) c.put(box(x, y, 8, 8), pink, undefined, 0.2); return; } c.put(poly(-6, -14, 6, -14, 6, -10, 11, -10, 11, 10, 6, 10, 6, 14, -6, 14, -6, 10, -11, 10, -11, -10, -6, -10), lemon, undefined, 0.6); c.dab(box(-2.5, -8, 5, 16), brass); }) as Bit,
+  brush: ((c, i) => { const col = [coral, sky, lemon, mint][i % 4]; c.put(box(-3, -2, 6, 22, 2), brown, 0, 0.5); c.dab(box(-4.5, -6, 9, 6), grey); c.put(path('M-6-6C-10-16-2-18 1-28C8-18 9-14 6-6Z'), col, undefined, 0.5); }) as Bit,
+  cutlery: ((c, i) => { if (i % 2) { c.put(box(-2.5, -6, 5, 24, 2), cream, 0, 0.5); c.put(path('M-8-26V-12Q-8-5 0-5Q8-5 8-12V-26H5V-13H1.500V-26H-1.500V-13H-5V-26Z'), cream, undefined, 0.4); return; } c.put(box(-3, -2, 6, 20, 2), coral, 0, 0.5); c.put(path('M-3-2V-26Q8-20 5-2Z'), cream, undefined, 0.4); }) as Bit,
+  book: ((c, i) => { const col = [coral, mint, sky, lemon][i % 4]; c.put(path('M0 8Q-10 1-20 5V-13Q-10-17 0-9Q10-17 20-13V5Q10 1 0 8Z'), col, undefined, 0.6); c.dab(path('M-1 4Q-9-2-17 1V-11Q-9-14-1-7ZM1 4Q9-2 17 1V-11Q9-14 1-7Z'), cream); }) as Bit,
+  bolt: ((c, i) => c.put(poly(4, -24, -12, 2, -2, 2, -7, 20, 12, -6, 2, -6, 10, -24), i % 2 ? lemon : sky, undefined, 0.6)) as Bit,
+  party: ((c, i) => { const k = i % 4; if (k === 0) return ball(12, coral)(c, 0); if (k === 1) { c.put(path('M0-10C15-17 19 13 0 13C-19 13-15-17 0-10Z'), orange, undefined, 0.5); c.dab(box(-2, -17, 4, 7), leaf); return; } if (k === 2) { c.put(disc(0, 0, 10, 14), sky, 0, 0.5); c.line(path('M-9 0L-4-4L0 0L4-4L9 0'), lemon, 2.6); return; } c.put(path('M0 15C-26-4-15-22 0-9C15-22 26-4 0 15Z'), pink, 0, 0.5); }) as Bit,
   scallop: ((c, i) => c.put(disc(0, 0, 12), i % 2 ? cream : coral, undefined, 0.5)) as Bit,
 };
 /** `a` and `b` fold turn about through the fan; `c` is its middle; `edge` is how its rim is cut. */
@@ -71,6 +77,18 @@ const MEDALS: Record<string, Medal> = {
   'THE CLAW MACHINE': { a: pink, b: sky, c: plum, edge: 'cog', bits: BITS.key, n: 14 },
   'THE NUTCRACKER': { a: coral, b: brass, c: violet, edge: 'points', bits: BITS.scallop, n: 12 },
   'THE GRAND MUSIC BOX': { a: violet, b: coral, c: brass, edge: 'round', bits: BITS.note, n: 13 },
+  'THE CARTRIDGE CHOMPER': { a: sky, b: plum, c: lemon, edge: 'cog', bits: BITS.coin, n: 8 },
+  'THE PIXEL DRAGON': { a: plum, b: coral, c: violet, edge: 'cog', bits: BITS.coin, n: 14 },
+  'THE PALETTE': { a: cream, b: sky, c: violet, edge: 'round', bits: BITS.brush, n: 8 },
+  'THE MASTERPIECE': { a: plum, b: brass, c: pine, edge: 'round', bits: BITS.brush, n: 13 },
+  'THE WAFFLE IRON': { a: coral, b: cream, c: brown, edge: 'round', bits: BITS.cutlery, n: 8 },
+  'THE TRIPLE DECKER': { a: sky, b: cream, c: coral, edge: 'round', bits: BITS.cutlery, n: 14 },
+  'THE BOOKWORM': { a: brown, b: brass, c: plum, edge: 'points', bits: BITS.book, n: 8 },
+  'THE BIG BAD BOOK': { a: plum, b: brass, c: pine, edge: 'points', bits: BITS.book, n: 13, y: -24 },
+  'THE DRUM KIT': { a: violet, b: orange, c: plum, edge: 'flame', bits: BITS.bolt, n: 8 },
+  'THE HEADLINER': { a: orange, b: violet, c: night, edge: 'flame', bits: BITS.bolt, n: 14, y: -26 },
+  'COUNT PUMPKINCLAUS': { a: pine, b: cream, c: plum, edge: 'points', bits: BITS.party, n: 8 },
+  'THE MERRY MASH-UP': { a: coral, b: cream, c: violet, edge: 'points', bits: BITS.party, n: 16 },
 };
 const EDGE: Record<Medal['edge'], (r: number, i: number, n: number) => Path2D> = {
   points: (r, i, n) => fold(r, i, n, 0.86), round: (r, i, n) => { const p = fold(r, i, n, 0.94), a = ((i + 0.5) / n) * TAU; p.addPath(disc(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, (r * Math.PI) / n * 0.93)); return p; },

@@ -167,6 +167,45 @@ const SHAPES: Record<number, [Shape[], Shape[]?]> = {
     (d) => { const m = 24 * sin(d / 105), w = 8 + min(34, d * 0.24), t = min(13, 4 + d * 0.05) * teeth(d, 17); return [max(-62, m - w - t), min(62, m + w * 0.9 + t)]; },
     (d) => { const m = -20 * sin(d / 88), w = 8 + 30 * sin(min(1, d / 210) * PI) ** 0.7 + (d > 120 ? min(38, (d - 120) * 0.24) : 0), t = 10 * teeth(d, 15); return [max(-62, m - w - t), min(62, m + w + t)]; },
   ]],
+  // Cartridge Kingdom: a castle keep, square by square; a pixel oak. Above: blocks breaking away; a lamp on a chain.
+  14: [[
+    even((d) => d < 16 ? 16 : d < 32 ? 24 : d < 96 ? 16 : d < 112 ? 32 : d < 128 ? 40 : d < 256 ? 32 : d < 272 ? 48 : d < 288 ? 56 : 48),
+    (d) => { const k = [16, 32, 48, 56, 56, 48, 40, 24][floor(d / 16)] ?? (d < 260 ? 10 : 16 + 8 * min(4, floor((d - 260) / 48))); return [-k, k - (d < 128 && floor(d / 16) % 2 ? 8 : 0)]; },
+  ], [
+    (d) => { const i = floor(d / 16), q = (s: number) => 8 * floor(1.4 + min(4, i * 0.26) + chance(i, s) * 2.4); return [-q(3), q(8)]; },
+    even((d) => d < 16 ? 16 : d < 64 ? 24 : d < 80 ? 32 : d < 240 ? (floor(d / 16) % 2 ? 14 : 9) : 48),
+  ]],
+  // The Paintbox Gallery: a pencil, freshly sharpened; a loaded brush in its jar.
+  15: [[
+    even((d) => d < 78 ? 5 + d * 0.27 : 28 + (floor(d / 210) % 2 ? 5 : 0)),
+    even((d) => d < 82 ? max(6, 25 * sin(min(1, d / 104) * PI) ** 0.75) : d < 128 ? 17 : d < 262 ? 11 : d < 284 ? 52 : 46),
+  ]],
+  // The Blue Plate Diner: a skewer, straight off the grill; cups and saucers, stacked with more hope than sense.
+  16: [[
+    even((d) => d < 34 ? 5 + d * 0.05 : (() => { const i = floor((d - 34) / 52), k = ((d - 34) % 52) / 46; return k < 1 ? max(8, (i % 3 === 1 ? 31 : 41) * sqrt(sqrt(sin(k * PI)))) : 7; })()),
+    (d) => { const i = floor(d / 58), k = d % 58, o = (chance(i, 4) - 0.5) * 18 * min(1, i); return k < 42 ? [o - 32 + k * 0.24, o + 32 - k * 0.24 + (k > 8 && k < 32 ? 12 : 0)] : [o - 50, o + 50]; },
+  ]],
+  // The Storybook Library: books in a teetering pile; a candle in its stick. Above: spilled ink; a reading lamp.
+  17: [[
+    (d) => { const i = floor(d / 34), o = (chance(i, 2) - 0.5) * 30 * min(1, i), w = 27 + chance(i, 5) * 13 + min(10, i * 1.6); return [max(-62, o - w), min(62, o + w)]; },
+    even((d) => d < 40 ? max(6, 15 * sin((d / 46) * PI) ** 0.8) : d < 190 ? 15 + 4 * abs(sin(d / 30)) : d < 206 ? 38 : d < 236 ? 13 : d < 262 ? 23 : d < 330 ? 12 : 48),
+  ], [
+    (d) => [-9 - min(42, d * 0.17) - 7 * abs(sin(d / 34 + 0.5)), 9 + min(38, d * 0.13) + 8 * abs(sin(d / 27))],
+    even((d) => d < 14 ? 11 : d < 74 ? 50 - (d - 14) * 0.52 : d < 92 ? 13 : d < 250 ? 7 + 3 * (floor(d / 13) % 2) : 50),
+  ]],
+  // Thunder Rock Festival: a microphone on its stand; speakers stacked to the sky. Above: a guitar by its strap; a lighting rig.
+  18: [[
+    even((d) => d < 52 ? max(10, round(d, 26)) : d < 66 ? 20 : d < 116 ? 15 - (d - 66) * 0.08 : d < 250 ? 8 : d < 268 ? 30 : 50),
+    (d) => { const i = floor(d / 72), o = (chance(i, 7) - 0.5) * 14 * min(1, i), w = 31 + min(20, i * 6); return [o - w, o + w]; },
+  ], [
+    even((d) => d < 40 ? 19 - abs(d - 18) * 0.2 : d < 186 ? 11 : d < 300 ? 11 + 38 * sin(((d - 186) / 114) * PI) ** 0.5 : d < 410 ? 26 + 34 * sin(((d - 300) / 110) * PI) ** 0.6 : 12),
+    even((d) => d < 12 ? 22 : d < 58 ? 28 : d < 74 ? 10 : d < 150 ? 34 : 34 + min(18, floor((d - 150) / 60) * 6)),
+  ]],
+  // The Holiday Mash-Up: a year of parties, one on top of another; presents.
+  19: [[
+    even((d) => d < 56 ? max(8, round(d, 28)) : d < 126 ? max(16, 27 * sqrt(sin(((d - 56) / 72) * PI)) + 3) : d < 194 ? max(18, 45 * sqrt(sin(((d - 126) / 70) * PI))) : d < 276 ? max(18, 40 * sqrt(sin(((d - 194) / 84) * PI))) : 54),
+    (d) => { if (d < 22) return [-22, 22]; const i = floor((d - 22) / 64), k = (d - 22) % 64, o = (chance(i, 3) - 0.5) * 20 * min(1, i), w = 28 + min(18, i * 5) + (k < 15 ? 5 : 0); return [o - w, o + w]; },
+  ]],
 };
 interface Cutting { lo: Float32Array; hi: Float32Array; whole: Path2D; cap: Path2D }
 const cuttings = new Map<string, Cutting>();
@@ -299,6 +338,56 @@ const WALLS: Record<number, Paint> = {
     trunk(c, at, 50);
     if (v) { const [a, b] = at(212); fronds(c, (a + b) / 2, 128, 0.72, 0.7); }
     fronds(c, 0, 0, 1);
+  },
+  14(c, { v, hung }) {
+    const bricks = (cols: string[], from = 0) => down(16, from, (y, i) => { for (let x = -88 + (i % 2) * 16; x < 88; x += 32) { c.put(box(x, y, 31, 15, 0), cols[(i * 3 + floor(x / 32) + 9) % cols.length], undefined, 0.3); c.dab(box(x + 3, y + 3, 6, 4), '#ffffff', 0.3); } });
+    if (hung && v) {
+      sheet(c, '#5a6288'); down(32, 80, (y) => { c.dab(box(-14, y + 16, 28, 16), '#8c94b8'); c.dab(box(-6, y + 20, 12, 8), P.night, 0.7); }); bricks(['#6a78b8', '#7886c4'], 240);
+      c.put(box(-40, 0, 80, 80, 0), P.brass, undefined, 0); c.put(box(-16, 14, 32, 48, 0), '#fff0b0', undefined, 0.3); c.glow(0, 38, 60, '#ffd880', 0.7); for (const y of [16, 60]) c.dab(box(-40, y, 80, 6), P.night, 0.45); return;
+    }
+    if (hung) { bricks(['#8a78c8', '#7866b4', '#9a88d4']); down(16, 0, (y, i) => { if (i % 3 === 1) c.dab(box(-8 + (i % 5) * 8 - 16, y + 4, 8, 8), P.mint, 0.9); }); return; }
+    if (v) { sheet(c, '#8a5a4c'); down(24, 128, (y, i) => c.dab(box(i % 2 ? -10 : 2, y, 6, 14), P.night, 0.25)); c.put(box(-88, -20, 176, 148, 0), '#4fa070', undefined, 0); for (let y = 0, i = 0; y < 128; y += 16) for (let x = -64; x < 64; x += 16, i++) { const k = (i * 7 + y) % 5; c.dab(box(x, y, 16, 16), ['#5fb07c', '#4fa070', '#78c48c', '#3f8f64', '#5fb07c'][k]); if (k === 2) c.dab(box(x + 4, y + 4, 8, 8), P.coral); } return; }
+    bricks(['#8c9cd0', '#7a8ac0', '#9cacdc']);
+    for (const [y, h] of [[48, 28], [150, 40], [320, 40], [460, 40]]) { c.dab(box(-8, y, 16, h), '#241a50'); c.dab(box(-4, y - 8, 8, 8), '#241a50'); c.dab(box(-4, y + 4, 8, h - 10), P.lemon, 0.9); } for (const y of [112, 272]) c.dab(box(-90, y, 180, 8), '#ffffff', 0.3);
+  },
+  15(c, { v }) {
+    if (v) {
+      sheet(c, '#d8a070'); c.put(box(-60, -20, 120, 102), P.coral, undefined, 0); for (const x of [-15, -6, 4, 13]) c.line(new Path2D(`M${x * 0.2} 2Q${x * 1.5} 40 ${x} 86`), '#ffffff', 2.6, 0.35); c.dab(new Path2D('M-30 -10H30V22Q12 40 0 26Q-12 14-30 30Z'), P.lemon, 0.9);
+      c.put(box(-60, 82, 120, 46), '#b8c4d8', undefined, 0.5); for (const y of [92, 114]) c.line(poly(-30, y, 30, y), P.night, 2.4, 0.4); c.line(poly(-4, 130, -4, 262), '#ffffff', 4, 0.4);
+      c.put(box(-70, 262, 140, LONG), '#9cc8dc', undefined, 0.8); c.put(box(-70, 262, 140, 22, 3), '#d8ecf4', undefined, 0.5); c.dab(box(-70, 330, 140, LONG), P.sky, 0.75); c.dab(box(-34, 296, 8, 700, 4), '#ffffff', 0.5); down(90, 370, (y, i) => c.dab(disc(i % 2 ? 14 : -8, y, 22, 13), [P.coral, P.lemon, P.violet][i % 3], 0.45)); return;
+    }
+    sheet(c, P.lemon); for (const [x, w, a] of [[-30, 14, 0.18], [12, 24, 0.13]] as const) c.dab(box(x, 60, w, LONG), P.night, a); c.dab(box(-10, 78, 7, LONG), '#ffffff', 0.5);
+    c.put(new Path2D('M-60-20H60V80Q46 66 34 80Q18 64 0 80Q-18 64-34 80Q-46 66-60 80Z'), '#f0cc9c', undefined, 0.6); c.dab(poly(-20, -20, 20, -20, 12, 24, -12, 24), P.violet); for (let k = 0; k < 6; k++) c.line(poly(-20 + k * 8, 72, -5 + k * 2.4, 34), '#c89868', 1.6, 0.6);
+    down(420, 210, (y) => { c.put(box(-70, y, 140, 210), P.coral, undefined, 0.6); c.dab(box(-16, y, 8, 210), '#ffffff', 0.45); for (const q of [0, 188]) c.put(box(-70, y + q, 140, 22), P.brass, undefined, 0.4); });
+  },
+  16(c, { v }, at) {
+    if (v) {
+      sheet(c, P.cream); down(58, 0, (y, i) => { const col = [P.coral, '#4a9a9c', P.lemon, P.sky][i % 4], [a, b] = at(y + 50), m = (a + b) / 2; c.put(box(-90, y, 180, 58), col, undefined, 0.5); c.dab(box(-90, y + 15, 180, 13), '#fff4e0'); c.dab(poly(m - 24, y + 6, m - 17, y + 6, m - 13, y + 42, m - 20, y + 42), '#ffffff', 0.4); c.dab(box(-90, y - 1, 180, 6), '#6a4030', 0.75); c.dab(disc(m + 34, y + 20, 5, 8), P.night, 0.7); c.put(box(-90, y + 42, 180, 16), '#dfe8f0', undefined, 0.5); c.line(poly(-90, y + 50, 90, y + 50), col, 3.4); }); return;
+    }
+    sheet(c, '#c8ccd8'); c.line(poly(-1, 0, -1, 34), '#ffffff', 3);
+    down(52, 34, (y, i) => { const k = i % 3, col = ['#b86a48', P.lemon, '#5fa860'][k]; c.put(box(-70, y, 140, 47, 8), col, 4, 0.5); if (!k) for (const q of [11, 23, 35]) c.line(poly(-44, y + q + 6, 44, y + q - 6), '#5a2c28', 4.4, 0.75); else if (k === 1) for (const x of [-16, 0, 16]) c.line(new Path2D(`M${x} ${y + 4}Q${x + 8} ${y + 24} ${x} ${y + 44}`), '#c8902c', 3, 0.6); else { c.dab(disc(-15, y + 15, 9, 6), '#ffffff', 0.45); c.line(new Path2D(`M8 ${y + 3}Q24 ${y + 24} 8 ${y + 44}`), '#3f7a4a', 3, 0.7); } });
+  },
+  17(c, { v, hung }, at) {
+    if (hung && v) { sheet(c, P.brass); c.put(box(-70, 10, 140, 66), '#3f8a68', undefined, 0); c.dab(poly(-36, 12, -14, 12, -8, 76, -20, 76), '#ffffff', 0.3); c.put(box(-70, 8, 140, 9), P.brass, undefined, 0.4); c.glow(0, 6, 58, '#ffe0a0', 0.75); c.dab(box(-12, -6, 24, 15), '#fff4cc'); down(26, 98, (y) => c.dab(disc(0, y, 4, 7), P.night, 0.55)); c.put(box(-70, 250, 140, LONG), '#7a4a38', undefined, 0.8); down(60, 268, (y) => c.dab(box(-50, y, 100, 5), P.night, 0.25)); return; }
+    if (hung) { sheet(c, '#3a4aa0'); down(34, 20, (y, i) => { const [a, b] = at(y), m = (a + b) / 2; c.line(new Path2D(`M${a + 7} ${y - 12}Q${a + 13} ${y + 8} ${a + 8} ${y + 26}`), '#a8b8f8', 4, 0.75); if (i % 2) { c.dab(disc(m + 8, y, 6), '#5a6ccc'); c.dab(disc(m + 6, y - 2, 2), '#ffffff', 0.8); } }); return; }
+    if (v) { sheet(c, P.brass); c.put(box(-60, -20, 120, 60), '#7a4a38', undefined, 0); c.put(new Path2D('M0-6C18 16 16 40 0 42C-16 40-18 16 0-6Z'), P.orange, undefined, 0); c.dab(new Path2D('M0 10C9 24 8 38 0 39C-8 38-9 24 0 10Z'), P.lemon); c.glow(0, 22, 62, '#ffc060', 0.7); c.put(box(-60, 40, 120, 150), P.cream, undefined, 0.4); for (const [x, h] of [[-13, 60], [2, 96], [13, 44]]) c.put(box(x - 4, 36, 8, h, 4), '#ffffff', undefined, 0.5); for (const y of [190, 236]) c.dab(box(-60, y, 120, 5), '#ffffff', 0.5); down(56, 350, (y) => c.dab(box(-60, y, 120, 5), P.night, 0.28)); return; }
+    down(34, 0, (y, i) => { const [a, b] = at(y + 12), col = ['#c0605c', '#4f8a90', '#d8a04c', '#7a5a9c', '#5f8f5c'][i % 5]; c.put(box(-90, y, 180, 34), col, undefined, 0.7); if (i % 3 === 2) { c.put(box(a - 6, y + 5, b - a - 6, 24, 2), '#f8ecd0', undefined, 0.3); for (const q of [11, 17, 23]) c.dab(box(a, y + q, b - a - 14, 1.6), '#a88a68', 0.6); } else { for (const x of [a + 10, b - 14]) c.dab(box(x, y, 5, 34), P.brass, 0.95); c.dab(box((a + b) / 2 - 12, y + 12, 24, 9, 2), P.cream, 0.85); } });
+  },
+  18(c, { v, hung }, at) {
+    if (hung && v) { sheet(c, '#8c94b8'); c.put(box(-60, 0, 120, 58, 6), '#3c3468', undefined, 0.6); c.dab(box(-22, -6, 44, 16), '#fff4c0'); c.glow(0, 2, 62, '#ff9ad8', 0.8); for (const y of [24, 34, 44]) c.dab(box(-28, y, 56, 4), '#7a70b0'); c.put(box(-60, 74, 120, LONG), '#5a5488', undefined, 0.5); down(60, 78, (y) => { const [a, b] = at(y + 30); for (const [p, q] of [[a + 5, b - 5], [b - 5, a + 5]]) c.line(poly(p, y, q, y + 60), '#d8dcf0', 5); c.dab(box(-60, y - 3, 120, 6), '#d8dcf0'); for (const x of [a + 5, b - 5]) c.line(poly(x, y, x, y + 60), '#f0f2fc', 6); }); return; }
+    if (hung) { sheet(c, '#7a4a3c'); c.put(box(-40, -20, 80, 62), P.lemon, undefined, 0); for (const y of [10, 26]) for (const x of [-13, 13]) c.put(disc(x, y, 4), P.cream, undefined, 0.3); down(14, 48, (y) => { if (y < 186) c.dab(box(-14, y, 28, 2.6), P.cream, 0.8); }); c.put(box(-80, 186, 160, 226), P.sky, undefined, 0.4); c.dab(new Path2D('M-30 200Q-60 260-20 300Q-70 350-20 412H-90V190Z'), '#ffffff', 0.35); c.put(box(-15, 250, 30, 12, 2), P.night, undefined, 0.3); c.put(box(-15, 330, 30, 12, 2), P.night, undefined, 0.3); for (const x of [-5, 0, 5]) c.line(poly(x, 20, x, 370), '#ffffff', 1.4, 0.9); c.put(box(-18, 366, 36, 9, 2), P.cream, undefined, 0.3); c.dab(box(-14, 412, 28, LONG), P.coral); down(24, 420, (y) => c.dab(poly(-14, y + 10, 0, y, 14, y + 10, 0, y + 20), P.lemon)); return; }
+    if (v) { down(72, 0, (y, i) => { const [a, b] = at(y + 30), m = (a + b) / 2, r = min(29, (b - a) / 2 - 6); c.put(box(-90, y, 180, 72), ['#4a3f80', '#3c3468'][i % 2], undefined, 0.8); c.put(disc(m, y + 37, r), '#1e1640', undefined, 0.3); c.line(disc(m, y + 37, r - 1.5), [P.pink, P.sky, P.lemon][i % 3], 3); c.put(disc(m, y + 37, r * 0.55), '#6a5ea8', undefined, 0.4); c.put(disc(m, y + 37, r * 0.24), P.cream, undefined, 0.2); for (const x of [a + 7, b - 7]) for (const q of [8, 65]) c.dab(disc(x, y + q, 2.6), P.cream); }); return; }
+    sheet(c, '#9ca4c4'); c.put(box(-60, -20, 120, 72), '#c8d0e4', undefined, 0); for (let y = 0; y < 54; y += 9) for (let x = -32 + (y % 2) * 4; x < 34; x += 9) c.dab(box(x, y, 6.4, 6.4, 1), '#5a5488', 0.8); c.put(box(-60, 52, 120, 14), P.lemon, undefined, 0.5); c.put(box(-60, 66, 120, 50), '#3c3468', undefined, 0.4); c.dab(box(-5, 80, 9, 15, 2), P.coral); c.line(poly(-3, 118, -3, 250), '#ffffff', 3, 0.6); c.put(box(-60, 250, 120, 18, 4), '#3c3468', undefined, 0.6);
+    down(84, 268, (y, i) => { c.put(box(-70, y, 140, 84), i % 2 ? '#5a4a90' : '#6a58a4', undefined, 0.8); c.line(box(-42, y + 9, 84, 66, 3), '#c8d0e4', 3, 0.7); c.at(0, y + 42, 1, () => c.dab(poly(4, -24, -14, 4, -2, 4, -6, 24, 14, -6, 2, -6, 9, -24), P.lemon)); });
+  },
+  19(c, { v }, at) {
+    if (v) { down(64, 22, (y, i) => { const [a, b] = at(y + 30), m = (a + b) / 2, k = i % 4, col = ['#4f9c84', '#c0587c', '#5f7cc0', '#d8904c'][k], tie = [P.coral, P.lemon, P.cream, P.violet][k]; c.put(box(-90, y, 180, 64), col, undefined, 0.8); if (k % 2) for (let n = 0; n < 9; n++) c.dab(disc(m - 44 + (n * 31) % 90, y + 20 + (n * 17) % 40, 4), '#ffffff', 0.5); else for (let x = -80; x < 80; x += 18) c.dab(poly(x, y + 15, x + 6, y + 15, x + 6, y + 64, x, y + 64), '#ffffff', 0.25); c.put(box(-90, y, 180, 15), mix(col, '#ffffff', 0.25), undefined, 0.4); c.put(box(m - 7, y, 14, 64), tie, undefined, 0.4); }); c.put(box(-60, -20, 120, 42), P.coral, undefined, 0); for (const s of [-1, 1]) c.dab(disc(s * 11, 11, 6, 5), '#8a2f44'); c.put(disc(0, 14, 5), P.lemon, undefined, 0.3); return; }
+    // A bauble, an egg, a pumpkin and a heart-shaped box, on a cake.
+    sheet(c, '#c0487c'); c.put(box(-90, -20, 180, 76), '#5f8ad0', undefined, 0); c.dab(box(-40, 22, 80, 10), '#ffffff', 0.85); c.dab(disc(-10, 12, 6), '#ffffff', 0.6); for (const x of [-18, -6, 6, 18]) c.dab(disc(x, 40, 3), P.lemon);
+    c.put(box(-90, 56, 180, 70), P.lemon, undefined, 0.6); for (const [y, col] of [[72, P.pink], [98, P.mint]] as const) { const p = new Path2D(); for (let x = -40; x <= 40; x += 8) p.lineTo(x, y + ((x / 8) % 2 ? 7 : -3)); c.line(p, col, 5); }
+    c.put(box(-90, 126, 180, 68), P.orange, undefined, 0.6); for (const x of [-24, 0, 24]) c.line(new Path2D(`M${x * 0.6} 126Q${x * 1.5} 160 ${x * 0.6} 194`), '#a8542c', 3, 0.6); for (const s of [-1, 1]) c.dab(poly(s * 9, 152, s * 24, 144, s * 23, 158), '#5a2430'); c.dab(poly(-24, 168, -10, 172, 0, 166, 10, 172, 24, 168, 12, 182, -12, 182), '#5a2430');
+    c.put(box(-90, 194, 180, 82), '#e07898', undefined, 0.6); c.at(0, 236, 1, () => { c.put(new Path2D('M0 24C-42-8-24-34 0-14C24-34 42-8 0 24Z'), P.cream, undefined, 0.4); c.dab(new Path2D('M0 15C-28-6-16-22 0-8C16-22 28-6 0 15Z'), P.coral); });
+    down(72, 276, (y, i) => { c.put(box(-90, y, 180, 72), i % 2 ? '#f4d0a8' : '#fbeee0', undefined, 0.7); for (let x = -60; x < 64; x += 20) c.put(box(x, y - 6, 19, 24 + ((x / 20 + i) % 2 ? 9 : 0), 9), i % 2 ? P.mint : P.pink, undefined, 0.3); for (let x = -40; x < 50; x += 20) c.dab(disc(x, y + 52, 4), P.lemon); });
   },
 };
 const baked = new Map<string, HTMLCanvasElement>();

@@ -39,6 +39,7 @@ export class UI {
     this.syncMute();
     // Arrow keys walk through whatever menu is open.
     addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       // On the map the road runs upwards.
       const up = this.menu.classList.contains('map') ? 1 : -1, step = { ArrowDown: -up, ArrowRight: 1, ArrowUp: up, ArrowLeft: -1 }[e.key];
       const stops = [...this.menu.querySelectorAll<HTMLButtonElement>('.stop')], items = stops.includes(document.activeElement as HTMLButtonElement) ? stops : [...this.menu.querySelectorAll('button')];
@@ -198,18 +199,62 @@ export class UI {
     return b;
   }
 
-  title(o: { start: Act; map: Act; scenes: Act }) {
+  /** With a game to go back to, that comes first and says where it left off. */
+  title(o: { start: Act; resume: { at: string; go: Act } | null; map: Act; scenes: Act; code: Act }) {
     const again = () => this.title(o);
-    const more = this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('SCREENING ROOM', o.scenes, 'small'));
+    const more = this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('SCREENING ROOM', o.scenes, 'small'), this.button('SAVE CODE', o.code, 'small'));
     more.classList.add('more');
+    const maps = save.unlocked > 1 ? [this.button('STAGE MAP', o.map, 'second')] : [];
     this.show(
       'title',
-      this.button('PLAY', o.start, 'main'),
-      ...(save.unlocked > 1 ? [this.button('STAGE MAP', o.map, 'second')] : []),
+      ...(o.resume ? [this.going(o.resume), this.row(this.button('NEW GAME', o.start, 'second'), ...maps)] : [this.button('PLAY', o.start, 'main'), ...maps]),
       more,
       ...(save.hi ? [this.line(`BEST ${fmt(save.hi)}`, 'gold')] : []),
       this.version(),
     );
+  }
+  private going({ at, go }: { at: string; go: Act }) {
+    const b = this.button('CONTINUE', go, 'main going');
+    b.setAttribute('aria-label', `Continue, ${at.toLowerCase()}`);
+    b.append(this.line(at, 'tiny'));
+    return b;
+  }
+  /** A question with two answers. */
+  ask(o: { title: string; rows?: [string, string][]; lines: string[]; yes: [string, Act]; no: [string, Act] }) {
+    const table = document.createElement('div');
+    table.className = 'keys';
+    for (const [a, b] of o.rows ?? []) table.append(this.line(a, 'dim'), this.line(b, ''));
+    this.show('panel ask', this.line(o.title, 'head'), ...(o.rows ? [table] : []), ...o.lines.map((s, i) => this.line(s, i === 1 && !o.rows ? 'gold' : 'dim')), this.row(this.button(o.no[0], o.no[1], 'small'), this.button(o.yes[0], o.yes[1], 'main')));
+  }
+  /** Taking a game to another device: a link to send, a code to type, and somewhere to type one. */
+  code(o: { code: string; link: string; problem: string; load: (code: string) => void; back: Act }) {
+    const mine: HTMLElement[] = [];
+    if (o.code) {
+      const groups = o.code.split('-'), lines: HTMLElement[] = [], told = this.line('OPEN THE LINK ON THE OTHER DEVICE', 'dim');
+      const wide = groups.length > 9 ? 4 : 3;
+      for (let i = 0; i < groups.length; i += wide) lines.push(this.line(groups.slice(i, i + wide).join('-'), 'gold'));
+      const box = Object.assign(document.createElement('div'), { className: 'ticket' });
+      box.append(...lines);
+      const say = (s: string) => (told.innerHTML = svgText(s)) && told.setAttribute('aria-label', s);
+      const copy = (s: string, done: string) => navigator.clipboard.writeText(s).then(() => say(done)).catch(() => say('COPYING IS BLOCKED HERE: TYPE THE CODE'));
+      const send = async () => {
+        if (!navigator.share || !matchMedia('(pointer: coarse)').matches) return copy(o.link, 'LINK COPIED!');
+        await navigator.share({ title: 'My Polybell save', url: o.link }).catch((e: Error) => (e.name === 'AbortError' ? undefined : copy(o.link, 'LINK COPIED!')));
+      };
+      mine.push(box, this.row(this.button('COPY CODE', () => copy(o.code, 'CODE COPIED!'), 'small'), this.button('SEND LINK', () => void send(), 'main')), told);
+    }
+    const input = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'CODE OR LINK', autocomplete: 'off', spellcheck: false, className: 'typed' });
+    input.setAttribute('autocapitalize', 'characters');
+    input.setAttribute('aria-label', 'Save code or link');
+    const load = () => (input.value.trim() ? o.load(input.value) : input.focus());
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); // or the same press would answer the question that comes next
+      load();
+    });
+    const entry = this.row(input, this.button('LOAD', load, 'small'));
+    entry.classList.add('entry');
+    this.show('panel code', this.line('SAVE CODE', 'head'), ...mine, this.line(o.problem || 'GOT A CODE? PUT IT IN HERE', o.problem ? 'danger' : 'lead'), entry, this.button('BACK', o.back, 'small'));
   }
   private version = () => this.line(`VERSION ${__APP_VERSION__}`, 'version');
 
@@ -308,7 +353,8 @@ export class UI {
     );
   }
 
-  pause(o: { resume: Act; quit: Act }) {
+  /** `kept` says where a saved game will pick up again; empty when there is nothing to save. */
+  pause(o: { resume: Act; quit: Act; kept: string }) {
     const again = () => this.pause(o);
     this.show(
       'panel paused',
@@ -321,7 +367,8 @@ export class UI {
         this.toggle('AUTO BOMB', () => save.autoBomb, (v) => (save.autoBomb = v)),
         ...(canBuzz ? [this.toggle('VIBRATION', () => save.haptics, (v) => (save.haptics = v))] : []),
       ),
-      this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('QUIT TO TITLE', o.quit, 'small')),
+      this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button(o.kept ? 'SAVE & QUIT' : 'QUIT TO TITLE', o.quit, 'small')),
+      ...(o.kept ? [this.line(`SAVED AT ${o.kept}`, 'dim')] : []),
       this.version(),
     );
   }

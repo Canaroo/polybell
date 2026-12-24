@@ -11,7 +11,7 @@ export interface Prop { y: number; reach: number; layer: number; seed: number; d
 /** Traffic: one every `gap` units, in its `lane` beside the middle of the road, only in the areas in `in`. */
 export interface Rider { reach: number; gap: number; speed: number; lane: number; shift?: number; in: number[]; draw(c: Cut): void }
 type Road = [col: string, trim: string, dash?: string];
-interface Land {
+export interface Land {
   /** Ground, light and road for each of the three areas. */
   ground: string[]; mood: Mood[]; road?: Road[];
   cloud: string;
@@ -23,7 +23,7 @@ interface Land {
   lay(l: Plot, area: number, s: number): void;
 }
 /** Something that moves, before it has a place. */
-type Toy = Pick<Live, 'reach' | 'draw' | 'move' | 'roam'>;
+export type Toy = Pick<Live, 'reach' | 'draw' | 'move' | 'roam'>;
 
 /** Collects one section's props, keeping them out of each other's way and off the roads. */
 export class Plot {
@@ -112,7 +112,7 @@ export class Plot {
   }
   get zone() { return this.area; }
 }
-function blob(c: Cut, s: number, squash = 0.8) {
+export function blob(c: Cut, s: number, squash = 0.8) {
   const p = new Path2D(), n = 9, k = Array.from({ length: n }, () => c.num(0.75, 1.15));
   const at = (i: number): [number, number] => { const a = (i / n) * TAU, q = s * k[(i + n) % n]; return [Math.cos(a) * q, Math.sin(a) * q * squash]; };
   for (let i = 0; i <= n; i++) {
@@ -122,20 +122,20 @@ function blob(c: Cut, s: number, squash = 0.8) {
   }
   return p;
 }
-const wave = (mid: number, a: number, long: number, b: number, short: number) => (y: number) => mid + Math.sin((y / long) * TAU) * a + Math.sin((y / short) * TAU + 1) * b;
-const spin = (rate: number) => (g: G, t: number) => g.rotate(t * rate);
-const spots = (c: Cut, n: number, w: number, h: number, r: number, col: string) => { for (let i = 0; i < n; i++) c.dab(disc(c.num(-w, w), c.num(-h, h), r), col); };
+export const wave = (mid: number, a: number, long: number, b: number, short: number) => (y: number) => mid + Math.sin((y / long) * TAU) * a + Math.sin((y / short) * TAU + 1) * b;
+export const spin = (rate: number) => (g: G, t: number) => g.rotate(t * rate);
+export const spots = (c: Cut, n: number, w: number, h: number, r: number, col: string) => { for (let i = 0; i < n; i++) c.dab(disc(c.num(-w, w), c.num(-h, h), r), col); };
 /** Smoke or steam: three puffs that rise, swell and fade. */
-const smoke = (col: string, i: number): Toy => ({
+export const smoke = (col: string, i: number): Toy => ({
   reach: 26, roam: 80,
   draw: (c) => { for (const [x, y, r] of [[-7, 3, 12], [8, 2, 11], [0, -7, 13]]) c.put(disc(x, y, r), col, undefined, 0.6, false); },
   move: (g, t) => { const k = (t * 0.22 + i / 3) % 1; g.translate(k * 26, -k * 74); g.scale(0.45 + k, 0.45 + k); g.globalAlpha = Math.min(k * 5, 1 - k) * 0.7; },
 });
-const SMOKE = (col: string) => [0, 1, 2].map((i) => smoke(col, i));
-const chug = (l: Plot, x: number, y: number, puffs: Toy[]) => puffs.forEach((p) => l.toy(x, y, p));
+export const SMOKE = (col: string) => [0, 1, 2].map((i) => smoke(col, i));
+export const chug = (l: Plot, x: number, y: number, puffs: Toy[]) => puffs.forEach((p) => l.toy(x, y, p));
 /** Bobs and turns a little where it floats. */
-const float = (rate: number, by = 0) => (g: G, t: number) => { g.translate(Math.sin(t * rate + by) * 5, Math.cos(t * rate * 0.8 + by) * 4); g.rotate(Math.sin(t * rate * 0.7 + by) * 0.12); };
-const lampPost = (c: Cut) => { c.stand(disc(0, 0, 5), 26, P.plum); c.at(0, -28, 1, () => c.bulb(0, 0, 6)); };
+export const float = (rate: number, by = 0) => (g: G, t: number) => { g.translate(Math.sin(t * rate + by) * 5, Math.cos(t * rate * 0.8 + by) * 4); g.rotate(Math.sin(t * rate * 0.7 + by) * 0.12); };
+export const lampPost = (c: Cut) => { c.stand(disc(0, 0, 5), 26, P.plum); c.at(0, -28, 1, () => c.bulb(0, 0, 6)); };
 const car = (col: string) => (c: Cut) => {
   c.dab(box(-9, -14, 22, 34, 6), '#1c0c40', 0.3);
   c.put(box(-11, -18, 22, 36, 7), col, 3, 0.5);

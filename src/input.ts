@@ -45,7 +45,7 @@ export class Input {
   }
 
   private key(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
     if (!e.repeat) {
       if (e.code === 'KeyP' || e.code === 'Escape') return this.hooks.onPause();
       if (e.code === 'KeyM') return this.hooks.onMute();

@@ -604,10 +604,107 @@ const MARKS: Record<string, Marks> = {
     off(g, n, t) { if (n > 1) coil(g, 32, -4, n > 2 ? 30 : 18, 0.35, t, '#ffd25a'); if (n > 2) coil(g, 58, 60, 18, 2.1, t + 1); },
   },
   musiclid: { on(g, n) { if (n > 1) crack(g, [-96, -8, -92, 0, -98, 8], 3); if (n > 2) chip(g, [-134, -10, -118, -10, -120, -2, -126, 0, -124, 10, -134, 10], TIMBER, DARK, 2.6); } },
+  // A game cartridge: cracked plastic, a torn label, then a corner off and the board showing.
+  cartridge: {
+    on(g, n) {
+      crack(g, [48, -40, 38, -34, 40, -24, 34, -18], 3); torn(g, [-36, 20, -36, 2, -28, 6, -24, 14, -16, 20]);
+      if (n > 1) { crack(g, [-50, -30, -40, -24, -42, -12, -36, -6], 3.2, [-42, -12, -48, -4]); scrape(g, 28, 27, 26, 0.1, '#c8bcf8', 2); }
+      if (n > 2) { chip(g, [22, -72, 24, -56, 32, -54, 34, -44, 50, -46, 52, -72], '#c8bcf8', '#1c5a48', 3.4); torn(g, [36, 0, 26, 2, 24, 10, 16, 12, 18, 20, 36, 20]); tape(g, -24, -44, 26, -0.6); }
+    },
+    off(g, n, t) { if (n > 2) { wires(g, 40, -56, -0.7, t); smoke(g, 40, -58, t); } },
+  },
+  // Pixels drop out, leaving holes with square edges.
+  pixel: { on(g, n) { g.fillStyle = DARK; for (let i = 0; i < n * 2; i++) g.fillRect(-14 + ((i * 11) % 24), -10 + ((i * 7) % 20), 6, 6); } },
+  pixelwing: { on(g, n) { g.fillStyle = DARK; for (const [x, y, s] of [[20, -24, 8], [44, -20, 6], [34, -10, 7], [58, -24, 7], [12, -10, 6], [48, -8, 9]].slice(0, n * 2)) g.fillRect(x, y, s, s); } },
+  pixelhead: {
+    on(g, n) {
+      g.fillStyle = DARK; for (const [x, y, w, h] of [[20, -46, 12, 6], [26, -40, 12, 6], [2, 2, 6, 12], [8, 8, 12, 6], [28, -8, 6, 18], [34, -14, 6, 12], [-50, -14, 6, 6], [-8, -20, 6, 18]].slice(0, 2 + n * 2)) g.fillRect(x, y, w, h);
+      if (n > 2) { g.fillStyle = '#ffb04a'; for (const [x, y] of [[26, -46], [32, -34], [8, 8], [28, 4]]) g.fillRect(x, y, 5, 5); }
+    },
+    off(g, n, t) { if (n > 1) { g.fillStyle = '#7dffc0'; for (let i = 0; i < n * 2; i++) { const k = (t * 0.9 + i * 0.21) % 1; g.globalAlpha = 1 - k; g.fillRect(26 - i * 11, -20 + k * k * 70, 6, 6); } } },
+  },
+  // A wooden palette: splits along the grain, then a bite out of the rim.
+  palette: { on(g, n) {
+    splinter(g, -44, 32, 30, 0.2);
+    if (n > 1) { splinter(g, 46, 8, 26, 1.2); crack(g, [70, -20, 58, -16, 54, -4, 44, 0], 3); soot(g, -58, -12, 13); }
+    if (n > 2) { chip(g, [-10, 62, -14, 46, -24, 44, -30, 34, -40, 38, -46, 62], TIMBER, DARK, 3.6); tape(g, 52, 28, 26, -0.6); }
+  } },
+  // Old varnish crazes; the gilt goes; then the canvas tears.
+  sitter: { on(g, n) { crack(g, [24, -26, 17, -20, 20, -12, 14, -4], 2, [20, -12, 27, -8]); if (n > 1) { crack(g, [-28, 8, -20, 6, -17, 14, -9, 18], 2.2); plaster(g, 14, -26, 16, 0.4); } if (n > 2) torn(g, [-30, -30, -20, -28, -17, -20, -10, -22, -12, -38]); } },
+  frame: {
+    on(g, n) {
+      chip(g, [80, 40, 72, 42, 70, 54, 64, 58, 68, 70, 84, 72], '#fff3e4', '#8a5a3c', 3);
+      if (n > 1) { splinter(g, -70, 40, 30, 1.5); splinter(g, 30, -82, 34, 0.05); chip(g, [-84, -60, -72, -58, -70, -44, -76, -34, -84, -32], '#fff3e4', '#8a5a3c', 3); }
+      if (n > 2) { torn(g, [60, 72, 58, 44, 48, 40, 46, 28, 38, 30, 42, 54, 34, 72]); torn(g, [-60, -70, -58, -42, -48, -46, -40, -58, -30, -70]); tape(g, -46, 52, 34, 0.7); }
+    },
+  },
+  waffle: {
+    on(g, n) {
+      dent(g, 32, -26, 13, 9, 0.6);
+      if (n > 1) { dent(g, -36, 14, 12, 8, -0.8); scrape(g, 4, 42, 34, 0.05, TIN, 3); soot(g, 34, 26, 15); }
+      if (n > 2) { chip(g, [54, -16, 44, -12, 42, 0, 48, 10, 58, 12], TIN, '#8a4a2c', 3.4); hole(g, -14, -42, 3.4); hole(g, 14, -45, 3.4); }
+    },
+    off(g, n, t) { if (n > 1) jet(g, 44, 22, 0.4, t, '#fff4e0'); if (n > 2) { smoke(g, -34, -30, t); coil(g, 40, 38, 15, 0.7, t); } },
+  },
+  // Toast: nibbled at the crust, charred, then a proper mouthful gone.
+  toast: { on(g, n) {
+    const bite = (x: number, y: number, r: number) => { g.fillStyle = '#7a3c28'; blob(g, x, y, r + 2.6); g.fillStyle = DARK; blob(g, x, y, r); };
+    bite(88, -40, 13);
+    if (n > 1) { soot(g, -54, -48, 20); crack(g, [-20, -76, -24, -66, -18, -60, -22, -52], 2.6); bite(80, -60, 12); }
+    if (n > 2) { bite(-84, -36, 14); bite(-78, -56, 12); bite(66, -72, 11); }
+  } },
+  fillings: {
+    on(g, n) { if (n > 1) { soot(g, 50, 30, 18); torn(g, [88, 6, 72, 8, 74, 16, 88, 20], '#8a4a2c'); } if (n > 2) { soot(g, -52, 10, 20); torn(g, [-88, 24, -70, 26, -72, 36, -88, 40], '#8a4a2c'); } },
+    off(g, n, t) { drip(g, 52, 42, 12, t, '#ffd84a'); if (n > 1) drip(g, -58, 48, 16, t + 0.4, '#ff8a7a'); if (n > 2) { drip(g, 20, 54, 18, t + 0.7, '#ffd84a'); smoke(g, 60, -20, t, '#c8b8a8', 0.7); } },
+  },
+  worm: { on(g, n) { if (n > 1) plaster(g, 4, -8, 18, 0.7, n > 2); else scrape(g, 4, -8, 16, 0.4, '#f2ffc0', 2); } },
+  wormhead: { on(g, n) { plaster(g, 27, -20, 16, 0.8); if (n > 1) { soot(g, -30, 24, 13); crack(g, [38, 6, 30, 9, 32, 16], 2.4); } if (n > 2) plaster(g, 24, 24, 17, -0.6, true); } },
+  spectacles: { on(g, n) { if (n > 1) star(g, 12, -10, 10, 0.3, false); if (n > 2) crack(g, [-2, 2, 6, 0, 10, 6], 2); } },
+  // A book: dog-ears, ripped pages, a cover coming off its boards.
+  cover: { on(g, n) { for (const s of [-1, 1]) { scrape(g, s * 70, 38, 22, s * 0.2, '#c8a8f0', 2); if (n > 1) chip(g, [s * 98, 50, s * 84, 48, s * 82, 38, s * 90, 32, s * 98, 30], '#e8d8b8', DARK, 3); if (n > 2) tape(g, s * 40, 46, 28, s * 0.5); } } },
+  pages: { on(g, n) { for (const s of [-1, 1]) { crease(g, [s * 60, 34, s * 72, 28, s * 88, 30]); if (n > 1) torn(g, [s * 90, -8, s * 76, -12, s * 74, 0, s * 80, 6, s * 78, 14, s * 90, 16]); if (n > 2) { torn(g, [s * 30, 42, s * 34, 28, s * 42, 30, s * 46, 20, s * 54, 24, s * 58, 38]); soot(g, s * 26, 6, 11); } } } },
+  popup: { on(g, n) { crease(g, [-40, -14, -28, -24, -30, -36]); if (n > 1) { torn(g, [58, -18, 46, -20, 44, -30, 36, -28, 40, -42, 58, -46]); tape(g, -18, -26, 26, 0.6); } if (n > 2) { torn(g, [-58, -4, -46, -8, -48, -18, -38, -20, -42, -32, -58, -34]); crease(g, [10, -8, 18, -30, 8, -40]); } } },
+  drum: { on(g, n) {
+    scrape(g, 24, -8, 18, 0.6, '#8a7ab0', 2);
+    if (n > 1) { chip(g, [22, 28, 30, 24, 28, 34, 20, 40, 14, 36], '#fffaf0', DARK, 2.4); crack(g, [-40, 0, -31, 2, -30, 10], 2.6); }
+    if (n > 2) { chip(g, [-34, 30, -22, 26, -26, 36, -14, 44, -24, 48], '#fffaf0', DARK, 2.6); tape(g, 28, -18, 24, 0.8); tape(g, 27, -16, 24, -0.7); }
+  } },
+  neck: { on(g, n) { if (n > 1) splinter(g, 2, -96, 26, 1.3); if (n > 2) tape(g, 0, -52, 26, 0.2); } },
+  // A guitar: road-worn, then split, then live wires.
+  guitar: {
+    on(g, n) {
+      chip(g, [56, 40, 48, 42, 44, 52, 50, 62, 62, 60], '#ffd8e4', TIMBER, 2.6);
+      if (n > 1) { chip(g, [-62, 20, -52, 22, -48, 34, -54, 46, -66, 44], '#ffd8e4', TIMBER, 2.6); splinter(g, 30, -26, 26, -1); crack(g, [-14, 94, -10, 82, -16, 74], 3.2); soot(g, 40, 76, 14); }
+      if (n > 2) { chip(g, [-58, -62, -54, -42, -44, -46, -40, -36, -32, -44, -36, -64], '#ffd8e4', DARK, 3.4); crack(g, [62, 14, 50, 12, 46, 0, 36, -2], 3.4, [46, 0, 52, -8]); }
+    },
+    off(g, n, t) { if (n > 1) smoke(g, 42, 70, t); if (n > 2) { wires(g, -46, -40, 2.6, t); coil(g, 8, -120, 24, -0.5, t, '#fffaf0'); } },
+  },
+  starshade: { on(g, n) { crack(g, [14, -6, 6, -4, 4, 4, -3, 6], 2); if (n > 1) star(g, 4, 0, 11, 0.5, n > 2); } },
+  batwing: { on(g, n) { for (const s of [-1, 1]) { rip(g, s * 72, -10, 18, s * 1.1, 4); if (n > 1) torn(g, [s * 100, -30, s * 90, -26, s * 88, -14, s * 96, -8, s * 106, -12]); if (n > 2) patch(g, s * 58, -4, 14, 12, 0.3, '#ff8fc4'); } } },
+  gourd: {
+    on(g, n) {
+      const pulp = '#ffe0a0';
+      chip(g, [48, -30, 40, -26, 36, -34, 28, -38, 38, -48, 54, -40], pulp, '#7a3410', 3);
+      if (n > 1) { crack(g, [-58, 4, -46, 6, -42, 16, -32, 18], 3.4); dent(g, 44, 14, 9, 7, 0.5); }
+      if (n > 2) { chip(g, [-56, 24, -44, 24, -40, 34, -28, 36, -30, 48, -56, 48], pulp, '#7a3410', 3.6); plaster(g, -40, -14, 18, 0.7, true); }
+    },
+    off(g, n, t) { if (n > 2) smoke(g, 40, -40, t, '#6a5a78', 0.8); },
+  },
+  bunnyear: { on(g, n) { if (n > 1) plaster(g, 0, -34, 17, 0.4); if (n > 2) torn(g, [-14, -64, 2, -64, 0, -54, 8, -50, 14, -56, 14, -66]); } },
+  fir: {
+    on(g, n) {
+      const bare = (x: number, y: number, s: number) => { g.strokeStyle = '#a87850'; g.lineWidth = 3.4; g.lineCap = 'round'; for (const a of [-0.5, 0.1, 0.7]) { trace(g, [x, y, x + Math.sin(a) * s, y + Math.cos(a) * s]); g.stroke(); } };
+      g.fillStyle = DARK; blob(g, 62, 46, 13, 9, 0.4); bare(60, 38, 17);
+      if (n > 1) { g.fillStyle = DARK; blob(g, -44, 40, 15, 10, -0.4); bare(-44, 30, 19); soot(g, 26, 30, 16); }
+      if (n > 2) { soot(g, -70, 60, 16); soot(g, 78, 60, 14); tape(g, 8, 52, 30, 0.2); }
+    },
+    off(g, n, t) { if (n > 1) wires(g, 70, 52, 0.8, t); if (n > 2) { smoke(g, -46, 34, t); coil(g, -78, 56, 16, 2.6, t); } },
+  },
+  firtop: { on(g, n) { if (n > 1) soot(g, 30, -22, 13); if (n > 2) { g.fillStyle = DARK; blob(g, -28, -20, 11, 8, -0.5); tape(g, 22, -40, 20, 0.8); } } },
 };
 /** Marks the part just drawn. `part` is its outline; without one, only what sticks out is drawn. */
 export function mar(g: G, name: string, n: number, t: number, part?: Path2D) {
-  if (!n || casting()) return;
+  if (n <= 0 || casting()) return;
   const { on, off } = MARKS[name];
   if (on && part) {
     g.save();

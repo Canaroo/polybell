@@ -13,11 +13,17 @@ const W = 600;
 const LAND: Record<number, string> = {
   0: '#5d9a78', 10: '#cf9560', 3: '#5f9cc8', 1: '#4a86b0', 4: '#6a4aa8', 2: '#8a4a94', 5: '#4aa4b8', 6: '#5f9464', 7: '#a8b8dc', 8: '#46408c', 9: '#8a3564',
   11: '#7f8db4', 12: '#3f6f8c', 13: '#e8a088',
+  14: '#4a68c0', 15: '#b88a9c', 16: '#3f8f94', 17: '#94603f', 18: '#7a3f8c', 19: '#3f8a74',
 };
 const land = (i: number) => LAND[COURSE[i].look];
 
+/** How many stops to a row, and how many rows: the trail winds up the map like a road up a hill. */
+const ROW = 5, ROWS = Math.ceil(COURSE.length / ROW);
 /** Where stage `i` sits. */
-export const spot = (i: number, H: number): [number, number] => [300 + [-90, 118, 0, -168, -64, 96, 184, 44, -90, -176, -48, 92, 176, 20][i], H * 0.84 - i * ((H * 0.63) / LAST)];
+export const spot = (i: number, H: number): [number, number] => {
+  const row = Math.floor(i / ROW), k = i % ROW, rise = [0, 0.3, 0.06, 0.34, 0.2][k];
+  return [300 + (row % 2 ? 1 : -1) * (224 - k * 112), H * (0.845 - ((row + rise) * 0.6) / (ROWS - 0.66))];
+};
 /** Along the dotted trail: whole numbers are stages. Before the first one, it comes in from the corner. */
 function trail(u: number, H: number): [number, number] {
   if (u < 0) {
@@ -54,6 +60,25 @@ const MODELS: Record<number, (c: Cut) => void> = {
   7: (c) => { c.put(poly(-26, 20, 0, -26, 26, 20), '#b890d0', 0); c.put(poly(-12, -5, 0, -28, 12, -5, 5, -1, 0, -7, -6, 0), P.cream); tree(c, 17, 22, 0.3, P.pine); },
   8: (c) => { c.put(box(-14, -24, 28, 46, 4), P.sky, 4); c.dab(box(-10, -15, 20, 14, 2), P.night); c.dab(reg(5, 6, 0, 0.5), P.lemon); c.dab(box(-10, 4, 20, 5, 2), P.coral); },
   9: (c) => { c.put(box(-24, 2, 48, 20, 4), P.brass); c.put(poly(-24, 2, 24, 2, 28, -22, -20, -22), '#a82f4c'); c.put(dome(0, 2, 12, false, 6), P.pink, undefined, 0.4); c.put(poly(-3, 0, 3, 0, 0, -16), P.cream, undefined, 0.4); c.put(disc(0, -17, 3.4), P.cream, undefined, 0.3); },
+  14: (c) => { // a castle in twenty squares
+    c.put(box(-22, -4, 44, 26, 0), '#8c9cd0', 0); for (const x of [-26, 14]) { c.put(box(x, -14, 12, 36, 0), '#a8b6e0', x + 6, 0.6); for (const q of [0, 8]) c.put(box(x + q, -20, 4, 7, 0), '#a8b6e0', undefined, 0.2); } for (const q of [-10, -2, 6]) c.put(box(q, -10, 5, 7, 0), '#8c9cd0', undefined, 0.2);
+    c.dab(box(-6, 8, 12, 14), P.night); c.put(box(-1, -28, 2.500, 18), P.brown, undefined, 0.2); c.put(box(1, -28, 14, 9, 0), P.coral, undefined, 0.3); for (const x of [-22, 18]) c.dab(box(x, -6, 4, 7), P.lemon);
+  },
+  15: (c) => { // a picture on an easel
+    for (const s of [-1, 1]) c.put(poly(s * 3, -24, s * 6, -24, s * 20, 25, s * 15, 25), P.brown, undefined, 0.3); c.put(box(-22, -20, 44, 34, 1), P.brass, undefined, 0.7); c.dab(box(-18, -16, 36, 26), '#8cc4e0'); c.dab(poly(-18, 10, -18, 0, -6, -8, 6, 3, 18, -4, 18, 10), P.leaf); c.dab(disc(9, -9, 4), P.lemon); c.put(box(-24, 13, 48, 4, 1), P.brown, undefined, 0.3);
+  },
+  16: (c) => { // a dome of a diner with its sign out
+    c.put(box(-27, 0, 54, 21, 5), P.cream, 6); c.put(box(-27, 0, 54, 6, 3), P.coral, undefined, 0.3); for (const x of [-21, -8, 5]) c.pane(x, 8, 10, 8, 1); c.dab(box(18, 8, 6, 13), P.night); c.put(box(-2, -14, 4, 15), P.brown, undefined, 0.3); c.put(disc(0, -17, 13, 10), P.sky, undefined, 0.6); c.put(disc(0, -17, 6.500, 5), P.cream, undefined, 0.2); c.dab(disc(0, -17, 3), P.lemon);
+  },
+  17: (c) => { // an open book, with a house growing out of it
+    for (const s of [-1, 1]) { c.put(poly(0, 22, s * 28, 16, s * 28, 0, 0, 6), P.coral, undefined, 0.4); c.put(new Path2D(`M0 18Q${s * 14} 6 ${s * 26} 12V-3Q${s * 14} -8 0 3Z`), P.cream, undefined, 0.4); } c.put(box(-8, -15, 16, 18, 1), P.mint, 0); c.put(poly(-12, -14, 0, -27, 12, -14), P.violet, 0, 0.5); c.dab(box(-3, -6, 6, 9), P.night);
+  },
+  18: (c) => { // the main stage
+    c.put(box(-25, -16, 50, 32, 1), P.night, undefined, 0.5); c.put(new Path2D('M-29-12Q0-34 29-12V-7Q0-26-29-7Z'), P.pink, undefined, 0.6); for (const x of [-27, 17]) { c.put(box(x, -4, 10, 22, 1), '#5a4e94', undefined, 0.5); for (const y of [1, 11]) c.dab(disc(x + 5, y, 3.4), P.cream); } c.put(box(-28, 16, 56, 6, 1), P.brown, undefined, 0.4); c.dab(poly(3, -10, -8, 4, -1, 4, -4, 14, 9, -1, 2, -1, 5, -10), P.lemon);
+  },
+  19: (c) => { // a fir tree with rabbit ears
+    for (const s of [-1, 1]) c.at(s * 6, -20, 1, () => c.put(disc(0, -5, 4, 9), P.cream, undefined, 0.3), s * 0.25); for (const [y, w] of [[20, 22], [8, 17], [-4, 12]]) c.put(poly(-w, y, w, y, 0, y - 20), P.leaf, 0, 0.5); for (const [x, y, col] of [[-10, 15, P.coral], [8, 16, P.lemon], [-3, 4, P.sky], [6, 2, P.pink]] as const) c.dab(disc(x, y, 3), col); c.put(disc(18, 17, 7, 6), P.orange, undefined, 0.4);
+  },
 };
 
 let map: HTMLCanvasElement | null = null, made = '';
@@ -71,17 +96,20 @@ function chart(k: number, H: number, loop: number) {
   g.fillStyle = c.ink('#2a1f66');
   g.fillRect(0, 0, W, H);
   for (let i = 0; i < 60; i++) c.dab(disc(c.num(0, W), c.num(0, H * 0.2), c.num(0.8, 2)), P.cream, 0.7);
+  // Open sea, with a few waves on it.
+  c.dab(box(0, H * 0.16, W, H), '#2f4a94');
+  for (let i = 0; i < 90; i++) { const x = c.num(0, W), y = c.num(H * 0.17, H); c.line(new Path2D(`M${x - 11} ${y}q5.500-6 11 0q5.500-6 11 0`), '#9cc0f0', 2, 0.4); }
   // From the farthest country to the nearest, each lapping over the last.
+  const high = Math.max(62, (H * 0.6) / (ROWS - 0.66) * 0.56);
   for (let i = LAST; i >= 0; i--) {
-    const [, y] = spot(i, H), { look } = COURSE[i], p = new Path2D(), top = y - H * 0.055;
-    p.moveTo(-20, H + 40);
-    for (let x = -20; x <= W + 30; x += 24) p.lineTo(x, top + Math.sin(x * 0.012 + i * 2) * 20 + c.num(-5, 5));
-    p.lineTo(W + 20, H + 40);
+    const [sx, sy] = spot(i, H), { look } = COURSE[i], p = new Path2D();
+    for (let a = 0; a < 40; a++) { const q = (a / 40) * TAU, wild = 1 + Math.sin(q * 3 + i * 1.7) * 0.07 + Math.sin(q * 5 + i) * 0.04 + c.num(-0.02, 0.02); p.lineTo(sx + Math.cos(q) * 80 * wild, sy + 4 + Math.sin(q) * high * wild); }
     p.closePath();
-    c.put(p, land(i), undefined, 1.4);
-    for (let n = 0; n < 24; n++) {
-      const deep = i ? H * 0.045 : H * 0.17, x = c.num(6, W - 6), v = y + ((n + c.r()) / 24 - 0.12) * deep;
-      if (Math.abs(x - spot(i, H)[0]) < 74) continue;
+    c.put(p, land(i), undefined, 1.3);
+    for (let n = 0; n < 15; n++) {
+      const q = (n / 15) * TAU + 0.2, x = sx + Math.cos(q) * 58, v = sy + Math.sin(q) * (high - 16) + (Math.sin(q) > 0 ? 4 : 2);
+      // Room for the stop itself, and for the tag under it.
+      if (Math.hypot(x - sx, v - sy) < 52 || (Math.abs(x - sx) < 44 && v > sy && v < sy + 58)) continue;
       if (look === 10) c.at(x, v, 1, () => { if (n % 3) { c.put(box(-3, -14, 6, 20, 3), P.leaf, 0, 0.5); c.put(box(-9, -8, 4, 8, 2), P.leaf, undefined, 0.3); c.put(box(5, -11, 4, 8, 2), P.leaf, undefined, 0.3); c.dab(box(-9, -3, 17, 3, 1), P.leaf); } else c.put(poly(-14, 7, -8, -5, 6, -7, 13, 7), '#b8705a', 0, 0.5); });
       else if (look === 11 && n % 2) c.at(x, v + 9, 1, () => { const h = 16 + ((n * 7) % 17); c.put(box(-8, -h, 16, h, 1), ['#c07860', '#8a94bc', '#d8c0a0'][n % 3], 0, 0.6); for (let q = 0; q < 4; q++) c.dab(box(-5 + (q % 2) * 6, -h + 4 + (q >> 1) * 7, 3.4, 4), P.lemon); });
       else if (look === 12 && n % 3 === 1) c.at(x, v + 8, 1, () => { c.put(poly(-13, 0, -13, -10, -6, -15, -6, -10, 1, -15, 1, -10, 8, -15, 8, 0), '#b8604c', 0, 0.6); c.put(box(9, -24, 5, 24), P.cream, undefined, 0.4); c.put(disc(13, -28, 5), P.cream, undefined, 0.4); });
@@ -96,6 +124,12 @@ function chart(k: number, H: number, loop: number) {
       else if (look === 7) tree(c, x, v, 0.32, P.pine);
       else if (look === 8) c.bulb(x, v, 2.6, [P.sky, P.pink, P.lemon][n % 3]);
       else if (look === 2) c.put(disc(x, v, 6), [P.pink, P.mint, P.lemon][n % 3], undefined, 0.4);
+      else if (look === 14 && n % 2) c.at(x, v + 6, 1, () => { c.put(box(-9, -18, 18, 18, 0), '#8c9cd0', undefined, 0.4); for (const q of [-9, -2, 5]) c.put(box(q, -23, 4, 6, 0), '#8c9cd0', undefined, 0.2); c.dab(box(-3, -9, 6, 9), P.night); });
+      else if (look === 15 && n % 2) c.at(x, v, 1, () => { c.put(new Path2D('M-11 0C-13-9-3-12 3-9C13-9 13 3 8 7C2 12-9 11-11 0Z'), [P.coral, P.sky, P.lemon, P.mint][n % 4], undefined, 0.3); });
+      else if (look === 16 && n % 2) c.at(x, v, 1, () => { if (n % 4 === 1) { c.put(disc(0, 0, 11, 9), P.cream, undefined, 0.4); c.dab(disc(0, 0, 5, 4), P.lemon); } else { c.put(poly(-6, -9, 6, -9, 4, 8, -4, 8), P.coral, undefined, 0.4); c.line(poly(0, -9, 4, -18), P.cream, 2.4); } });
+      else if (look === 17 && n % 2) c.at(x, v + 5, 1, () => { for (let q = 0; q < 3; q++) c.put(box(-11 + ((q * 5) % 6), -7 - q * 7, 20, 6.4, 1), [P.coral, P.mint, P.lemon][(q + n) % 3], undefined, 0.3); });
+      else if (look === 18 && n % 2) c.at(x, v + 6, 1, () => c.put(poly(-12, 0, 0, -17, 12, 0), [P.lemon, P.sky, P.pink][n % 3], 0, 0.5));
+      else if (look === 19 && n % 2) c.at(x, v, 1, () => { if (n % 4 === 1) tree(c, 0, 8, 0.26, P.leaf); else { c.put(disc(0, 0, 9, 7.5), P.orange, undefined, 0.4); c.dab(box(-1.500, -11, 3, 5), P.cream); } });
       else c.at(x, v, 1, () => c.dab(reg(5, 6, 0, 0.5), P.lemon, 0.7));
     }
   }
@@ -208,7 +242,7 @@ export function drawMap(g: G, k: number, H: number, m: Atlas, safeTop: number) {
   gild(g, 0, far, H);
   if (far < LAST) {
     // Night still covers whatever lies ahead.
-    const edge = (spot(far, H)[1] + spot(far + 1, H)[1]) / 2, dark = g.createLinearGradient(0, edge + H * 0.02, 0, edge - H * 0.1);
+    const edge = spot(far - (far % ROW), H)[1] - H * 0.085, dark = g.createLinearGradient(0, edge + H * 0.02, 0, edge - H * 0.1);
     dark.addColorStop(0, 'rgba(20,9,54,0)');
     dark.addColorStop(1, 'rgba(20,9,54,0.72)');
     g.fillStyle = dark;
