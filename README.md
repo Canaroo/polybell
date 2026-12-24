@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.8.0 --no-git-tag-version` before building.
+`npm version 1.9.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -78,7 +78,7 @@ them, and 16 fill it. The first time it is ready, the game slows a little and a 
 that it never interrupts. Use it at once or save it. It clears the screen, paying 50 points for every shot it wipes out, and then for
 5.75 seconds nothing can hurt you and anything your glow touches pops. A folded paper frame pulses with your
 multiplier around the screen. A shrinking ring shows the time left. One Flow State takes a big bite out of a boss
-(around a third of its health, or half for a mid-boss), never the whole thing.
+(around a third of its health, or a bit over half for a mid-boss), never the whole thing.
 
 ## The ghost partner
 
@@ -206,6 +206,8 @@ and watched again from the Screening Room on the title screen.
 - **Damage shows on the body.** Big enemies crack below 50% health and flicker below 20%. Bosses split open at 75%, 48% and 22%.
 - **Sideways stages keep the same promises.** Ground targets stand on dark plinths, and flyers cast shade on the ground line.
 - **The HUD stays in the top band**, where the ship can't fly.
+- **Menus are card, the fight is neon.** Buttons are tilted paper tabs that press flat, and screens slide off as loose sheets. Nothing in the fight tilts or carries texture.
+- **On and off never rely on colour.** Switches show a tick or a cross, and unearned stars are outlined.
 
 ### Tuning
 

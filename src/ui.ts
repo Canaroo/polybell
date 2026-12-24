@@ -12,6 +12,9 @@ const STAR = 'M0-15 4.1-5.7 14.3-4.6 6.7 2.2 8.8 12.1 0 7-8.8 12.1-6.7 2.2-14.3-
 /** Left on the button of every stage where Crouton has been found. */
 const PAW = '<svg viewBox="-12 -12 24 24" class="paw" aria-hidden="true"><path d="M0 0C5 0 8 4 7 7.500S2 9 0 9-6 10.500-7 7.500-5 0 0 0Z"/><ellipse cx="-8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="8" cy="-1.500" rx="2.600" ry="3.400"/><ellipse cx="-3.200" cy="-6" rx="2.700" ry="3.700"/><ellipse cx="3.200" cy="-6" rx="2.700" ry="3.700"/></svg>';
 
+const TICK = '<svg viewBox="0 0 24 24" class="mark" aria-hidden="true"><path class="on" d="m5 12.500 5 5 9-11"/><path class="off" d="m6.500 6.500 11 11m0-11-11 11"/></svg>';
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+
 /** Menus and touch buttons: real DOM elements, lettered with the vector font. */
 export class UI {
   readonly bomb: HTMLButtonElement;
@@ -120,7 +123,38 @@ export class UI {
     d.innerHTML = svgText(s);
     return d;
   }
+  /** Whatever is open slides off as a loose sheet, so one screen turns into the next. */
+  private leave() {
+    if (!this.menu.childElementCount || still.matches || this.menu.classList.contains('scene')) return;
+    const old = document.createElement('div');
+    old.className = `${this.menu.className} leaving`;
+    old.inert = true;
+    old.append(...this.menu.childNodes);
+    this.menu.before(old); // underneath whatever comes next
+    setTimeout(() => old.remove(), 230);
+    audio.rustle();
+  }
+  /** Counts a number up in place, ticking as it goes. */
+  private count(s: (n: number) => string, to: number, cls: string, wait: number, time: number) {
+    const el = this.line(s(to), cls);
+    if (still.matches || !to) return el;
+    const from = performance.now() + wait;
+    let last = '';
+    const step = () => {
+      const k = Math.min(1, Math.max(0, (performance.now() - from) / time)), now = s(Math.round((to * (1 - (1 - k) ** 2)) / 10) * 10);
+      const text = k < 1 ? now : s(to);
+      if (text !== last) {
+        el.innerHTML = svgText(text);
+        if (last) audio.tick();
+      }
+      last = text;
+      if (k < 1) requestAnimationFrame(() => el.isConnected && step());
+    };
+    step();
+    return el;
+  }
   private show(cls: string, ...els: HTMLElement[]) {
+    this.leave();
     this.menu.className = `menu open ${cls}`;
     // Panels are a stack of loose sheets with everything pasted on the top one.
     const card = Object.assign(document.createElement('div'), { className: 'card' });
@@ -128,7 +162,9 @@ export class UI {
     this.menu.replaceChildren(...(cls.startsWith('panel') ? [card] : els));
     this.menu.querySelector<HTMLButtonElement>('.btn.main')?.focus({ preventScroll: true });
   }
-  close() {
+  /** `now` skips the slide, for when play carries on underneath. */
+  close(now = false) {
+    if (!now) this.leave();
     this.menu.className = 'menu';
     this.menu.replaceChildren();
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -136,6 +172,11 @@ export class UI {
   private row(...els: HTMLElement[]) {
     const d = document.createElement('div');
     d.className = 'row';
+    d.append(...els);
+    return d;
+  }
+  private switches(...els: HTMLElement[]) {
+    const d = Object.assign(document.createElement('div'), { className: 'switches' });
     d.append(...els);
     return d;
   }
@@ -147,9 +188,12 @@ export class UI {
       this.syncMute();
       sync();
     }, 'small toggle');
+    // A tick or a cross says it as well as the colour does.
+    b.insertAdjacentHTML('beforeend', TICK);
+    b.setAttribute('role', 'switch');
     const sync = () => {
       b.classList.toggle('lit', get());
-      b.setAttribute('aria-pressed', String(get()));
+      b.setAttribute('aria-checked', String(get()));
     };
     sync();
     return b;
@@ -162,7 +206,7 @@ export class UI {
       const grid = document.createElement('div');
       grid.className = 'stages';
       for (let i = 0; i < save.unlocked; i++) {
-        const b = this.button(String(i + 1), () => o.start(i), 'small'), n = this.count(save.stars[i]);
+        const b = this.button(String(i + 1), () => o.start(i), 'small'), n = this.won(save.stars[i]);
         b.setAttribute('aria-label', `Start at stage ${i + 1}, ${COURSE[i].name.toLowerCase()}, ${n} of 3 stars`);
         b.append(this.pips(save.stars[i]));
         if (save.cat & (1 << i)) {
@@ -183,7 +227,7 @@ export class UI {
     this.show(`title${save.unlocked > 5 ? ' tall' : ''}${save.unlocked > 6 ? ' full' : ''}`, ...els);
   }
   private version = () => this.line(`VERSION ${__APP_VERSION__}`, 'version');
-  private count = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
+  private won = (bits: number) => [0, 1, 2].filter((i) => bits & (1 << i)).length;
   private pips(bits: number) {
     const d = document.createElement('span');
     d.className = 'pips';
@@ -193,12 +237,12 @@ export class UI {
 
   /** Every scene seen so far, to watch again. */
   scenes(o: { list: { name: string; place: string; still: HTMLCanvasElement; play: Act }[]; back: Act }) {
-    const reels = o.list.map(({ name, place, still, play }) => {
+    const reels = o.list.map(({ name, place, still: frame, play }) => {
       const b = this.button(name, play, 'small reel');
       b.setAttribute('aria-label', `Watch ${name.toLowerCase()}`);
       const words = document.createElement('span');
       words.append(this.line(name, ''), this.line(place, 'dim'));
-      b.replaceChildren(still, words);
+      b.replaceChildren(frame, Object.assign(document.createElement('i'), { className: 'tape' }), words);
       return b;
     });
     this.show('panel', this.line('SCREENING ROOM', 'head'), ...reels, this.button('BACK', o.back, 'main'));
@@ -224,8 +268,8 @@ export class UI {
     });
     const touch = matchMedia('(pointer: coarse)').matches;
     const keys: [string, string][] = touch
-      ? [['MOVE', 'DRAG ANYWHERE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['FLOW STATE', 'TAP THE HEART WHEN FULL']]
-      : [['MOVE', 'ARROWS, WASD OR MOUSE'], ['SHOOT AND BOMB', 'AUTOMATIC'], ['FLOW STATE', 'V WHEN FULL'], ['AUTO ON OR OFF', 'C'], ['PAUSE · MUTE', 'P · M']];
+      ? [['MOVE', 'DRAG ANYWHERE'], ['FLOW STATE', 'TAP THE HEART']]
+      : [['MOVE', 'ARROWS, WASD OR MOUSE'], ['FLOW STATE', 'V'], ['PAUSE · MUTE', 'P · M']];
     const table = document.createElement('div');
     table.className = 'keys';
     for (const [a, b] of keys) table.append(this.line(a, 'dim'), this.line(b, ''));
@@ -237,19 +281,17 @@ export class UI {
     drawHeart(g, 0.2);
     const hearts = row();
     hearts.classList.add('hearts');
-    hearts.append(heart, this.line('BLUE HEARTS FILL YOUR FLOW STATE', ''));
+    hearts.append(heart, this.line('FILLS YOUR FLOW STATE', ''));
     this.show(
       'panel help',
       this.line('HOW TO PLAY', 'head'),
-      this.line('ROUND RED SHOTS HURT. DODGE THEM.', 'danger'),
-      this.line('SHOOT CLOUDS TO FREE A BELL. EACH SHOT', ''),
-      this.line('CHANGES ITS POWER. FLY CLOSE TO LOCK IT.', ''),
+      this.line('DODGE THE RED SHOTS', 'danger lead'),
+      this.line('SHOOT CLOUDS FOR BELLS', 'lead'),
+      this.line('SHOTS CHANGE A BELL. FLY CLOSE TO LOCK IT.', 'dim'),
       legend,
       fixed,
-      this.line('EVERY POWER HAS 3 LEVELS. ONE MORE STARTS', ''),
-      this.line('AN OVERDRIVE AND PAYS BONUS POINTS.', 'gold'),
+      this.line('PAST LEVEL 3: OVERDRIVE!', 'gold'),
       hearts,
-      this.line('BEAT A MID-BOSS TO WIN A GHOST PARTNER', ''),
       table,
       this.button('GOT IT', back, 'main'),
     );
@@ -258,20 +300,17 @@ export class UI {
   pause(o: { resume: Act; quit: Act }) {
     const again = () => this.pause(o);
     this.show(
-      'panel',
+      'panel paused',
       this.line('PAUSED', 'head'),
       this.button('RESUME', o.resume, 'main'),
-      this.row(
+      this.switches(
         this.toggle('MUSIC', () => save.music, (v) => (save.music = v)),
         this.toggle('SOUND', () => save.sfx, (v) => (save.sfx = v)),
-      ),
-      this.row(
         this.toggle('AUTO SHOT', () => save.autoShot, (v) => (save.autoShot = v)),
         this.toggle('AUTO BOMB', () => save.autoBomb, (v) => (save.autoBomb = v)),
+        ...(canBuzz ? [this.toggle('VIBRATION', () => save.haptics, (v) => (save.haptics = v))] : []),
       ),
-      ...(canBuzz ? [this.toggle('VIBRATION', () => save.haptics, (v) => (save.haptics = v))] : []),
-      this.button('HOW TO PLAY', () => this.help(again), 'small'),
-      this.button('QUIT TO TITLE', o.quit, 'small'),
+      this.row(this.button('HOW TO PLAY', () => this.help(again), 'small'), this.button('QUIT TO TITLE', o.quit, 'small')),
       this.version(),
     );
   }
@@ -303,14 +342,14 @@ export class UI {
       if (points >= n) setTimeout(() => bar.isConnected && audio.star(i + 1), 350 + (n / top) * 900);
     });
     const more = won < 3 ? `${fmt(goals[won] - points)} MORE FOR STAR ${won + 1}` : 'ALL 3 STARS!';
-    return [this.line(`${fmt(points)} POINTS`, 'gold big'), bar, this.line(checkpoint && won < 3 ? `${more}. TRY THE WHOLE STAGE` : more, 'dim')];
+    return [this.count((n) => `${fmt(n)} POINTS`, points, 'gold big', 350, 900), bar, this.line(checkpoint && won < 3 ? `${more}. TRY THE WHOLE STAGE` : more, 'dim')];
   }
 
   over(o: { score: number; best: boolean; stage: string; rush: boolean; checkpoint: boolean; retry: (checkpoint: boolean) => void; quit: Act }) {
     this.show(
       'panel',
       this.line('GAME OVER', 'head'),
-      this.line(fmt(o.score), 'gold big'),
+      this.count(fmt, o.score, 'gold big', 250, 700),
       ...(o.rush ? [] : [this.line(o.best ? 'NEW BEST SCORE!' : `BEST ${fmt(save.hi)}`, 'dim')]),
       ...(o.checkpoint ? [this.button('RETRY FROM CHECKPOINT', () => o.retry(true), 'main'), this.button(`RESTART ${o.stage}`, () => o.retry(false), 'small')] : [this.button(`RETRY ${o.stage}`, () => o.retry(false), 'main')]),
       this.button('TITLE', o.quit, 'small'),

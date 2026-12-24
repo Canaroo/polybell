@@ -4,6 +4,8 @@
   --mint: #7dffc0;
   --white: #fff8ee;
   --plum: #1e173b;
+  /* A fine speckle that makes flat colour look like card. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .5 .3 .3 0 0 -.2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 * {
   box-sizing: border-box;
@@ -118,28 +120,59 @@ canvas#game {
 }
 .card::before {
   z-index: -3;
-  background: #d8607c;
+  background: var(--grain), #d8607c;
   transform: rotate(-1.4deg);
   box-shadow: 0 calc(12 * var(--u)) calc(30 * var(--u)) rgba(10, 3, 30, 0.55);
 }
 .card::after {
   z-index: -2;
-  background: #5fb8b0;
+  background: var(--grain), #5fb8b0;
   transform: rotate(0.9deg);
   box-shadow: 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(10, 3, 30, 0.45);
 }
 .card > :first-child::before {
-  background: repeating-linear-gradient(3deg, #ffffff07 0 1px, transparent 1px 5px), #33216e;
+  background: var(--grain), #33216e;
   box-shadow: 0 calc(3 * var(--u)) calc(9 * var(--u)) rgba(10, 3, 30, 0.45), inset 0 0 0 1.5px rgba(255, 240, 216, 0.4);
   outline: 1.5px dashed rgba(255, 240, 216, 0.28);
   outline-offset: calc(-10 * var(--u));
 }
 .menu.help .card {
-  gap: calc(11 * var(--u));
+  gap: calc(15 * var(--u));
   padding-block: calc(24 * var(--u)) calc(28 * var(--u));
 }
 .menu.open > * {
   animation: arrive 0.32s cubic-bezier(0.2, 1.5, 0.5, 1) backwards;
+}
+.menu.open.panel > * {
+  animation: deal 0.34s cubic-bezier(0.2, 1.25, 0.4, 1) backwards;
+}
+/* The sheet before this one, on its way off the table. */
+.menu.open.leaving {
+  background: none;
+}
+.menu.open.leaving > * {
+  animation: discard 0.2s ease-in forwards;
+}
+.menu.open.leaving.title > * {
+  animation-name: fold;
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(calc(210 * var(--u))) rotate(4deg);
+  }
+}
+@keyframes discard {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-190 * var(--u))) rotate(-5deg);
+  }
+}
+@keyframes fold {
+  to {
+    opacity: 0;
+    transform: scale(0.86);
+  }
 }
 @keyframes arrive {
   from {
@@ -181,15 +214,53 @@ canvas#game {
 .line.tiny {
   --h: 12;
 }
-.row {
-  gap: calc(9 * var(--u));
+.line.lead {
+  --h: 21;
 }
 .row {
   display: flex;
   align-items: center;
-  gap: calc(14 * var(--u));
+  gap: max(8px, calc(16 * var(--u)));
+}
+/*
+ * Every button is a tab of card: matt paper with its corners snipped, standing
+ * on a darker edge, and laid down a touch crooked. Pressing pushes it flat.
+ */
+#ui .btn,
+#ui .icon {
+  --paper: #5a45a4;
+  --side: #21154e;
+  --rise: calc(6 * var(--u));
+  --snip: calc(9 * var(--u));
+  --cut: polygon(var(--snip) 0, 38% 1px, 71% 0, calc(100% - var(--snip)) 1px, 100% var(--snip), calc(100% - 1px) 52%, 100% calc(100% - var(--snip)), calc(100% - var(--snip)) 100%, 60% calc(100% - 1px), 27% 100%, var(--snip) calc(100% - 1px), 0 calc(100% - var(--snip)), 1px 44%, 0 var(--snip));
+  isolation: isolate;
+  filter: drop-shadow(0 calc(5 * var(--u)) calc(5 * var(--u)) rgba(10, 3, 30, 0.4));
+  rotate: var(--tilt, 0deg);
+  transition: transform 0.12s cubic-bezier(0.2, 1.8, 0.5, 1), rotate 0.12s;
+}
+#ui .btn::before,
+#ui .btn::after,
+#ui .icon::before,
+#ui .icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: var(--cut);
+}
+#ui .btn::before,
+#ui .icon::before {
+  z-index: -1;
+  background: var(--grain), linear-gradient(178deg, rgba(255, 255, 255, 0.2), transparent 9% 88%, rgba(20, 8, 50, 0.16)), var(--paper);
+}
+#ui .btn::after,
+#ui .icon::after {
+  z-index: -2;
+  background: var(--side);
+  transform: translateY(var(--rise));
+  transition: transform 0.12s;
 }
 #ui .btn {
+  position: relative;
   min-height: 44px;
   min-width: 44px;
   display: flex;
@@ -197,36 +268,109 @@ canvas#game {
   justify-content: center;
   --h: 24;
   padding: calc(17 * var(--u)) calc(38 * var(--u));
+  color: var(--white);
+}
+#ui .btn.main {
+  --paper: var(--mint);
+  --side: #2f8f70;
+  --tilt: -0.8deg;
   color: var(--plum);
-  background: var(--mint);
-  border-radius: calc(12 * var(--u));
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 calc(6 * var(--u)) 0 #3fae88, 0 calc(12 * var(--u)) calc(14 * var(--u)) rgba(10, 3, 30, 0.4);
-  transition: transform 0.12s cubic-bezier(0.2, 1.8, 0.5, 1), box-shadow 0.12s;
 }
 #ui .btn .vt {
   stroke-width: 1.25;
 }
 #ui .btn.small {
   --h: 15;
+  --rise: calc(5 * var(--u));
   padding: calc(14 * var(--u)) calc(20 * var(--u));
-  color: var(--white);
-  background: #5a45a4;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 240, 216, 0.32), 0 calc(5 * var(--u)) 0 #21154e, 0 calc(9 * var(--u)) calc(10 * var(--u)) rgba(10, 3, 30, 0.35);
+}
+#ui .btn.small:nth-child(3n + 1) {
+  --tilt: 0.9deg;
+}
+#ui .btn.small:nth-child(3n + 2) {
+  --tilt: -0.7deg;
+}
+#ui .btn.small:nth-child(3n) {
+  --tilt: 0.4deg;
+}
+/* Switches: pale card with a tick when on, dark card with a cross when off. */
+.switches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: max(8px, calc(16 * var(--u))) max(8px, calc(18 * var(--u)));
+  margin: calc(4 * var(--u)) 0;
 }
 #ui .btn.toggle {
+  --paper: #2b1b60;
+  --side: #150b36;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  min-width: calc(218 * var(--u));
+  padding-inline: calc(20 * var(--u)) calc(14 * var(--u));
   color: #c9bdf5;
-  background: #2a1a5e;
+}
+#ui .btn.toggle:last-child:nth-child(odd) {
+  grid-column: span 2;
+  justify-self: center;
 }
 #ui .btn.toggle.lit {
+  --paper: #fff0d8;
+  --side: #b89a7c;
   color: var(--plum);
-  background: var(--cyan);
-  box-shadow: 0 calc(5 * var(--u)) 0 #2f9fb3;
 }
-#ui .btn:active {
-  transform: translateY(calc(4 * var(--u)));
-  box-shadow: 0 calc(2 * var(--u)) 0 #2c2160;
+.mark {
+  width: calc(32 * var(--u));
+  padding: calc(4 * var(--u));
+  fill: none;
+  stroke: #ff9db4;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  background: rgba(255, 240, 216, 0.12);
+  border-radius: calc(5 * var(--u));
 }
-#ui button:focus-visible {
+.lit .mark {
+  stroke: #fff8ee;
+  background: #23805f;
+}
+.mark .on,
+.lit .mark .off {
+  display: none;
+}
+.lit .mark .on {
+  display: inline;
+}
+#ui .btn:active,
+#ui .icon:active {
+  rotate: 0deg;
+  transform: translateY(calc(var(--rise) * 0.75));
+}
+#ui .btn:active::after,
+#ui .icon:active::after {
+  transform: translateY(calc(var(--rise) * 0.25));
+}
+@media (hover: hover) {
+  #ui .btn:hover:not(:active),
+  #ui .icon:hover:not(:active) {
+    transform: translateY(calc(-2 * var(--u)));
+    animation: wobble 0.36s ease-out;
+  }
+}
+@keyframes wobble {
+  30% {
+    rotate: 1.8deg;
+  }
+  65% {
+    rotate: -1.4deg;
+  }
+}
+/* The chosen tab glows round its own cut edge. */
+#ui .btn:focus-visible,
+#ui .icon:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 1.5px var(--lemon)) drop-shadow(0 0 1.5px var(--lemon)) drop-shadow(0 0 calc(7 * var(--u)) rgba(255, 232, 92, 0.75));
+}
+#ui .bomb:focus-visible {
   outline: calc(3 * var(--u)) solid var(--lemon);
   outline-offset: calc(4 * var(--u));
 }
@@ -281,11 +425,16 @@ canvas#game {
 .stages {
   display: grid;
   grid-template-columns: repeat(6, auto);
-  gap: calc(14 * var(--u)) calc(12 * var(--u));
+  gap: calc(15 * var(--u)) calc(14 * var(--u));
 }
 .menu.full .stages {
   grid-template-columns: repeat(7, auto);
-  gap: calc(12 * var(--u)) calc(8 * var(--u));
+  gap: calc(14 * var(--u)) calc(11 * var(--u));
+}
+/* Tall phones: fewer to a row, and bigger. */
+.roomy .menu.full .stages {
+  grid-template-columns: repeat(5, auto);
+  gap: calc(17 * var(--u)) calc(17 * var(--u));
 }
 #ui .stages .btn {
   flex-direction: column;
@@ -294,7 +443,12 @@ canvas#game {
   padding: calc(11 * var(--u)) 0 calc(9 * var(--u));
 }
 #ui .menu.full .stages .btn {
-  min-width: calc(74 * var(--u));
+  min-width: calc(70 * var(--u));
+}
+.roomy #ui .menu.full .stages .btn {
+  --h: 19;
+  min-width: calc(94 * var(--u));
+  min-height: 48px;
 }
 .pips {
   display: flex;
@@ -302,10 +456,14 @@ canvas#game {
 }
 .pips svg {
   width: calc(15 * var(--u));
-  fill: rgba(16, 9, 40, 0.55);
+  fill: rgba(16, 9, 40, 0.5);
+  stroke: #a998e8;
+  stroke-width: 2.6;
+  overflow: visible;
 }
 .pips svg.won {
   fill: var(--lemon);
+  stroke: none;
 }
 .starbar {
   position: relative;
@@ -376,22 +534,13 @@ canvas#game {
   width: var(--size);
   height: var(--size);
   color: var(--white);
-  background: #4a3890;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 240, 216, 0.35), 0 3px 6px rgba(10, 3, 30, 0.4);
-  border-radius: calc(10 * var(--u));
-  transition: transform 0.1s, background 0.1s;
-}
-#ui .icon:active {
-  transform: scale(0.9);
-  background: var(--cyan);
-  color: var(--plum);
+  --rise: 3px;
 }
 @media (pointer: coarse) {
   #ui .icon {
     --size: 44px;
     --gap: 8px;
     top: calc(var(--st) + 6px);
-    border-radius: 12px;
   }
 }
 #ui .icon svg,
@@ -542,23 +691,46 @@ canvas#game {
   left: -78px;
   width: 68px;
 }
+/* Sideways there is no height to spare but plenty of width: PLAY joins the other
+   buttons in one row, and the stages below it reach out past the playfield. */
 .gutter .menu.title {
-  padding-top: 76%;
-  gap: calc(12 * var(--u));
+  inset-inline: -66px;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  gap: 9px;
+  padding-top: calc(392 * var(--u));
 }
-.gutter .menu.title.tall {
-  padding-top: 66%;
-  gap: calc(6 * var(--u));
-}
-.gutter .menu.title.tall .line {
+.gutter .menu.title .line {
   display: none;
 }
 .gutter #ui .menu.title .btn {
-  min-height: 40px;
   padding-block: 0;
+}
+.gutter #ui .menu.title .btn.main {
+  padding-inline: 22px;
+}
+.gutter .menu.title .more {
+  flex-wrap: nowrap;
+  max-width: none;
+  gap: 9px;
+}
+.gutter #ui .more .btn {
+  padding-inline: 14px;
+}
+.gutter #ui .menu.title .stages {
+  order: 1;
+  gap: 8px;
+}
+.gutter #ui .menu.title .stages .btn {
+  --h: 24;
+  min-width: 48px;
+  padding-inline: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .menu.open > *,
+  .menu.open.panel > *,
+  #ui .btn:hover:not(:active),
+  #ui .icon:hover:not(:active),
   .starbar i,
   .starbar svg,
   #ui .burst {
@@ -582,29 +754,28 @@ canvas#game {
 }
 #ui .btn.reel {
   gap: calc(20 * var(--u));
-  padding: calc(14 * var(--u));
+  padding: calc(24 * var(--u)) calc(20 * var(--u));
 }
 .reel canvas {
   width: calc(190 * var(--u));
-  border-radius: calc(6 * var(--u));
-  box-shadow: 0 0 0 calc(4 * var(--u)) #fff0d8;
+  border-radius: 1px;
+  box-shadow: 0 0 0 calc(7 * var(--u)) #fff0d8, 0 calc(5 * var(--u)) calc(9 * var(--u)) calc(6 * var(--u)) rgba(10, 3, 30, 0.45);
+  rotate: -2deg;
+}
+/* Held on with a strip of tape. */
+.reel .tape {
+  position: absolute;
+  top: calc(-2 * var(--u));
+  left: calc(82 * var(--u));
+  width: calc(70 * var(--u));
+  height: calc(22 * var(--u));
+  background: rgba(255, 240, 190, 0.78);
+  clip-path: polygon(0 0, 4% 25%, 0 50%, 4% 75%, 0 100%, 100% 100%, 96% 75%, 100% 50%, 96% 25%, 100% 0);
+  rotate: 3deg;
 }
 .reel span {
   display: grid;
   gap: calc(14 * var(--u));
-}
-/* Fourteen stages in two rows, fitted to a phone held sideways. */
-.gutter #ui .stages {
-  column-gap: 2px;
-}
-.gutter #ui .menu.title .stages .btn {
-  box-sizing: border-box;
-  width: 35px;
-  min-width: calc(80 * var(--u));
-  padding-inline: 0;
-}
-#ui .stages .btn {
-  position: relative;
 }
 .stages .paw {
   position: absolute;

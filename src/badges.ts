@@ -32,23 +32,23 @@ export function drawBadges(g: G, p: Player, x: number, y: number, right: number,
     g.fill();
     g.stroke();
     const name = NAMES[kind], small = Math.min(11, (11 * (w - 12)) / textWidth(name, 11));
-    text(g, name, w / 2, 5.5, small, C.white, { align: 'center', edge: 'none' });
+    text(g, name, w / 2, 5, small, C.white, { align: 'center', edge: 'none' });
     g.save();
-    g.translate(wide ? 24 : 18, 28);
-    bellIcon(g, kind, 8.5, color, 2.8);
+    g.translate(wide ? 24 : 17, 28.5);
+    bellIcon(g, kind, 7.6, color, 2.6);
     g.restore();
     const s = over > 0 ? String(Math.ceil(over)) : max ? 'MAX' : wide ? `LV ${n}` : String(n), room = w - (wide ? 46 : 35);
-    const size = Math.min(17, (17 * room) / textWidth(s, 17));
-    text(g, s, (wide ? 40 : 31) + room / 2, 28 - size / 2, size, main, { align: 'center', edge: 'none', weight: 1.35 });
+    const size = Math.min(14, (14 * room) / textWidth(s, 14));
+    text(g, s, (wide ? 40 : 31) + room / 2, 28.5 - size / 2, size, main, { align: 'center', edge: 'none', weight: 1.35 });
     if (over > 0) {
       g.fillStyle = 'rgba(13,5,36,0.55)';
-      g.fillRect(6, 41, w - 12, 7);
+      g.fillRect(6, 41.5, w - 12, 7);
       g.fillStyle = C.lemon;
-      g.fillRect(6, 41, (w - 12) * (over / (kind === 4 ? TUNING.overdrive.shieldTime : TUNING.overdrive.time)), 7);
+      g.fillRect(6, 41.5, (w - 12) * (over / (kind === 4 ? TUNING.overdrive.shieldTime : TUNING.overdrive.time)), 7);
     } else for (let k = 0; k < TOP; k++) {
       const each = (w - 12 - 6) / TOP;
       g.fillStyle = k < n ? main : 'rgba(255,248,238,0.17)';
-      g.fillRect(6 + k * (each + 3), 41, each, 7);
+      g.fillRect(6 + k * (each + 3), 41.5, each, 7);
     }
     if (max && wide) {
       g.translate(w - 5, 4);

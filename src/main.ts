@@ -115,6 +115,8 @@ function resize() {
   cabinet.style.cssText = `left:${left}px;top:${top}px;width:${w}px;height:${h}px`;
   cabinet.classList.toggle('framed', !full);
   cabinet.classList.toggle('gutter', gutter);
+  // Tall phones have room for bigger stage buttons in more rows.
+  cabinet.classList.toggle('roomy', H >= 1000);
   const st = Math.max(0, inset('top') - top), sb = Math.max(0, inset('bottom') - top);
   cabinet.style.setProperty('--u', `${scale}px`);
   cabinet.style.setProperty('--st', `${st}px`);
@@ -278,7 +280,8 @@ function togglePause() {
   paused = !paused;
   input.release();
   audio.duck(paused);
-  if (!paused) return ui.close();
+  // Straight back into the fight: no card sliding across the bullets.
+  if (!paused) return ui.close(true);
   ui.pause({ resume: togglePause, quit: goTitle });
 }
 function toggleMute() {
@@ -407,8 +410,13 @@ function hud() {
       const from = i ? goals[i - 1] : 0, k = clamp((world.stagePoints - from) / (goals[i] - from), 0, 1), star = reg(5, 8.5, 0, 0.5);
       g.save();
       g.translate(157 + i * 18, y + 18);
-      g.fillStyle = 'rgba(255,248,238,0.16)';
+      // An unearned star is a clear outline, so there is always something to aim for.
+      g.fillStyle = 'rgba(13,5,36,0.55)';
       g.fill(star);
+      g.strokeStyle = k < 1 ? '#b3a4ea' : '#fff3b0';
+      g.lineWidth = 1.7;
+      g.lineJoin = 'round';
+      g.stroke(star);
       g.save();
       g.beginPath();
       g.rect(-9, 9 - 18 * k, 18, 18 * k);
@@ -420,9 +428,9 @@ function hud() {
     }
   }
   if (world.lives > 3) {
-    mini(222, y + 19);
+    mini(224, y + 17);
     text(g, `×${world.lives}`, 236, y + 12, 14, C.white, { edge: 'none' });
-  } else for (let i = 0; i < world.lives; i++) mini(218 + i * 23, y + 19);
+  } else for (let i = 0; i < world.lives; i++) mini(222 + i * 24, y + 17);
   const m = world.mult;
   if (m > 1) {
     const col = m >= 8 ? C.magenta : m >= 4 ? C.tangerine : C.lemon;

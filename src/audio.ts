@@ -348,7 +348,10 @@ class Synth {
   /** A boss loses its temper. */
   rage() { this.play('rage', 0.4, (t, b) => [0, 0.16, 0.32].forEach((d, i) => { this.tone(b, 'sawtooth', 130 + i * 50, 320 + i * 90, 0.18, 0.14, t + d); this.tone(b, 'square', 65 + i * 25, 160 + i * 45, 0.18, 0.08, t + d); })); }
   life() { this.play('life', 0.1, (t, b) => [0, 4, 7, 12, 16, 19].forEach((s, i) => this.chime(b, hz(72 + s), 0.5, 0.16, t + i * 0.07, 2, 1.4))); }
-  ui() { this.play('ui', 0.04, (t, b) => this.chime(b, 990, 0.2, 0.12, t, 2, 1)); }
+  /** A card tab pressed down: a dry click, the paper giving, and a small bright note. */
+  ui() { this.play('ui', 0.04, (t, b) => { this.tone(b, 'triangle', 420, 170, 0.045, 0.2, t); this.hiss(b, 'bandpass', 2600, 4600, 0.06, 0.16, t + 0.008); this.chime(b, 990, 0.14, 0.05, t + 0.02, 2, 1); }); }
+  /** A sheet of card sliding across another. */
+  rustle() { this.play('rustle', 0.12, (t, b) => { this.hiss(b, 'bandpass', 1500, 4200, 0.09, 0.07, t); this.hiss(b, 'bandpass', 4200, 2200, 0.13, 0.06, t + 0.07); }); }
   tick() { this.play('tick', 0.05, (t, b) => this.tone(b, 'square', 1500, 1200, 0.025, 0.035, t)); }
   warn() { this.play('warn', 0.3, (t, b) => [0, 0.36, 0.72].forEach((d) => { this.tone(b, 'square', 440, 660, 0.24, 0.07, t + d); this.tone(b, 'sine', 220, 330, 0.24, 0.16, t + d); })); }
   /**
