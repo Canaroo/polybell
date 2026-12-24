@@ -417,18 +417,10 @@ const MARKS: Record<string, Marks> = {
   },
   brolly: { on(g, n) { if (n > 1) torn(g, [56, -68, 52, -80, 60, -86, 57, -96, 68, -92, 78, -84, 74, -68]); if (n > 2) { torn(g, [-30, -68, -24, -82, -14, -84, -16, -92, -4, -86, -6, -70]); g.strokeStyle = TIN; g.lineWidth = 2; trace(g, [21, -112, 66, -72]); g.stroke(); } } },
   hotdog: { off(g, n) { if (n < 2) return; g.strokeStyle = '#ffd8b0'; g.lineWidth = 3; for (const [x, y, r] of BITE) { g.beginPath(); g.arc(x, y, r + 1.2, 2.2, 4.2); g.stroke(); } } },
-  // A bird: feathers knocked out in tufts, a bald patch, a plaster on the crown of its head.
-  pigeon: {
-    on(g, n) {
-      const tuft = (x: number, y: number, a: number) => at(g, x, y, a, () => { for (const k of [-0.5, 0, 0.5]) at(g, 0, 0, k, () => { g.fillStyle = '#e4ecff'; g.fill(new Path2D('M0 0C5-4 5-13 0-17C-5-13-5-4 0 0Z')); g.strokeStyle = '#2a3470'; g.lineWidth = 1.5; g.stroke(new Path2D('M0 0C5-4 5-13 0-17C-5-13-5-4 0 0ZM0-1V-13')); }); });
-      tuft(-26, 34, 2.7); tuft(-10, 46, 2.4);
-      if (n > 1) { g.fillStyle = '#ffc9c0'; g.strokeStyle = '#2a3470'; g.lineWidth = 1.8; g.beginPath(); g.ellipse(34, 45, 17, 9, -0.35, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#d98a88'; for (const [x, y] of [[26, 47], [33, 43], [40, 44], [34, 49]]) blob(g, x, y, 1.3); tuft(20, 50, -2.4); tuft(49, 36, 2); }
-      if (n > 2) { plaster(g, -44, 14, 26, 0.7, true); tuft(4, 40, 2.9); }
-    },
-  },
-  dovehead: { on(g, n) { plaster(g, 18, 14, 18, -0.8, n > 2); } },
-  wing: { on(g, n) { if (n > 1) torn(g, [68, 42, 60, 30, 64, 24, 54, 22, 60, 12, 90, 20], '#3a4a8c'); if (n > 2) torn(g, [30, 50, 34, 34, 28, 28, 40, 26, 46, 34, 44, 50], '#3a4a8c'); } },
-  crown: { on(g, n) { crack(g, [22, -48, 17, -40, 22, -34, 18, -27], 2.4); if (n > 1) chip(g, [-12, -46, -9, -40, -4, -42, 2, -36, 6, -46, 8, -66, -6, -66], '#fff3b0', '#1b2a50', 2.4); } },
+  // A pizza: a scorched slice, tooth marks, and a plaster across its nose.
+  pie: { on(g, n) { if (n > 1) soot(g, 62, 4, 17); if (n > 2) crack(g, [30, -4, 44, 3, 52, -5, 70, 4], 2.6); } },
+  mug: { on(g, n) { scrape(g, 24, 20, 15, 0.7, '#fff3c0', 3); if (n > 1) plaster(g, -28, -2, 19, 0.6, n > 2); if (n > 2) soot(g, 20, -16, 11); } },
+  cap: { on(g, n) { if (n > 1) torn(g, [22, -48, 20, -36, 27, -33, 24, -24, 33, -22, 44, -26, 40, -48], '#1b2f5c'); if (n > 2) hole(g, -20, -30, 3, false); } },
   // Factory steel: scratched enamel, a cracked screen, and in the end its wiring.
   robot: {
     on(g, n) {

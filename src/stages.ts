@@ -1,5 +1,6 @@
 import { audio } from './audio';
 import { TUNING } from './config';
+import { buzz } from './haptics';
 import { midBoss, stageBoss } from './roster';
 import type { Foe } from './foes';
 import { FLANK, type Route } from './moves';
@@ -1277,20 +1278,26 @@ export class StageRunner {
   private readonly mid: number;
   private readonly cues: Cue[];
 
-  /** Boss Rush skips the waves and shortens the alarm. */
-  constructor(private stage: number, private loop: number, rush = false, checkpoint = false) {
+  /** How long the warning lasts, in seconds. */
+  readonly lead: number;
+  /** Seconds since the mid-boss's own alarm began; -1 when there is none. */
+  near = -1;
+
+  /** Boss Rush skips the waves and shortens the alarm; so does meeting the same boss `again`. */
+  constructor(private stage: number, private loop: number, private rush = false, checkpoint = false, again = false) {
+    this.lead = rush ? TUNING.lead.rush : again ? TUNING.lead.again : TUNING.lead.boss;
     this.cues = rush ? [] : choreograph(STAGES[stage](), stage);
     this.mid = this.cues.findIndex((c) => c.mid);
     if (checkpoint) {
       this.i = this.mid + 1;
       this.t = this.cues[this.mid].t - 1.5;
     }
-    if (rush) this.warning = 0.8;
+    if (rush) this.warning = 0;
   }
   /** Roughly how long it takes to reach the boss, in seconds, and how much of that a restart skips. */
   get flight() {
     const last = this.cues.at(-1), pace = TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14);
-    return last ? { seconds: last.t / pace + 24, from: this.t / last.t } : { seconds: 180, from: 0.86 };
+    return last ? { seconds: last.t / pace + 21.4 + this.lead, from: this.t / last.t } : { seconds: 180, from: 0.86 };
   }
   /** The mid-boss has come and gone, so a retry can start from there. */
   passedMid(w: World) {
@@ -1309,7 +1316,9 @@ export class StageRunner {
   update(dt: number, w: World): boolean {
     if (w.boss) return false;
     // Loop+ plays the same score faster.
-    this.t += dt * TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14) * (1 + w.load * TUNING.match.load);
+    const pace = TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14) * (1 + w.load * TUNING.match.load);
+    this.t += dt * pace;
+    this.approach(dt, pace);
     while (this.i < this.cues.length && this.cues[this.i].t <= this.t) this.cues[this.i++].run(w);
     if (this.i < this.cues.length) return false;
     if (this.warning < 0) {
@@ -1317,15 +1326,45 @@ export class StageRunner {
       const airClear = w.enemies.length === 0;
       if ((airClear && this.quietFor > 1.5) || this.quietFor > 11) {
         this.warning = 0;
-        audio.warn();
+        audio.music(null);
+        audio.windDown();
       }
       return false;
     }
     const before = this.warning;
     this.warning += dt;
-    if (before < 1.2 && this.warning >= 1.2) audio.warn();
-    if (this.warning < 2.6) return false;
+    this.alarm(before, w);
+    if (this.warning < this.lead) return false;
     w.boss = stageBoss(this.stage, this.loop);
     return true;
+  }
+  /** What happens in the last seconds before the curtain. `before` is how far it had got last time. */
+  private alarm(before: number, w: World) {
+    const at = (s: number) => before < s && this.warning >= s;
+    if (this.rush) return void (at(0.4) && audio.warn());
+    // Four bars or two: either way the last one ends as the curtain falls.
+    const bars = this.lead > 6 ? 4 : 2, on = this.lead - (bars * 240) / 140;
+    if (at(on)) audio.music('alert', 4 - bars);
+    for (let s = on; s < this.lead - 1; s += 2.4) if (at(s)) { audio.siren(); buzz(TUNING.haptics.phase); }
+    // One last chance to pick something up.
+    if (bars === 4 && at(2)) w.addCloud(W * 0.4);
+    // Footsteps, closer and closer together.
+    for (const [n, left] of [3.4, 2.5, 1.75, 1.1, 0.6, 0.2].entries()) if (at(this.lead - left)) {
+      audio.tread((n + 1) / 6);
+      w.jolt(3 + n);
+      w.grid.blast(w.side ? W : W / 2, w.side ? w.H * 0.5 : 0, 12 + n * 3, 320);
+    }
+  }
+  /** The mid-boss gets a short alarm of its own, over the end of the wave before it. */
+  private approach(dt: number, pace: number) {
+    if (this.near >= 0) {
+      this.near += dt;
+      if (this.i > this.mid) this.near = -1, audio.dim(false);
+      return;
+    }
+    if (this.mid < 0 || this.i > this.mid || (this.cues[this.mid].t - this.t) / pace > TUNING.lead.mid) return;
+    this.near = 0;
+    audio.dim(true);
+    audio.siren();
   }
 }

@@ -4,7 +4,7 @@ import { save } from './storage';
 
 /** Everything you hear is synthesised here: no samples, no downloads. */
 type Wave = OscillatorType;
-export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'nyc' | 'detroit' | 'la' | 'intro' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'finale'
+export type Track = 'title' | 'stage0' | 'stage1' | 'stage2' | 'paso' | 'nyc' | 'detroit' | 'la' | 'intro' | 'bay' | 'carnival' | 'reef' | 'garden' | 'frost' | 'arcade' | 'alert' | 'finale'
   | 'diner' | 'cartridge' | 'gallery' | 'festival' | 'holiday' | 'library' | 'boss' | null;
 
 interface Song {
@@ -203,7 +203,14 @@ class Synth {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     for (const b of [this.sfxBus, this.alertBus]) b.gain.setTargetAtTime(save.sfx ? 1 : 0, t, 0.02);
-    this.musicBus.gain.setTargetAtTime(save.music ? (this.ducked ? 0.22 : 0.72) : 0, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(save.music ? (this.ducked ? 0.22 : 0.72 * this.low) : 0, t, this.low < 1 ? 0.45 : 0.05);
+  }
+  private low = 1;
+  /** The music steps back for a mid-boss's alarm, and comes back up as it arrives. */
+  dim(on: boolean) {
+    if ((this.low < 1) === on) return;
+    this.low = on ? 0.3 : 1;
+    this.applyVolumes();
   }
   duck(on: boolean) {
     this.ducked = on;
@@ -399,6 +406,30 @@ class Synth {
   /** A sheet of card sliding across another. */
   rustle() { this.play('rustle', 0.12, (t, b) => { this.hiss(b, 'bandpass', 1500, 4200, 0.09, 0.07, t); this.hiss(b, 'bandpass', 4200, 2200, 0.13, 0.06, t + 0.07); }); }
   tick() { this.play('tick', 0.05, (t, b) => this.tone(b, 'square', 1500, 1200, 0.025, 0.035, t)); }
+  /** The stage's tune runs down like a clock, and the air goes still. */
+  windDown() {
+    this.play('windDown', 1, (t, b) => {
+      for (const [type, f, v] of [['triangle', 330, 0.16], ['sawtooth', 165, 0.05]] as const) this.tone(b, type, f, 38, 1.05, v, t);
+      this.hiss(b, 'lowpass', 1800, 90, 1.3, 0.2, t);
+    });
+  }
+  /** The siren: a rising wail, twice, over a low horn. */
+  siren() {
+    this.play('siren', 0.4, (t, b) => {
+      for (const d of [0, 0.56]) {
+        for (const [q, v] of [[1, 0.085], [1.414, 0.04]]) this.tone(b, 'sawtooth', 370 * q, 830 * q, 0.5, v, t + d);
+        this.tone(b, 'sine', 185, 415, 0.5, 0.2, t + d);
+      }
+      for (const f of [87.3, 92.5]) this.tone(b, 'square', f, f * 0.985, 1.05, 0.06, t);
+    });
+  }
+  /** One heavy footstep somewhere out of sight; `k` is how near (0-1). */
+  tread(k: number) {
+    this.play('tread', 0.1, (t, b) => {
+      this.tone(b, 'sine', 92, 30, 0.42, 0.22 + 0.32 * k, t);
+      this.hiss(b, 'lowpass', 260 + 500 * k, 70, 0.3, 0.12 + 0.24 * k, t);
+    });
+  }
   warn() { this.play('warn', 0.3, (t, b) => [0, 0.36, 0.72].forEach((d) => { this.tone(b, 'square', 440, 660, 0.24, 0.07, t + d); this.tone(b, 'sine', 220, 330, 0.24, 0.16, t + d); })); }
   /**
    * A boss makes its entrance. Under every one: a rumble, then a thump as the
@@ -426,7 +457,8 @@ class Synth {
         for (let i = 0; i < 26; i++) { const k = i / 26, f = 46 + 90 * Math.sin(k * Math.PI) ** 1.5; for (const [q, v] of [[1, 0.24], [2.02, 0.13], [3.1, 0.07]]) this.tone(b, 'sawtooth', f * q, f * q * 1.06, 0.09, v, t + i * 0.055); }
         this.hiss(b, 'bandpass', 300, 1500, 1.3, 0.4, t);
         break;
-      case 11: // two cabs and a flock of pigeons
+      case 11: // an oven bell, two cabs, and a flock of pigeons
+        this.chime(b, hz(91), 1.3, 0.16, t, 2, 1.6);
         for (const [d, f] of [[0, 392], [0.28, 392], [0.62, 466]]) for (const q of [1, 1.26]) this.tone(b, 'square', f * q, f * q, d > 0.5 ? 0.42 : 0.18, 0.07, t + d);
         for (let i = 0; i < 10; i++) this.hiss(b, 'bandpass', 1500, 900, 0.05, 0.22, t + 0.5 + i * 0.07);
         break;
@@ -495,7 +527,8 @@ class Synth {
   }
   /** The second half of a stage: the same tune with the drums turned down, until the boss brings them back. */
   evening(on: boolean) {
-    this.hush = on ? 0.62 : 1;
+    // Not in New York, which only gets louder after dark.
+    this.hush = on && this.track !== 'nyc' ? 0.62 : 1;
   }
   private hush = 1;
   /** Night drawn across the stage: a long sheet of paper, and a few falling notes. */
@@ -506,12 +539,14 @@ class Synth {
       [16, 12, 9, 7, 4, 0].forEach((s, i) => this.chime(b, hz(72 + s), 0.9, 0.07, t + 0.7 + i * 0.22, 2, 1));
     });
   }
-  music(track: Track) {
+  /** `bar` is where to come in, for a piece that has less time than usual. */
+  music(track: Track, bar = 0) {
+    this.dim(false);
     if (track === this.track) return;
     this.track = track;
     this.hush = 1;
     this.level();
-    this.step = 0;
+    this.step = bar * 16;
     this.nextAt = 0;
   }
   /** Called every frame: queues any notes that fall due in the next moment. */
@@ -578,10 +613,14 @@ class Synth {
   private voice(v: Voice, f: number, dur: number, vol: number, t: number) {
     const b = this.musicBus;
     switch (v) {
-      case 'upright': // plucked gut: a round body and the finger leaving the string
-        this.tone(b, 'triangle', f, f * 0.995, Math.max(dur, 0.34), 0.3 * vol, t);
-        this.tone(b, 'sine', f * 2, f * 2, 0.14, 0.1 * vol, t);
-        this.hiss(b, 'bandpass', 900, 400, 0.03, 0.07 * vol, t);
+      case 'deep': // felt as much as heard, with enough edge on it for a phone's speaker
+        this.tone(b, 'sine', f * 1.05, f, Math.max(dur, 0.24), 0.26 * vol, t);
+        this.reed('triangle', f * 2, Math.max(dur, 0.16), 0.05 * vol, t, { from: 700, peak: 1300, to: 260, rise: 0.008, attack: 0.004, spread: 3, q: 2 });
+        break;
+      case 'sax': // a reed, a bit of breath, and a lean into every note
+        this.hiss(b, 'bandpass', f * 3, f * 2.4, Math.min(dur, 0.12), 0.05 * vol, t);
+        this.reed('sawtooth', f, dur * 0.93, 0.058 * vol, t, { from: 700, peak: 2700, to: 1500, rise: 0.045, attack: 0.016, spread: 3, q: 3.2, bend: 0.95, wobble: [5.4, 16] });
+        this.reed('square', f, dur * 0.9, 0.018 * vol, t, { from: 900, peak: 1700, to: 1000, rise: 0.05, attack: 0.02, spread: 7 });
         break;
       case 'finger': this.reed('triangle', f, Math.max(dur, 0.13), 0.066 * vol, t, { from: 500, peak: 1100, to: 300, rise: 0.01, attack: 0.004, spread: 3 }); this.tone(b, 'square', f * 2, f * 2, 0.05, 0.022 * vol, t); break;
       case 'slap': this.reed('sawtooth', f, Math.max(dur, 0.12), 0.066 * vol, t, { from: 2400, peak: 2600, to: 220, rise: 0.004, attack: 0.003, spread: 4, q: 5 }); this.tone(b, 'sine', f, f, 0.18, 0.13 * vol, t); break;

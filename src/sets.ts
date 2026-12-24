@@ -7,7 +7,9 @@ export const TILE = 900;
 export interface Live {
   x: number; y: number; reach: number; haze?: string; far?: number;
   /** Extra distance it may wander, the areas it belongs to (all, if left out), and the one picture several may share. */
-  roam?: number; in?: number[]; as?: Pick<Live, 'reach' | 'draw'>;
+  roam?: number; in?: number[];
+  /** Lights itself, so night hardly dulls it. */
+  lit?: boolean; as?: Pick<Live, 'reach' | 'draw'>;
   draw(c: Cut): void;
   move(g: G, t: number): void;
 }
@@ -15,6 +17,8 @@ export interface Flat { h: number; speed: number; haze: string; far: number; dro
 export interface Stage { soil: string;
   /** Lamps stay at full strength after dark. */
   bright?: boolean;
+  /** Where the second and third areas begin (0-1), if not a third of the way each. */
+  areas?: [number, number];
   /** How far the sun or moon moves down over the stage; negative means it climbs. */
   sink: number;
   /** Colour of the drifting clouds; none where there is no sky. */
