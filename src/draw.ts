@@ -33,7 +33,7 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 /** Rotates hue and pushes saturation: used to intensify colours on each loop. */
-function shift(color: string, deg: number, sat: number): string {
+export function shift(color: string, deg: number, sat: number): string {
   const [r, g, b] = rgb(color).map((v) => v / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
   let h = 0;
@@ -66,32 +66,6 @@ export function palette(look: number, loop: number): Palette {
   const o = { ...p };
   for (const k of Object.keys(o) as (keyof Palette)[]) o[k] = shift(p[k], loop * 32, 1 + Math.min(loop, 4) * 0.15);
   return o;
-}
-
-/** Paints the soft twilight backdrop once; the game then blits it each frame. */
-export function backdrop(p: Palette, w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = w / 2;
-  c.height = h / 2;
-  const g = c.getContext('2d')!;
-  g.scale(0.5, 0.5);
-  const lin = g.createLinearGradient(0, 0, 0, h);
-  lin.addColorStop(0, p.top);
-  lin.addColorStop(1, p.bottom);
-  g.fillStyle = lin;
-  g.fillRect(0, 0, w, h);
-  const blob = (x: number, y: number, r: number, col: string, a: number) => {
-    const rad = g.createRadialGradient(x, y, 0, x, y, r);
-    rad.addColorStop(0, col);
-    rad.addColorStop(1, col + '00');
-    g.globalAlpha = a;
-    g.fillStyle = rad;
-    g.fillRect(0, 0, w, h);
-  };
-  blob(w * 0.15, h * 0.3, w * 0.75, p.glowA, 0.42);
-  blob(w * 0.95, h * 0.72, w * 0.85, p.glowB, 0.4);
-  blob(w * 0.4, h * 1.05, w * 0.8, p.glowA, 0.4);
-  return c;
 }
 
 const polyCache = new Map<string, Path2D>();
@@ -132,16 +106,40 @@ export function setTint(color: string, amount: number, lineScale = 1) {
 }
 
 /** A glowing outlined shape: tinted fill, soft halo, crisp line. */
+/**
+ * Rich shapes are for the big characters: a dark outline, and a solid body lit
+ * from above, so they hold their own in front of the paper scenery.
+ */
+let rich = false, edged = false;
+/** Everyone else just gets the dark edge. */
+export const setEdge = (on: boolean) => (edged = on);
+export const setRich = (on: boolean) => (rich = on);
+function lit(g: G, color: string, fill: string, dull: boolean): CanvasGradient {
+  const wash = (c: string) => (flash ? mix(c, C.white, flash) : c);
+  const base = dull ? mix(color, C.ink, 0.16) : fill, l = g.createLinearGradient(0, -80, 0, 80);
+  l.addColorStop(0, wash(mix(base, C.white, 0.22)));
+  l.addColorStop(0.5, wash(base));
+  l.addColorStop(1, wash(mix(base, '#4a1a6a', 0.45)));
+  return l;
+}
+
 export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null = mix(color, C.ink, 0.45)) {
-  const a = g.globalAlpha;
+  const a = g.globalAlpha, dull = mix(color, C.ink, 0.45) === fill;
   if (tintBy) {
     color = mix(color, tint, tintBy);
     if (fill && fill[0] === '#') fill = mix(fill, tint, tintBy);
   }
   lw *= thin;
   g.lineJoin = g.lineCap = 'round';
+  if (rich || edged) {
+    g.strokeStyle = '#1c0c3a';
+    g.lineWidth = lw + (rich ? 6 : 4.5);
+    g.globalAlpha = a * (rich ? 0.8 : 0.6);
+    g.stroke(p);
+    g.globalAlpha = a;
+  }
   if (fill) {
-    g.fillStyle = flash && fill[0] === '#' ? mix(fill, C.white, flash) : fill;
+    g.fillStyle = (rich && fill[0] === '#' && lit(g, color, fill, dull)) || (flash && fill[0] === '#' ? mix(fill, C.white, flash) : fill);
     g.fill(p);
   }
   g.strokeStyle = flash ? mix(color, C.white, flash) : color;
@@ -175,6 +173,21 @@ export function face(g: G, s: number, mood: Mood, t: number, lookX = 0) {
   g.strokeStyle = g.fillStyle = C.white;
   g.lineWidth = Math.max(1.6, s * 0.12);
   const blink = t % 3.1 < 0.12;
+  if (rich) {
+    // Bright bodies need inked features to read.
+    g.strokeStyle = '#2a1246';
+    g.lineWidth *= 1.25;
+    if (mood !== 'sleepy' && !blink) {
+      g.beginPath();
+      for (const k of [-1, 1]) {
+        g.moveTo(k * ex + s * 0.23, 0);
+        g.ellipse(k * ex, 0, s * 0.23, s * 0.29, 0, 0, TAU);
+      }
+      g.fillStyle = '#2a1246';
+      g.fill();
+      g.fillStyle = C.white;
+    }
+  }
   g.beginPath();
   if (mood === 'sleepy' || blink) {
     for (const k of [-1, 1]) {

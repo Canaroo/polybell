@@ -380,7 +380,7 @@ canvas#game {
   justify-content: center;
   color: var(--mint);
   /* Barely tinted: bullets passing underneath stay visible. */
-  background: rgba(30, 23, 59, 0.16);
+  background: rgba(24, 12, 58, 0.5);
   border: 2.5px solid currentColor;
   border-radius: 50%;
   opacity: 0.8;

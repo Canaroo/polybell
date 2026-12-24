@@ -6,6 +6,7 @@ import { C, THREAT, clamp, rand, reg, type G } from './draw';
 import { BELLS, DEFS, TOP, W, World, bellIcon, drawBell, fmt } from './entities';
 import { text, textWidth } from './font';
 import { Input } from './input';
+import { place } from './moves';
 import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
@@ -410,7 +411,11 @@ function nameCard() {
 /** Flashing arrowheads under the band, where something big is about to enter. */
 function arrivals() {
   if (state !== 'playing' || !runner || world.boss) return;
-  for (const { x, ground, k } of runner.incoming()) {
+  for (const { x, ground, k, from } of runner.incoming()) {
+    if (from) {
+      flankArrow(from, x / W, k);
+      continue;
+    }
     const s = 11 + (1 - k) * 5, bob = Math.sin(world.time * 14) * 3, y = noticeY + 16 + bob;
     g.save();
     if (world.side) {
@@ -436,6 +441,33 @@ function arrivals() {
     g.restore();
   }
   g.globalAlpha = 1;
+}
+/** Company from the side or from behind: a big arrow on that edge, and the lane it will use. */
+function flankArrow(from: 'left' | 'right' | 'rear', at: number, k: number) {
+  const rear = from === 'rear', [x, y] = place(world, rear ? at : from === 'left' ? 0 : 1, rear ? 1 : at);
+  // Which way it will travel on screen.
+  const dir = world.side ? (rear ? 0 : from === 'left' ? Math.PI / 2 : -Math.PI / 2) : rear ? -Math.PI / 2 : from === 'left' ? 0 : Math.PI;
+  const bob = Math.sin(world.time * 16) * 5;
+  g.save();
+  g.translate(clamp(x, 34, W - 34), clamp(y, world.safeTop + BAND + 40, world.H - world.safeBottom - 120));
+  g.rotate(dir);
+  g.lineCap = g.lineJoin = 'round';
+  g.fillStyle = THREAT.rim;
+  g.globalAlpha = 0.13 * (1 - k * 0.5);
+  g.fillRect(-60, -30, 1300, 60);
+  g.globalAlpha = 0.65 + 0.35 * Math.sin(world.time * 22);
+  for (const [col, lw] of [['#1c0626', 11], [THREAT.rim, 5.5]] as const) {
+    g.strokeStyle = col;
+    g.lineWidth = lw;
+    g.beginPath();
+    for (const s of [0, 17, 34]) {
+      g.moveTo(s - 10 + bob, -15);
+      g.lineTo(s + 5 + bob, 0);
+      g.lineTo(s - 10 + bob, 15);
+    }
+    g.stroke();
+  }
+  g.restore();
 }
 /** Big stage-name cards, the boss alarm, and first-flight hints. */
 function captions() {
@@ -483,6 +515,9 @@ function captions() {
 function logo(g: G) {
   const s = 'POLYBELL', size = 68, cols = [C.cyan, C.magenta, C.tangerine, C.lemon, C.mint, C.cyan, C.magenta, C.tangerine];
   const adv = 5.9 * (size / 6), y0 = 262 + world.safeTop * 0.5, x0 = W / 2 - textWidth(s, size) / 2;
+  // Evening falls on the landscape, so the sign can light up.
+  g.fillStyle = 'rgba(24,10,60,0.46)';
+  g.fillRect(0, 0, W, world.H);
   g.save();
   g.translate(W / 2, y0 - 172);
   g.rotate(Math.sin(world.time * 2.4) * 0.28);
@@ -492,7 +527,8 @@ function logo(g: G) {
   g.restore();
   [...s].forEach((ch, i) => {
     const t = world.time * 2.6 - i * 0.45, y = y0 - Math.max(0, Math.sin(t)) ** 2 * 13;
-    text(g, ch, x0 + i * adv + 3, y + 6, size, '#3a2470', { edge: 'none', weight: 1.55 });
+    text(g, ch, x0 + i * adv, y + 3, size, '#1c0c3a', { edge: 'none', weight: 2.3 });
+    text(g, ch, x0 + i * adv + 3, y + 6, size, '#4a2f8a', { edge: 'none', weight: 1.55 });
     text(g, ch, x0 + i * adv, y, size, cols[i], { edge: 'glow', weight: 1.3 });
     text(g, ch, x0 + i * adv, y, size, C.white, { edge: 'none', weight: 0.32, alpha: 0.85 });
   });

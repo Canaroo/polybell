@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.3.0 --no-git-tag-version` before building.
+`npm version 1.4.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -97,6 +97,12 @@ screen. Boss Rush opens after stage 5, and finishing stage 10 starts a faster lo
 Each stage has three score targets, one star each, and the title screen remembers your best.
 Everything adds up: enemies, bells, overdrives, Star Bursts, ships left, and losing none.
 
+Along the way, squadrons fly set routes (zigzags, weaves, loops, splits), some arrive from the
+sides or behind with an arrow to warn you, and walls with a single gap have to be threaded.
+
+Bosses match your power: a loaded ship still beats them sooner, but never in seconds. When one is
+nearly beaten it makes a **last stand**, an extra attack it hasn't used before.
+
 Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
 score, or restart the whole stage.
 
@@ -118,10 +124,14 @@ floats out as a bell you can win back.
 | `src/roster.ts` | Which boss guards which stage |
 | `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
-| `src/scenery.ts` | Scrolling terrain, and the wisps between ground and sky |
+| `src/moves.ts` | Formation routes, gates, and the bosses' last stands |
+| `src/scenery.ts` | Draws each stage's scenery once, then scrolls it |
+| `src/lands.ts`, `src/sets.ts` | The landscapes seen from above, and the sideways stage sets |
+| `src/paper.ts` | Cut-paper drawing tools the scenery is made with |
+| `src/trims.ts` | Studs, stitches and bulbs that decorate the bosses |
 | `src/ship.ts` | The ship and its wingmen |
 | `src/haptics.ts` | Vibration |
-| `src/grid.ts` | Spring-physics background |
+| `src/grid.ts` | Spring-physics ripples |
 | `src/audio.ts` | Synthesised effects and music |
 | `src/input.ts` | Keyboard, touch and mouse |
 | `src/ui.ts`, `src/style.css` | Menus and touch buttons |
@@ -133,6 +143,7 @@ floats out as a bell you can win back.
 
 - **Hot rim, bright core means danger.** The `THREAT` colours in `src/draw.ts` are reserved for enemy fire, lasers and attack warnings.
 - **Shape backs up colour.** Enemy fire is round, player fire is a thin streak or chevron, your hitbox is a cyan diamond, and ground targets sit on square pads.
+- **Paper is scenery, neon is alive.** Everything behind the fight is matt cut paper; ships, enemies and pick-ups glow and have a dark edge. Scenery never copies the shape of an enemy or pick-up from its own stage.
 - **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.
 - **Shots from the ground climb first.** Small and dim, they can't hurt you; at full size they can.
@@ -144,9 +155,10 @@ floats out as a bell you can win back.
 
 Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace,
 how often enemies fire, how often they fire fans and how fast bosses are; gems, boss health, star targets, extra ships, bells, upgrades and
-haptics are there too. Beyond that:
+haptics are there too. `match` sets how closely
+bosses keep up with a powered-up ship, and `gates` how tight the gaps are. Beyond that:
 
-- **Waves:** each stage is a list of timed calls in `src/stages.ts`.
+- **Waves:** each stage is a list of timed calls in `src/stages.ts`, and `SHOWS` there lists its formations, flankers and gates.
 - **Enemy health and score:** `DEFS` in `src/entities.ts` and `FOES` in `src/foes.ts`.
 - **Starting ships:** `START_LIVES` in `src/entities.ts`.
 

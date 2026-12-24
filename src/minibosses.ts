@@ -1,7 +1,8 @@
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { TUNING } from './config';
-import { C, CONFETTI, TAU, face, inner, neon, poly, reg, type G } from './draw';
+import { C, CONFETTI, TAU, face, inner, neon, poly, reg, setRich, type G } from './draw';
+import { INK, bulbs, fill, line, rosette, shine, studs, within } from './trims';
 import { W, type World } from './entities';
 
 /** A quick mid-stage scrap: arrives fast, dies in one bang, leaves if ignored. */
@@ -31,6 +32,7 @@ export abstract class MidBoss extends Boss {
 /** Stage 1: springs out of its box to throw a fan, ducks to puff a ring. */
 class JackInTheBox extends MidBoss {
   readonly name = 'JACK-IN-THE-BOX';
+  protected readonly encore = 'snake';
   protected home = 205;
   private pop = 0;
   protected move(dt: number, w: World) {
@@ -54,12 +56,25 @@ class JackInTheBox extends MidBoss {
     for (let i = 0; i <= 8; i++) g.lineTo(i % 2 ? 11 : -11, -8 - (up * i) / 8);
     g.stroke();
     neon(g, poly(-40, -14, 40, -14, 36, 44, -36, 44), C.violet, 4);
-    inner(g, reg(5, 17, 0, 0.5), C.lemon, 0.9, 2.4);
+    const box = poly(-40, -14, 40, -14, 36, 44, -36, 44);
+    within(g, box, () => {
+      for (let i = 0; i < 6; i++) fill(g, poly(-40 + i * 15, 28, -32.5 + i * 15, 44, -47.5 + i * 15, 44), i % 2 ? C.cyan : C.magenta);
+      fill(g, poly(-44, -14, 44, -14, 44, -6, -44, -6), C.tangerine);
+    });
+    studs(g, line(6, -33, -10, 33, -10), 2.6, C.lemon);
+    neon(g, reg(5, 17, 0, 0.5), C.lemon, 2.4);
+    // The crank keeps turning.
+    const c = this.t * 4;
+    neon(g, poly(38, 12, 48, 12, 48, 18, 38, 18), C.white, 2);
+    neon(g, poly(48, 15, 48 + Math.cos(c) * 3, 15 + Math.sin(c) * 14), C.white, 3);
+    studs(g, [50, 15 + Math.sin(c) * 14], 5, C.red);
     g.save();
     g.translate(0, -up - 18);
     g.rotate(Math.sin(this.t * 5) * 0.12);
     neon(g, poly(-20, -10, -30, -34, -4, -20, 0, -40, 4, -20, 30, -34, 20, -10), C.tangerine, 3);
     neon(g, reg(8, 22, Math.PI / 8), C.lemon, 3.4);
+    studs(g, [-30, -34, 0, -40, 30, -34], 4, C.lemon);
+    for (let i = 0; i < 5; i++) fill(g, poly(-20 + i * 9, 16, -11 + i * 9, 16, -15.5 + i * 9, 28), i % 2 ? C.cyan : C.magenta);
     face(g, 19, this.dying ? 'wow' : 'grin', this.t);
     g.restore();
   }
@@ -68,6 +83,7 @@ class JackInTheBox extends MidBoss {
 /** Stage 2: glides wall to wall, shedding V-shaped volleys with a clear side to dodge to. */
 class PaperCrane extends MidBoss {
   readonly name = 'THE PAPER CRANE';
+  protected readonly encore = 'rows';
   protected move(_dt: number, w: World) {
     this.x = W / 2 + Math.sin(this.t * 0.75) * 195;
     this.y = this.home + w.safeTop + Math.sin(this.t * 1.5) * 26;
@@ -83,9 +99,15 @@ class PaperCrane extends MidBoss {
     for (const k of [-1, 1]) {
       const wing = poly(k * 8, -8, k * 92, -30 - flap, k * 66, 8 - flap * 0.4, k * 16, 22);
       neon(g, wing, C.coral, 3.4);
+      fill(g, poly(k * 8, -8, k * 92, -30 - flap, k * 40, 2 - flap * 0.3), C.white, 0.24);
+      for (let i = 1; i < 4; i++) studs(g, [k * (20 + i * 16), -6 - i * 5 - flap * (0.2 + i * 0.16)], 3.4, i % 2 ? C.lemon : C.magenta);
       inner(g, poly(k * 8, -8, k * 66, 8 - flap * 0.4, k * 40, -18 - flap * 0.5), C.lemon, 0.6);
     }
     neon(g, poly(0, 50, 14, 14, 10, -24, 0, -40, -10, -24, -14, 14), C.white, 3.4, '#8a6a9a');
+    fill(g, poly(0, 50, 14, 14, 10, -24, 0, -40), INK, 0.16);
+    neon(g, poly(-12, -30, 0, -68, 12, -30, 0, -38), C.magenta, 2.6);
+    neon(g, poly(-6, -34, 0, -56, 6, -34), C.lemon, 1.8);
+    rosette(g, 0, -14, 9, C.coral, C.lemon, this.t);
     neon(g, poly(-7, 44, 0, 64, 7, 44), C.lemon, 2.6);
     g.translate(0, 16);
     face(g, 13, this.dying ? 'wow' : 'cross', this.t);
@@ -95,6 +117,7 @@ class PaperCrane extends MidBoss {
 /** Stage 3: shakes itself, then pours gumballs in slow, swaying arms. */
 class GumballMachine extends MidBoss {
   readonly name = 'THE GUMBALL MACHINE';
+  protected readonly encore = 'cross';
   protected radius = 58;
   protected move(_dt: number, w: World) {
     const shake = this.cd < 0.35 ? Math.sin(this.t * 60) * 3 : 0;
@@ -116,19 +139,29 @@ class GumballMachine extends MidBoss {
   }
   protected paint(g: G) {
     neon(g, poly(-34, 26, 34, 26, 44, 66, -44, 66), C.magenta, 3.6);
+    neon(g, poly(-14, 40, 14, 40, 14, 60, -14, 60), C.lemon, 2.4);
+    neon(g, reg(8, 7), C.white, 2);
+    studs(g, [-30, 34, 30, 34, -36, 58, 36, 58], 3, C.lemon);
+    g.save();
+    g.translate(0, 50);
+    g.rotate(this.t * 3);
+    neon(g, poly(-9, -2, 9, -2, 9, 2, -9, 2), C.white, 1.6);
+    g.restore();
     neon(g, reg(12, 46, Math.PI / 12), C.cyan, 3.8, '#3d3a86');
     for (let i = 0; i < 11; i++) {
       const a = i * 2.4 + this.t * 0.5, r = 9 + ((i * 7) % 26);
       g.fillStyle = CONFETTI[i % 6];
-      g.globalAlpha = 0.6;
+      g.globalAlpha = 0.95;
       g.beginPath();
       g.arc(Math.cos(a) * r, 16 + Math.sin(a) * r * 0.6, 6, 0, TAU);
       g.fill();
     }
     g.globalAlpha = 1;
+    shine(g, 0, 0, 37);
     neon(g, poly(-26, -42, 26, -42, 16, -56, -16, -56), C.magenta, 3.2);
-    neon(g, reg(6, 8), C.lemon, 2.4);
     g.translate(0, -12);
+    bulbs(g, line(5, -20, -33, 20, -33), 2.6, this.t);
+    setRich(false); // a pale face, on dark glass
     face(g, 26, this.dying ? 'wow' : 'smile', this.t);
   }
 }

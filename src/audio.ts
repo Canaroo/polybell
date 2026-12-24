@@ -271,6 +271,8 @@ class Synth {
   }
   /** A shot slips past: air, no impact. */
   whoosh() { this.play('whoosh', 0.16, (t, b) => { this.hiss(b, 'bandpass', 700, 3400, 0.13, 0.3, t); this.hiss(b, 'bandpass', 3200, 600, 0.16, 0.2, t + 0.1); }); }
+  /** Through a gate: a quick rising swish. */
+  thread() { this.play('thread', 0.2, (t, b) => { this.hiss(b, 'bandpass', 900, 4200, 0.16, 0.22, t); this.chime(b, hz(86), 0.3, 0.12, t + 0.05, 2, 1); }); }
   /** Back in the air after losing a ship. */
   ready() { this.play('ready', 0.3, (t, b) => [0, 7, 12].forEach((s, i) => this.tone(b, 'triangle', hz(67 + s), hz(67 + s), 0.12, 0.16, t + i * 0.08))); }
   lastShip() { this.play('lastShip', 0.5, (t, b) => [0, 0.22, 0.6, 0.82].forEach((d) => { this.tone(b, 'sine', 95, 45, 0.18, 0.4, t + 0.35 + d); this.tone(b, 'triangle', 460, 200, 0.16, 0.5, t + 0.35 + d); })); }

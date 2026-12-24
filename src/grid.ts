@@ -109,47 +109,24 @@ export class Grid {
     });
   }
 
-  /** `calm` (0-1) quiets the ripple highlights while bullets need the attention. */
+  /** Only the ripples show, where something has disturbed the air. `calm` (0-1) quiets them in heavy fire. */
   draw(g: G, p: Palette, calm = 0) {
-    const { cols, rows, sp, dx, dy } = this;
-    const { left, top } = this, across = this.side ? 0 : this.shifted, along = this.side ? this.shifted : 0;
-    const minor = new Path2D(), major = new Path2D(), hot = new Path2D();
+    const { cols, rows, sp, dx, dy, left, top } = this;
+    const hot = new Path2D(), HOT = 150;
     const X = (c: number, i: number) => c * sp + left + dx[i];
     const Y = (r: number, i: number) => r * sp + top + dy[i];
-    const HOT = 45;
-    for (let r = 0; r < rows; r++) {
-      const path = (((r - across) % 4) + 4) % 4 === 0 ? major : minor;
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c, x = X(c, i), y = Y(r, i);
-        if (c) path.lineTo(x, y);
-        else path.moveTo(x, y);
-        if (dx[i] * dx[i] + dy[i] * dy[i] > HOT && c && r) {
-          hot.moveTo(X(c - 1, i - 1), Y(r, i - 1));
-          hot.lineTo(x, y);
-          hot.lineTo(X(c, i - cols), Y(r - 1, i - cols));
-        }
-      }
-    }
-    for (let c = 0; c < cols; c++) {
-      const path = (c + along) % 4 === 1 ? major : minor;
-      for (let r = 0; r < rows; r++) {
-        const i = r * cols + c;
-        if (r) path.lineTo(X(c, i), Y(r, i));
-        else path.moveTo(X(c, i), Y(r, i));
-      }
+    for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) {
+      const i = r * cols + c;
+      if (dx[i] * dx[i] + dy[i] * dy[i] <= HOT) continue;
+      hot.moveTo(X(c - 1, i - 1), Y(r, i - 1));
+      hot.lineTo(X(c, i), Y(r, i));
+      hot.lineTo(X(c, i - cols), Y(r - 1, i - cols));
     }
     g.save();
     g.lineJoin = 'round';
-    g.strokeStyle = p.grid;
-    g.lineWidth = 0.8;
-    g.globalAlpha = 0.14;
-    g.stroke(minor);
-    g.lineWidth = 1.1;
-    g.globalAlpha = 0.26;
-    g.stroke(major);
     g.strokeStyle = p.hot;
-    g.lineWidth = 1.1;
-    g.globalAlpha = 0.28 - 0.14 * calm;
+    g.lineWidth = 1.2;
+    g.globalAlpha = 0.22 - 0.1 * calm;
     g.stroke(hot);
     g.restore();
   }

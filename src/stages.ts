@@ -2,9 +2,14 @@ import { audio } from './audio';
 import { TUNING } from './config';
 import { midBoss, stageBoss } from './roster';
 import type { Foe } from './foes';
+import { FLANK, type Route } from './moves';
 import { W, type Enemy, type Kind, type World } from './entities';
 
-interface Cue { t: number; run(w: World): void; mid?: boolean; heavy?: { x: number; ground: boolean } }
+interface Cue { t: number; run(w: World): void; mid?: boolean; heavy?: Arrival;
+  /** Clouds, upgrades and introductions keep their place when a set piece takes over. */
+  keep?: boolean }
+/** Something worth an arrow: where along the edge (in units of the screen's width), and which edge. */
+interface Arrival { x: number; ground: boolean; from?: 'left' | 'right' | 'rear' }
 /** Enemies dangerous enough to be announced before they arrive. */
 const HEAVY = new Set<Kind>(['factory', 'guard', 'cater', 'heart']);
 const NOTICE = 1.2;
@@ -23,6 +28,7 @@ class Timeline {
   debut(t: number, kind: Foe, x = 0.5) {
     this.cues.push({
       t: this.base + t,
+      keep: true,
       run: (w) => {
         w.debut(kind, x * W).wave = true;
         w.waveSize++;
@@ -48,12 +54,12 @@ class Timeline {
     return this;
   }
   clouds(...at: [t: number, x: number][]) {
-    for (const [t, x] of at) this.cues.push({ t: this.base + t, run: (w) => w.addCloud(x * W) });
+    for (const [t, x] of at) this.cues.push({ t: this.base + t, keep: true, run: (w) => w.addCloud(x * W) });
     return this;
   }
   /** A fixed upgrade: 5 rapid fire, 6 big bombs, 7 gem magnet. */
   charm(t: number, kind: number, x: number) {
-    this.cues.push({ t: this.base + t, run: (w) => w.addCharm(kind, x * W) });
+    this.cues.push({ t: this.base + t, keep: true, run: (w) => w.addCharm(kind, x * W) });
     return this;
   }
   // Side view: positions run from the top of the sky (0) to the ground (1).
@@ -93,6 +99,49 @@ class Timeline {
       e.a = i;
       e.vx = swing;
     });
+  }
+  /**
+   * A line of `n` flying one route together, `gap` seconds apart. Every second
+   * one shoots. Those from the sides or behind are announced by an arrow.
+   */
+  troupe(t: number, kind: Kind, route: Route, n: number, at = 0.5, gap = route === 'swirl' ? 0 : 0.3) {
+    for (let i = 0; i < n; i++) {
+      // Partners on a two-stranded route set off side by side.
+      const pair = route === 'weave' || route === 'split' ? i >> 1 : i;
+      this.cues.push({
+        t: this.base + t + pair * gap,
+        heavy: FLANK.has(route) && !i ? { x: at * W, ground: false, from: route as Arrival['from'] } : undefined,
+        run: (w) => {
+          const e = w.enter(kind, 300);
+          // Out of sight until its first step puts it on the route.
+          Object.assign(e, { march: { route, i, n, at }, x: -40, y: -29, cd: i % 2 ? 0.9 + (i % 3) * 0.4 : 99, wave: true });
+          w.waveSize++;
+        },
+      });
+    }
+    return this;
+  }
+  /** Walls to thread, one after another, each gap centred at the next of `at` (0-1). */
+  squeeze(t: number, at: number[], sway = 0) {
+    at.forEach((u, i) => {
+      this.cues.push({
+        t: this.base + t + i * 1.75,
+        run: (w) => {
+          const { width, narrows, least } = TUNING.gates;
+          w.gate(u, Math.max(least, width - w.stage * narrows), i % 2 ? sway : 0);
+        },
+      });
+    });
+    return this;
+  }
+  /** Clears the ordinary waves out of `[from, to]` and plays `piece` there instead. */
+  swap(from: number, to: number, piece: (l: this) => void) {
+    const kept = this.cues.filter((c) => c.keep || c.mid || c.t < from || c.t > to);
+    this.cues.length = 0;
+    this.cues.push(...kept);
+    this.from(0);
+    piece(this);
+    return this;
   }
   done() {
     return this.cues.sort((a, b) => a.t - b.t);
@@ -722,6 +771,42 @@ function musicBox() {
 export const STAGES = [playground, bay, skyway, carnival, factory, reef, garden, peaks, arcade, musicBox];
 
 /** Walks a timeline, then raises the alarm and brings on the boss. */
+/** The set pieces of each stage: who dances, on which routes, and where the gaps are. */
+interface Show {
+  /** Early, middle and closing formations. */
+  open: [Kind, Route, number]; middle: [Kind, Route, number]; close: [Kind, Route, number];
+  /** Two flanking arrivals: who, from where, how many, and at what height or column. */
+  flanks: [Kind, Route, number, number][];
+  /** Two runs of gates, and how far the second run's gaps slide about. */
+  gates: [number[], number[]]; sway: number;
+}
+const SHOWS: Show[] = [
+  { open: ['dart', 'zig', 7], middle: ['dart', 'weave', 10], close: ['dart', 'swirl', 8], flanks: [['dart', 'left', 4, 0.3], ['plane', 'right', 5, 0.35]], gates: [[0.5, 0.3, 0.6], [0.35, 0.65, 0.4, 0.7]], sway: 0 },
+  { open: ['gull', 'zig', 7], middle: ['gull', 'loop', 7], close: ['kite', 'weave', 8], flanks: [['gull', 'left', 4, 0.35], ['gull', 'rear', 4, 0.3]], gates: [[0.5, 0.3, 0.55], [0.6, 0.3, 0.55, 0.25]], sway: 0 },
+  { open: ['plane', 'weave', 8], middle: ['plane', 'loop', 7], close: ['dart', 'zig', 9], flanks: [['plane', 'left', 5, 0.3], ['plane', 'rear', 3, 0.25]], gates: [[0.4, 0.65, 0.35], [0.6, 0.3, 0.6, 0.35]], sway: 0 },
+  { open: ['kite', 'zig', 7], middle: ['gull', 'swirl', 8], close: ['heart', 'weave', 8], flanks: [['gull', 'rear', 4, 0.7], ['kite', 'left', 5, 0.4]], gates: [[0.35, 0.6, 0.3], [0.5, 0.25, 0.6, 0.4]], sway: 26 },
+  { open: ['heart', 'split', 8], middle: ['dart', 'zig', 10], close: ['plane', 'swirl', 9], flanks: [['heart', 'left', 5, 0.3], ['plane', 'rear', 4, 0.75]], gates: [[0.3, 0.6, 0.35, 0.65], [0.5, 0.25, 0.6, 0.35]], sway: 30 },
+  { open: ['jelly', 'zig', 6], middle: ['gull', 'weave', 10], close: ['gull', 'loop', 9], flanks: [['gull', 'rear', 5, 0.3], ['jelly', 'left', 5, 0.35]], gates: [[0.6, 0.35, 0.65], [0.3, 0.55, 0.25, 0.6]], sway: 34 },
+  { open: ['bee', 'loop', 6], middle: ['bee', 'zig', 8], close: ['dart', 'weave', 12], flanks: [['bee', 'right', 5, 0.3], ['dart', 'rear', 4, 0.3]], gates: [[0.65, 0.35, 0.6, 0.3], [0.45, 0.7, 0.4, 0.7]], sway: 38 },
+  { open: ['kite', 'swirl', 7], middle: ['heart', 'zig', 8], close: ['kite', 'weave', 10], flanks: [['gull', 'left', 6, 0.3], ['gull', 'rear', 5, 0.65]], gates: [[0.3, 0.6, 0.3], [0.6, 0.35, 0.65, 0.35]], sway: 40 },
+  { open: ['dart', 'swirl', 9], middle: ['plane', 'weave', 12], close: ['bee', 'zig', 9], flanks: [['plane', 'left', 6, 0.3], ['plane', 'rear', 5, 0.7]], gates: [[0.35, 0.65, 0.3, 0.6], [0.6, 0.3, 0.65, 0.4]], sway: 44 },
+  { open: ['note', 'weave', 8], middle: ['gull', 'zig', 10], close: ['kite', 'swirl', 10], flanks: [['heart', 'rear', 4, 0.3], ['note', 'left', 6, 0.35]], gates: [[0.6, 0.3, 0.55, 0.25], [0.35, 0.65, 0.35, 0.6]], sway: 46 },
+];
+/** Slots the set pieces in, giving each a stretch of the stage to itself. */
+function choreograph(cues: Cue[], stage: number) {
+  const { open, middle, close, flanks, gates, sway } = SHOWS[stage], l = new Timeline();
+  l.cues.push(...cues);
+  const [f1, f2] = flanks;
+  l.swap(17, 21, (l) => l.troupe(17, open[0], open[1], open[2], 0.4));
+  l.swap(29.5, 33, (l) => l.troupe(30, f1[0], f1[1], f1[2], f1[3]));
+  l.swap(59.5, 67, (l) => l.squeeze(60, gates[0]));
+  l.swap(84, 88.5, (l) => l.troupe(84.5, middle[0], middle[1], middle[2], 0.6));
+  l.swap(100, 103, (l) => l.troupe(100.5, f2[0], f2[1], f2[2], f2[3]));
+  l.swap(116, 127, (l) => l.squeeze(117.5, gates[1], sway));
+  l.swap(143, 146, (l) => l.troupe(143.5, close[0], close[1], close[2], 0.5).troupe(146, f1[0], f1[1], f1[2] + 1, f1[3]));
+  return l.done();
+}
+
 export class StageRunner {
   t = 0;
   /** Counts up once the waves are over; -1 before that. */
@@ -733,7 +818,7 @@ export class StageRunner {
 
   /** Boss Rush skips the waves and shortens the alarm. */
   constructor(private stage: number, private loop: number, rush = false, checkpoint = false) {
-    this.cues = rush ? [] : STAGES[stage]();
+    this.cues = rush ? [] : choreograph(STAGES[stage](), stage);
     this.mid = this.cues.findIndex((c) => c.mid);
     if (checkpoint) {
       this.i = this.mid + 1;
@@ -746,7 +831,7 @@ export class StageRunner {
     return this.mid >= 0 && this.i > this.mid && !w.boss?.mini;
   }
   /** Heavy arrivals in the next moment: where, and how close (1 = far off, 0 = now). */
-  incoming(): { x: number; ground: boolean; k: number }[] {
+  incoming(): (Arrival & { k: number })[] {
     const out = [];
     for (let i = this.i; i < this.cues.length && this.cues[i].t < this.t + NOTICE; i++) {
       const { heavy, t } = this.cues[i];

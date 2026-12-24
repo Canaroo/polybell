@@ -103,7 +103,7 @@ export const FOES: Record<Foe, Def> = {
     update(e, dt, w) {
       e.x -= (e.a ? 24 : 66) * dt;
       e.y = e.b + Math.sin(e.t * 1.4) * 34;
-      if (!e.a && e.x < 580 && (e.hp < 5 || Math.hypot(w.player.x - e.x, w.player.y - e.y) < 175)) e.a = 0.001;
+      if (!e.a && e.x < 580 && (e.hp < e.max || Math.hypot(w.player.x - e.x, w.player.y - e.y) < 175)) e.a = 0.001;
       if (!e.a) return;
       e.a += dt;
       if (e.a < FUSE) return;

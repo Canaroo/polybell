@@ -3,12 +3,13 @@ import type { Boss } from './bosses';
 import { TUNING } from './config';
 import { COURSE } from './course';
 import {
-  C, CONFETTI, SPR, TAU, THREAT, backdrop, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setFlash, setTint, shade, stamp,
+  C, CONFETTI, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setEdge, setFlash, setTint, shade, stamp,
   type G, type Palette,
 } from './draw';
 import { text, textWidth } from './font';
 import { Grid } from './grid';
 import { CARDS, FOES, type Foe } from './foes';
+import { addGate, blocked, drawGates, follow, updateGates, type Gate, type March } from './moves';
 import { buzz } from './haptics';
 import type { Input } from './input';
 import { Scenery } from './scenery';
@@ -215,6 +216,10 @@ export interface Enemy {
   kind: Kind; x: number; y: number; vx: number; vy: number; hp: number; t: number;
   /** Meaning depends on the kind: side, index, heading, chosen height... */
   a: number; b: number; cd: number; flash: number; sq: number; seen: boolean;
+  /** Health it arrived with. */
+  max: number;
+  /** Flying in formation: its route replaces its usual habits. */
+  march?: March;
   /** Under a maestro's protection right now. */
   guarded: boolean;
   /** Part of the stage's own waves, so it counts in the end-of-stage tally. */
@@ -1008,6 +1013,14 @@ export const DEFS: Record<Kind, Def> = {
 };
 
 // --- player ------------------------------------------------------------------
+/** What a new game on each stage hands you; harder stages start better armed. */
+const loadout = (stage: number) => ({
+  speed: stage ? 1 : 0, spread: Math.min(2, Math.ceil(stage / 2)), options: stage > 4 ? 1 : 0, shield: 0, charms: [stage > 4 ? 1 : 0, 0, 0],
+});
+/** Damage that lands on something straight ahead, per beat of the basic cannon. */
+const gunPower = (p: { spread: number; options: number; charms: number[] }) =>
+  ([1, 1.5, 1.65, 1.85][p.spread] + p.options * 0.45) * (TUNING.charms.rapid[0] / TUNING.charms.rapid[p.charms[0]]);
+
 export class Player {
   x = W / 2; y = 0; tx = W / 2; ty = 0; tilt = 0; sq = 0;
   speed = 0; spread = 0; options = 0; shield = 0;
@@ -1313,6 +1326,8 @@ export class World {
   private maxed = 0;
   /** Big announcements, shown one at a time. */
   banners: { title: string; sub: string; color: string; t: number }[] = [];
+  /** Walls with a gap to fly through. */
+  gates: Gate[] = [];
   /** The latest burst of points, for the counter in the corner. */
   scored = { n: 0, t: 9 };
   /** Fades from 1 after losing a ship: the red edge around the screen. */
@@ -1344,7 +1359,6 @@ export class World {
   look = 0;
   /** Units at the bottom kept clear for on-screen buttons. */
   dock = 0;
-  private bg: HTMLCanvasElement | null = null;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(private hooks: WorldHooks) {
@@ -1367,7 +1381,6 @@ export class World {
     const dy = H - this.H;
     this.H = H;
     this.grid.resize(W, H);
-    this.bg = null;
     if (this.player.y <= H + 60) {
       this.player.y += dy;
       this.player.ty += dy;
@@ -1380,8 +1393,21 @@ export class World {
     this.lifeStep = 0;
     this.nextLife = TUNING.extends.at[0];
     this.gemCount = this.charge = 0;
-    const head = stage || checkpoint;
-    Object.assign(this.player, { speed: head ? 1 : 0, spread: Math.min(2, Math.max(head ? 1 : 0, Math.ceil(stage / 2))), options: stage > 4 ? 1 : 0, shield: 0, charms: [stage > 4 ? 1 : 0, 0, 0] });
+    const kit = loadout(stage);
+    if (checkpoint) Object.assign(kit, { speed: 1, spread: Math.max(1, kit.spread) });
+    Object.assign(this.player, kit);
+  }
+  /**
+   * How hard the guns hit, as a multiple of what a fresh ship has on this stage.
+   * Overdrive is left out on purpose: that one is meant to feel unfair.
+   */
+  get firepower() {
+    return gunPower(this.player) / gunPower(loadout(this.stage));
+  }
+  /** How much of a shot a boss shrugs off, so a loaded ship still gets a proper fight. */
+  get toughness() {
+    const k = this.firepower;
+    return k ** (k > 1 ? TUNING.match.bosses : TUNING.match.mercy);
   }
   beginStage(stage: number, loop: number) {
     this.stage = stage;
@@ -1390,8 +1416,7 @@ export class World {
     this.side = this.grid.side = side;
     this.look = look;
     this.pal = palette(look, loop);
-    this.bg = null;
-    this.scenery.bake(this.pal, look, side);
+    this.scenery.bake(look, loop, side);
     this.clear();
     this.kills = this.waveSize = this.waveDown = 0;
     this.shipsLost = this.bellPoints = this.stars = this.maxed = 0;
@@ -1408,6 +1433,7 @@ export class World {
     this.lasers = [];
     this.popups = [];
     this.waves = [];
+    this.gates = [];
     this.tag = null;
     this.gems = [];
     this.scars = [];
@@ -1431,7 +1457,9 @@ export class World {
   // --- spawning ---
   spawn(kind: Kind, x: number, y = -40): Enemy {
     const d = DEFS[kind];
-    const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp: d.hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false, wave: false, guarded: false };
+    // Small fry never change; anything sturdy keeps pace with your guns.
+    const hp = d.hp < 3 ? d.hp : d.hp * (1 + Math.max(0, this.firepower - 1) * TUNING.match.enemies);
+    const e: Enemy = { kind, x, y, vx: 0, vy: d.ground ? GROUND : 90, hp, max: hp, t: 0, a: 0, b: 0, cd: rand(2.2, 1.1), flash: 0, sq: 0, seen: false, wave: false, guarded: false };
     if (kind === 'plane') Object.assign(e, { vx: Math.PI / 2, vy: 235 * lerp(1, this.speedMul, 0.5), a: x < W / 2 ? -1 : 1, cd: rand(1.4, 0.7) });
     if (kind === 'puff') Object.assign(e, { a: rand(240, 130), b: clamp(x, 80, W - 80) });
     if (kind === 'guard') Object.assign(e, { b: rand(230, 130) });
@@ -1579,6 +1607,15 @@ export class World {
     this.bellPoints += n;
     this.banner(title, `+${fmt(n)} POINTS`, color);
   }
+  gate(u: number, width: number, sway: number) {
+    addGate(this, u, width, sway);
+  }
+  /** Made it through a gate. */
+  threaded() {
+    this.addScore(500);
+    this.pop(this.player.x, this.player.y - 52, '+500', C.lemon, 15);
+    audio.thread();
+  }
   launch() {
     audio.launch();
   }
@@ -1637,7 +1674,7 @@ export class World {
     this.jolt(12);
     this.lasers = [];
     for (const e of this.enemies) this.damage(e, damage, true);
-    this.boss?.damage(bossDamage, this);
+    this.boss?.damage(Math.min(bossDamage, this.boss.max * TUNING.match.burst), this, true);
     audio.starBurst();
     buzz(TUNING.haptics.burst);
   }
@@ -1790,6 +1827,7 @@ export class World {
       if (mini) this.hooks.midDown();
       else this.hooks.bossDown();
     }
+    updateGates(this, dt);
     this.updateShots(dt);
     this.updateBombs(dt);
     this.updateBells(dt);
@@ -1813,7 +1851,8 @@ export class World {
       } else if (d.ground) e.y += GROUND * dt;
       this.fromGround = d.ground === true && !this.side;
       const { cd } = e;
-      d.update(e, dt, this);
+      if (e.march) follow(e, dt, this);
+      else d.update(e, dt, this);
       if (e.cd > cd && e.cd < 50) e.cd = e.t + (e.cd - e.t) * TUNING.difficulty.reload;
       this.fromGround = false;
       const inside = e.x > -30 && e.x < W + 30 && e.y > -30 && e.y < this.H + 30;
@@ -1837,6 +1876,11 @@ export class World {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       if (s.y < -20 || s.x < -20 || s.x > W + 20 || (this.side && s.y > this.floor)) {
+        shots.remove(i);
+        continue;
+      }
+      if (this.gates.length && blocked(this, s.x, s.y)) {
+        this.spark(s.x, s.y, C.lemon);
         shots.remove(i);
         continue;
       }
@@ -2120,14 +2164,12 @@ export class World {
 
   // --- drawing ---
   draw(g: G) {
-    this.bg ??= backdrop(this.pal, W, this.H);
     g.save();
     if (this.shake > 0) g.translate(rand(this.shake, -this.shake) * 0.6, rand(this.shake, -this.shake) * 0.6);
-    g.drawImage(this.bg, -12, -12, W + 24, this.H + 24);
     // Strict layers, back to front. Danger is always nearer than decoration.
     // 1. Backdrop
     if (this.side) {
-      this.scenery.drawFar(g, this.floor);
+      this.scenery.drawFar(g, this.floor, this.H, this.safeTop + 62);
       this.scenery.drawSky(g, this.H, this.busy);
     } else this.scenery.drawGround(g, this.H);
     this.grid.draw(g, this.pal, this.busy);
@@ -2155,6 +2197,7 @@ export class World {
     this.boss?.draw(g, this);
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
     this.drawGuard(g);
+    drawGates(g, this);
     // 4. Gems, clouds and bells
     for (const m of this.gems) if (!m.fly) this.drawGem(g, m);
     for (const c of this.clouds) this.drawCloud(g, c);
@@ -2282,7 +2325,7 @@ export class World {
     g.restore();
   }
   private spawnless(kind: Kind): Enemy {
-    return { kind, x: 0, y: 0, vx: 0, vy: 0, hp: 1, t: 0, a: 0, b: 0, cd: 9, flash: 0, sq: 0, seen: true, wave: false, guarded: false };
+    return { kind, x: 0, y: 0, vx: 0, vy: 0, hp: 1, max: 1, t: 0, a: 0, b: 0, cd: 9, flash: 0, sq: 0, seen: true, wave: false, guarded: false };
   }
   private drawPopups(g: G) {
     for (const q of this.popups) {
@@ -2469,11 +2512,13 @@ export class World {
     const s = Math.sin(e.sq * Math.PI) * 0.2, idle = Math.sin(e.t * 7) * 0.035;
     g.scale(1 + s + idle, 1 - s - idle);
     setFlash(e.flash > 0 ? 0.5 : 0);
-    const wound = d.hp >= 4 ? woundOf(e.hp / d.hp) : 0;
+    const wound = d.hp >= 4 ? woundOf(e.hp / e.max) : 0;
     if (wound) setTint(HEAT, woundTint(wound, e.t), d.ground ? 0.8 : 1);
     else if (d.ground && !this.side) setTint(SLATE, groundMute, 0.8);
     g.save();
+    setEdge(!d.ground);
     d.draw(g, e, this);
+    setEdge(false);
     g.restore();
     setTint('', 0);
     setFlash(0);

@@ -1,6 +1,7 @@
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
 import { C, TAU, face, inner, lerp, neon, poly, rand, reg, type G } from './draw';
+import { bow, bulbs, circle, fill, line, ring, rosette, shine, stitch, studs, within } from './trims';
 import { W, type World } from './entities';
 import { MidBoss } from './minibosses';
 
@@ -11,6 +12,7 @@ const reach = (w: World, most: number) => Math.min(most, (w.floor - w.safeTop) *
 /** Toy Box Bay: takes a deep breath, then lets it all out. */
 export class Puffer extends MidBoss {
   readonly name = 'THE PUFFER';
+  protected readonly encore = 'spiral';
   protected berth = W - 120;
   private puff = 0;
   protected move(dt: number, w: World) {
@@ -36,7 +38,14 @@ export class Puffer extends MidBoss {
       neon(g, poly(Math.cos(a - 0.13) * r, Math.sin(a - 0.13) * r, Math.cos(a) * q, Math.sin(a) * q, Math.cos(a + 0.13) * r, Math.sin(a + 0.13) * r), C.lemon, 2.2);
     }
     neon(g, reg(12, 42 * s), C.tangerine, 3.8);
-    inner(g, reg(12, 30 * s), C.white, 0.3);
+    within(g, reg(12, 42 * s), () => {
+      fill(g, poly(-60 * s, 14 * s, 60 * s, 14 * s, 60 * s, 60 * s, -60 * s, 60 * s), C.white, 0.5);
+      for (const [x, y, r] of [[18, -20, 8], [28, -4, 6], [6, -32, 5], [22, 10, 4]]) studs(g, [x * s, y * s], r * s * 0.8, C.magenta);
+    });
+    const fin = Math.sin(this.t * 10) * 7;
+    neon(g, poly(12 * s, 8 * s, 32 * s, 2 * s + fin, 30 * s, 20 * s + fin, 14 * s, 18 * s), C.coral, 2.4);
+    bow(g, 6 * s, -44 * s, 13, C.cyan);
+    shine(g, 0, 0, 34 * s);
     g.translate(-9 * s, 0);
     face(g, 24 * s, this.dying || this.puff > 0.4 ? 'wow' : 'cross', this.t, -1);
   }
@@ -45,6 +54,7 @@ export class Puffer extends MidBoss {
 /** Moonlit Carnival: gallops on the spot, kicking horseshoes in high arcs. */
 export class RockingHorse extends MidBoss {
   readonly name = 'THE ROCKING HORSE';
+  protected readonly encore = 'fans';
   protected berth = W - 125;
   protected move(_dt: number, w: World) {
     const u = this.t - this.intro;
@@ -68,10 +78,26 @@ export class RockingHorse extends MidBoss {
     for (const x of [-28, 26]) neon(g, poly(x - 6, 14, x + 6, 14, x + (x < 0 ? -2 : 12), 50, x + (x < 0 ? -12 : 2), 50), C.white, 2.8);
     neon(g, poly(44, -8, 70, -20, 64, 6, 74, 22, 44, 10), C.magenta, 3);
     neon(g, poly(-40, -12, 42, -14, 48, 8, 36, 24, -34, 24, -44, 8), C.white, 3.8);
+    // Dapples, and a saddle blanket with a fringe.
+    studs(g, [30, -4, 36, 8, 26, 12], 4, C.peach);
+    neon(g, poly(-15, -16, 27, -16, 24, 16, -11, 16), C.cyan, 2.4);
+    studs(g, line(6, -9, 16, 22, 16), 2.8, C.lemon);
     neon(g, poly(-20, -14, -30, -56, -54, -52, -74, -34, -68, -22, -48, -26, -42, 6), C.white, 3.6);
     neon(g, poly(-20, -10, -12, -34, -20, -58, -34, -62, -28, -40), C.magenta, 3);
     neon(g, poly(-10, -18, 22, -18, 16, 6, -6, 6), C.violet, 3);
-    inner(g, reg(5, 9), C.lemon, 0.9);
+    rosette(g, 5, -5, 9, C.magenta, C.lemon, this.t);
+    // Bridle, bells and hooves.
+    g.strokeStyle = C.red;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.moveTo(-60, -50);
+    g.lineTo(-55, -25);
+    g.moveTo(-57, -36);
+    g.quadraticCurveTo(-30, -14, -10, -14);
+    g.stroke();
+    studs(g, [-57, -36, -40, -23, -24, -16], 3.4, C.lemon);
+    neon(g, poly(-36, -60, -30, -78, -22, -62), C.white, 2.2);
+    for (const x of [-34, 32]) neon(g, poly(x - 6, 44, x + 6, 44, x + 7, 52, x - 7, 52), C.tangerine, 2);
     g.translate(-46, -40);
     face(g, 13, this.dying ? 'wow' : 'cross', this.t, -1);
   }
@@ -80,9 +106,10 @@ export class RockingHorse extends MidBoss {
 // --- Toy Box Bay: the Wind-Up Whale ----------------------------------------------
 export class WindUpWhale extends Boss {
   readonly name = 'THE WIND-UP WHALE';
+  protected readonly encore = 'cross';
   readonly bonus = 30000;
   protected berth = W - 146;
-  private cd = 1;
+  protected cd = 1;
   private act = 0;
   private left = 3;
   /** Attack in progress: 0 snap at you, 1 rain from the blowhole, 2 a wave with a gap. */
@@ -149,7 +176,25 @@ export class WindUpWhale extends Boss {
     belly.closePath();
     neon(g, belly, C.white, 2.4, '#6d6bb8');
     for (let i = 0; i < 5; i++) inner(g, poly(-70 + i * 26, 27, -60 + i * 25, 46), C.white, 0.5, 2);
+    // Riveted plates, portholes with someone home, and a painted anchor.
+    within(g, body, () => {
+      stitch(g, poly(-30, -70, -22, 30), C.white);
+      stitch(g, poly(40, -60, 36, 40), C.white);
+    });
+    studs(g, line(7, -76, 14, 66, 15), 2.8, C.lemon);
+    for (const x of [-6, 20]) {
+      studs(g, [x, -20], 10, C.lemon);
+      studs(g, [x, -20], 6, '#8fe0ff');
+    }
+    shine(g, -20, 22, 76, -2.3, -1.75);
     neon(g, poly(-6, 26, 30, 30, 22, 62 + wag * 0.6, 2, 52), C.cyan, 3);
+    // Spray from the blowhole.
+    for (let i = 0; i < 5; i++) {
+      const k = (this.t * 0.9 + i / 5) % 1;
+      g.globalAlpha = 1 - k;
+      studs(g, [-12 + (i - 2) * k * 16, -70 - Math.sin(k * 2.6) * 34], 4.5 - k * 2, C.cyan);
+    }
+    g.globalAlpha = 1;
     neon(g, poly(-22, -56, -2, -58, -4, -66, -20, -65), C.violet, 2.6);
     g.translate(-56, -8);
     face(g, 25, this.dying ? 'wow' : this.mode === 1 ? 'grin' : 'cross', this.t, -1);
@@ -159,10 +204,11 @@ export class WindUpWhale extends Boss {
 // --- Moonlit Carnival: the Moon Carousel -------------------------------------------
 export class MoonCarousel extends Boss {
   readonly name = 'THE MOON CAROUSEL';
+  protected readonly encore = 'spiral';
   readonly bonus = 40000;
   protected berth = W - 150;
   private spin = 0;
-  private cd = 1;
+  protected cd = 1;
   private n = 0;
   private act = 0;
   private shut = 1;
@@ -227,15 +273,23 @@ export class MoonCarousel extends Boss {
     g.arc(0, 0, 104, 0, TAU);
     g.lineWidth = 2;
     g.stroke();
+    bulbs(g, ring(24, 104, this.spin), 3, this.t);
     for (let i = 0; i < 6; i++) {
       const c = this.car(i);
       g.save();
       g.translate(c.x - this.x, c.y - this.y);
       neon(g, poly(-20, -6, 20, -6, 15, 18, -15, 18), i % 2 ? C.magenta : C.cyan, 3);
       neon(g, poly(-23, -8, 0, -26, 23, -8), C.lemon, 2.6);
+      for (let k = 0; k < 4; k++) fill(g, poly(-20 + k * 10, -7, -10 + k * 10, -7, -15 + k * 10, 1), k % 2 ? C.white : C.tangerine);
+      studs(g, [-7, 8, 7, 8], 3, C.lemon);
+      studs(g, [0, -28], 3.4, C.white);
       g.restore();
     }
     neon(g, reg(16, 58), C.lemon, 4.4);
+    for (const [x, y, r] of [[-30, -32, 8], [4, -44, 5], [-42, 16, 6], [-10, 42, 7], [18, 34, 4]]) {
+      fill(g, circle(x, y, r), '#8a6a1f', 0.4);
+    }
+    stitch(g, reg(16, 50), C.white);
     // The dark of the moon: a crescent that closes as it charges its beams.
     g.save();
     g.beginPath();
@@ -246,6 +300,10 @@ export class MoonCarousel extends Boss {
     g.arc(62 - this.shut * 34, -14, 52, 0, TAU);
     g.fill();
     g.restore();
+    // A nightcap, for the hour.
+    neon(g, poly(-40, -44, 22, -56, 44, -84, 62, -66), C.violet, 3);
+    neon(g, poly(-46, -38, 26, -52, 24, -62, -48, -48), C.white, 2.4);
+    studs(g, [62, -66], 7, C.white);
     g.translate(-14, 4);
     face(g, 28, this.dying ? 'wow' : this.shut > 0.5 ? 'cross' : 'sleepy', this.t, -1);
   }

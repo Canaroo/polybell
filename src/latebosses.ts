@@ -1,6 +1,7 @@
 import { audio } from './audio';
 import { Boss, type Hit } from './bosses';
-import { C, TAU, THREAT, clamp, face, inner, lerp, neon, pick, poly, rand, reg, type G } from './draw';
+import { C, TAU, THREAT, clamp, face, inner, lerp, neon, pick, poly, rand, reg, setRich, type G } from './draw';
+import { INK, bow, bulbs, fill, line, ring, rosette, shine, stitch, studs, within } from './trims';
 import { W, type World } from './entities';
 import { MidBoss } from './minibosses';
 
@@ -11,6 +12,7 @@ const reach = (w: World, most: number) => Math.min(most, (w.floor - w.safeTop) *
 /** Bathtub Reef: eight arms, eight bubbles, one half-turn at a time. */
 export class OctoPlush extends MidBoss {
   readonly name = 'THE OCTO-PLUSH';
+  protected readonly encore = 'spiral';
   protected berth = W - 125;
   protected move(_dt: number, w: World) {
     const u = this.t - this.intro;
@@ -29,19 +31,33 @@ export class OctoPlush extends MidBoss {
   protected paint(g: G) {
     for (let i = 0; i < 6; i++) {
       const x = -40 + i * 16, sway = Math.sin(this.t * 4 + i) * 10;
-      g.strokeStyle = C.magenta;
-      g.lineWidth = 9;
       g.lineCap = 'round';
+      g.strokeStyle = '#1c0c3a';
+      g.lineWidth = 16;
       g.beginPath();
       g.moveTo(x, 20);
       g.quadraticCurveTo(x + sway, 44, x + sway * 1.6 + (i - 2.5) * 5, 62);
       g.stroke();
+      g.strokeStyle = i % 2 ? C.magenta : '#ff9be0';
+      g.lineWidth = 11;
+      g.beginPath();
+      g.moveTo(x, 20);
+      g.quadraticCurveTo(x + sway, 44, x + sway * 1.6 + (i - 2.5) * 5, 62);
+      g.stroke();
+      studs(g, [x + sway * 0.55, 40, x + sway * 1.2 + (i - 2.5) * 3, 53], 2.4, C.white);
     }
     const head = new Path2D();
     head.moveTo(-50, 26);
     head.bezierCurveTo(-66, -62, 66, -62, 50, 26);
     head.closePath();
     neon(g, head, C.magenta, 4);
+    // Plush: seams, a patch, spots and a sailor's bow.
+    stitch(g, poly(8, -42, 14, 20), C.white);
+    studs(g, [30, -14, 36, 4, 22, -30], 5, C.violet);
+    neon(g, poly(20, 6, 36, 4, 38, 18, 22, 20), C.lemon, 1.8);
+    stitch(g, poly(23, 8, 34, 7, 35, 16, 24, 17), INK, 1.5);
+    bow(g, 4, -46, 16, C.cyan);
+    shine(g, 0, 4, 40);
     g.translate(-8, 0);
     face(g, 27, this.dying ? 'wow' : 'grin', this.t, -1);
   }
@@ -50,6 +66,7 @@ export class OctoPlush extends MidBoss {
 /** Clockwork Garden: draws in, then lets out a slow V from each side of its shell. */
 export class Snail extends MidBoss {
   readonly name = 'THE WIND-UP SNAIL';
+  protected readonly encore = 'snake';
   protected home = 180;
   protected radius = 56;
   protected move(_dt: number, w: World) {
@@ -71,7 +88,18 @@ export class Snail extends MidBoss {
     g.translate(8, -4);
     g.rotate(this.t * 0.8);
     neon(g, reg(14, 46), C.tangerine, 4);
+    for (let i = 0; i < 7; i++) fill(g, poly(0, 0, ...[0, 0.45].flatMap((q) => [Math.cos(i * 0.898 + q) * 43, Math.sin(i * 0.898 + q) * 43])), i % 2 ? C.magenta : C.white, 0.35);
+    studs(g, ring(14, 40), 2.8, C.lemon);
     for (const r of [34, 22, 10]) inner(g, reg(8, r, r), C.lemon, 0.75, 2.6);
+    g.restore();
+    studs(g, [-66, -16, -52, -16], 5, C.white);
+    studs(g, line(7, -40, 36, 56, 36), 2.8, C.lemon);
+    // The key in its back.
+    g.save();
+    g.translate(52, -34);
+    g.rotate(0.8);
+    g.scale(Math.cos(this.t * 5), 1);
+    neon(g, poly(-3, 0, -3, -12, -15, -18, -12, -30, 0, -24, 12, -30, 15, -18, 3, -12, 3, 0), C.cyan, 2.4);
     g.restore();
     g.translate(8, 0);
     face(g, 24, this.dying ? 'wow' : 'cross', this.t);
@@ -81,6 +109,7 @@ export class Snail extends MidBoss {
 /** Frosting Peaks: belly-flops up and down, tossing snowballs that fall back to earth. */
 export class Penguin extends MidBoss {
   readonly name = 'THE PLUSH PENGUIN';
+  protected readonly encore = 'rows';
   protected berth = W - 120;
   protected move(_dt: number, w: World) {
     const u = this.t - this.intro;
@@ -105,6 +134,14 @@ export class Penguin extends MidBoss {
     const front = new Path2D();
     front.ellipse(-10, 10, 25, 36, 0, 0, TAU);
     neon(g, front, C.white, 2.4, '#8d93d8');
+    // Scarf, bobble hat and buttons.
+    neon(g, poly(-34, 0, 30, -8, 34, 4, -32, 12), C.red, 2.6);
+    neon(g, poly(20, 0, 34, -2, 44, 28 + flap * 0.5, 28, 32 + flap * 0.5), C.red, 2.4);
+    for (const q of [0.25, 0.6]) studs(g, [-30 + q * 60, 5 - q * 8], 2.4, C.white);
+    studs(g, [-14, 24, -13, 36], 3.2, C.lemon);
+    neon(g, poly(-34, -40, 30, -46, 20, -66, -6, -74, -28, -60), C.magenta, 2.8);
+    neon(g, poly(-38, -36, 34, -43, 33, -51, -38, -46), C.white, 2.2);
+    studs(g, [-6, -76], 7, C.white);
     neon(g, poly(-30, -14, -54, -8, -30, -4), C.tangerine, 2.6);
     g.translate(-14, -22);
     face(g, 17, this.dying ? 'wow' : 'cross', this.t, -1);
@@ -114,6 +151,7 @@ export class Penguin extends MidBoss {
 /** Midnight Arcade: leans left or right, and a wall of light falls on that side. */
 export class Joystick extends MidBoss {
   readonly name = 'THE JOYSTICK';
+  protected readonly encore = 'cross';
   private lean = 0;
   private want = 1;
   protected move(dt: number, w: World) {
@@ -134,6 +172,12 @@ export class Joystick extends MidBoss {
   }
   protected paint(g: G) {
     neon(g, poly(-62, 30, 62, 30, 74, 62, -74, 62), C.violet, 4);
+    within(g, poly(-62, 30, 62, 30, 74, 62, -74, 62), () => {
+      for (let i = 0; i < 9; i++) fill(g, poly(-80 + i * 20, 62, -70 + i * 20, 62, -62 + i * 20, 52, -72 + i * 20, 52), i % 2 ? C.cyan : C.lemon);
+    });
+    studs(g, [-56, 35, 56, 35], 2.6, C.white);
+    studs(g, [-24, 40, 24, 40], 4.5, C.red);
+    neon(g, poly(-15, 30, 15, 30, 11, 40, -11, 40), C.white, 2);
     for (const [x, c] of [[-44, C.lemon], [44, C.mint]] as const) {
       g.save();
       g.translate(x, 46);
@@ -146,6 +190,9 @@ export class Joystick extends MidBoss {
     neon(g, poly(-7, 0, 7, 0, 6, -52, -6, -52), C.white, 3);
     g.translate(0, -66);
     neon(g, reg(14, 34), C.coral, 4);
+    shine(g, 0, 0, 26);
+    neon(g, poly(-20, -24, -26, -46, -8, -34, 0, -52, 8, -34, 26, -46, 20, -24), C.lemon, 2.6);
+    studs(g, [-26, -47, 0, -53, 26, -47], 3.6, C.cyan);
     face(g, 24, this.dying ? 'wow' : 'grin', this.t, this.lean);
     g.restore();
   }
@@ -154,6 +201,7 @@ export class Joystick extends MidBoss {
 /** The Grand Music Box: a jaw that fires in step, then a salute. */
 export class Nutcracker extends MidBoss {
   readonly name = 'THE NUTCRACKER';
+  protected readonly encore = 'fans';
   protected berth = W - 110;
   protected radius = 52;
   private jaw = 0;
@@ -184,10 +232,23 @@ export class Nutcracker extends MidBoss {
   protected paint(g: G) {
     neon(g, poly(-22, 26, 22, 26, 26, 62, -26, 62), C.blue, 3.4);
     neon(g, poly(-32, -4, 32, -4, 28, 32, -28, 32), C.red, 3.8);
+    // Arms, epaulettes, frogging and boots.
+    const salute = Math.sin(this.t * 5) * 5;
+    neon(g, poly(-30, 0, -46, 16 + salute, -38, 24 + salute, -26, 12), C.red, 2.6);
+    neon(g, poly(30, 0, 46, 18 - salute, 38, 26 - salute, 26, 12), C.red, 2.6);
     for (const y of [6, 18]) inner(g, poly(-16, y, 16, y), C.lemon, 0.9, 3);
+    studs(g, [-16, 6, 16, 6, -16, 18, 16, 18], 2.8, C.lemon);
+    for (const k of [-1, 1]) {
+      neon(g, poly(k * 20, -6, k * 40, -4, k * 38, 6, k * 22, 5), C.lemon, 2.2);
+      neon(g, poly(k * 4, 54, k * 28, 54, k * 30, 68, k * 3, 68), C.violet, 2.4);
+    }
+    inner(g, poly(0, 28, 0, 54), INK, 0.7, 2.5);
     neon(g, poly(-24, -46, 24, -46, 24, -6, -24, -6), C.peach, 3.4);
+    neon(g, poly(-22, -20, 22, -20, 14, -8, 0, -13, -14, -8), C.white, 2);
     neon(g, poly(-15, -16 + this.jaw * 8, 15, -16 + this.jaw * 8, 11, -2 + this.jaw * 8, -11, -2 + this.jaw * 8), C.white, 2.4);
     neon(g, poly(-26, -46, 26, -46, 22, -84, -22, -84), C.violet, 3.4);
+    neon(g, poly(-30, -44, 30, -44, 27, -51, -27, -51), C.lemon, 2.2);
+    neon(g, poly(0, -84, -12, -104, 0, -116, 12, -104), C.magenta, 2.6);
     neon(g, poly(-8, -58, 0, -74, 8, -58), C.lemon, 2.4);
     g.translate(-4, -32);
     face(g, 16, this.dying ? 'wow' : 'cross', this.t, -1);
@@ -197,14 +258,18 @@ export class Nutcracker extends MidBoss {
 // --- Stage 6: Admiral Duck ----------------------------------------------------------
 export class AdmiralDuck extends Boss {
   readonly name = 'ADMIRAL DUCK';
+  protected readonly encore = 'rows';
   readonly bonus = 50000;
   protected berth = W - 135;
-  private cd = 1;
+  protected cd = 1;
   private act = 0;
   private n = 0;
   /** Seconds into a charge across the tub; 0 when it isn't charging. */
   private dash = 0;
   private static readonly AIM = 0.95;
+  protected get occupied() {
+    return this.dash > 0;
+  }
   protected fight(dt: number, w: World) {
     const u = this.t - this.intro, mad = this.rage > 0.5;
     if (this.dash > 0) {
@@ -296,11 +361,23 @@ export class AdmiralDuck extends Boss {
     wing.bezierCurveTo(40, 10, 20, 2, -6, 6);
     wing.closePath();
     neon(g, wing, C.tangerine, 3);
+    for (let i = 0; i < 3; i++) inner(g, poly(14 + i * 14, 10, 24 + i * 11, 24 - i * 3), C.white, 0.7, 2.5);
+    // Medals, and a waterline of rivets: a very decorated duck.
+    for (const [i, col] of [C.red, C.cyan, C.magenta].entries()) {
+      neon(g, poly(-54 + i * 13, 10, -45 + i * 13, 10, -46 + i * 13, 21, -53 + i * 13, 21), col, 1.8);
+      studs(g, [-49.5 + i * 13, 26], 4.4, C.lemon);
+    }
+    studs(g, line(8, -44, 47, 52, 44), 2.6, C.white);
+    neon(g, poly(88, -38, 72, -30, 84, -14), C.tangerine, 2.2);
     neon(g, poly(-66, -44, -104, -34, -98, -22, -66, -24), C.tangerine, 3.4);
     g.save();
     g.translate(-38, -40);
     neon(g, reg(16, 35), C.lemon, 4.2);
     neon(g, poly(-34, -22, 32, -22, 24, -36, 38, -52, 0, -62, -38, -52, -26, -36), C.blue, 3.4);
+    neon(g, poly(-34, -23, 32, -23, 30, -32, -31, -32), C.white, 2);
+    studs(g, [-3, -44], 7, C.lemon);
+    studs(g, [-29, -52, 29, -52], 3, C.lemon);
+    shine(g, 0, 0, 27, -0.9, -0.3);
     face(g, 24, this.dying ? 'wow' : 'cross', this.t, -1);
     g.restore();
   }
@@ -309,8 +386,9 @@ export class AdmiralDuck extends Boss {
 // --- Stage 7: the Queen Bumble --------------------------------------------------------
 export class QueenBumble extends Boss {
   readonly name = 'THE QUEEN BUMBLE';
+  protected readonly encore = 'cross';
   readonly bonus = 60000;
-  private cd = 1;
+  protected cd = 1;
   private act = 0;
   private n = 0;
   protected fight(dt: number, w: World) {
@@ -362,6 +440,9 @@ export class QueenBumble extends Boss {
       g.rotate(f);
       g.globalAlpha = 0.75;
       neon(g, poly(30, -22, 92, -70, 122, -34, 96, -4), C.cyan, 3);
+      inner(g, poly(34, -22, 100, -44), C.white, 0.8, 2);
+      inner(g, poly(34, -22, 92, -14), C.white, 0.8, 2);
+      studs(g, [92, -50, 104, -34], 4, C.magenta);
       neon(g, poly(34, 0, 92, 8, 84, 36, 50, 26), C.cyan, 2.6);
       g.restore();
     }
@@ -375,7 +456,22 @@ export class QueenBumble extends Boss {
     g.globalAlpha = 0.85;
     for (const y of [20, 44]) g.fillRect(-60, y, 120, 12);
     g.restore();
+    // Fur collar, necklace, legs in stockings.
+    for (const k of [-1, 1]) for (const y of [26, 44]) {
+      g.strokeStyle = INK;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(k * 46, y);
+      g.lineTo(k * (62 + Math.sin(this.t * 8 + y) * 4), y + 14);
+      g.stroke();
+      studs(g, [k * (62 + Math.sin(this.t * 8 + y) * 4), y + 14], 4, C.magenta);
+    }
+    for (let i = 0; i < 9; i++) neon(g, poly(-48 + i * 11, 6, -37 + i * 11, 6, -42.5 + i * 11, 18), C.white, 1.8);
+    studs(g, [0, 18], 7, C.cyan);
+    shine(g, 0, 6, 46, -2.4, -1.9);
     neon(g, poly(-26, -52, -32, -84, -14, -68, 0, -92, 14, -68, 32, -84, 26, -52), C.magenta, 3.2);
+    studs(g, [-32, -84, 0, -92, 32, -84], 4.5, C.lemon);
+    studs(g, [-14, -58, 0, -58, 14, -58], 3.4, C.cyan);
     g.translate(0, -20);
     face(g, 32, this.dying ? 'wow' : this.act % 3 === 2 ? 'cross' : 'grin', this.t);
   }
@@ -384,9 +480,10 @@ export class QueenBumble extends Boss {
 // --- Stage 8: the Snow Globe -----------------------------------------------------------
 export class SnowGlobe extends Boss {
   readonly name = 'THE SNOW GLOBE';
+  protected readonly encore = 'snake';
   readonly bonus = 70000;
   protected berth = W - 140;
-  private cd = 1;
+  protected cd = 1;
   private act = 0;
   private n = 0;
   private shaken = 0;
@@ -435,7 +532,10 @@ export class SnowGlobe extends Boss {
   protected paint(g: G) {
     g.rotate(this.shaken ? Math.sin(this.t * 40) * 0.05 : Math.sin(this.t * 1.5) * 0.05);
     neon(g, poly(-56, 44, 56, 44, 70, 82, -70, 82), C.coral, 4);
-    inner(g, poly(-50, 62, 50, 62), C.lemon, 0.9, 3);
+    within(g, poly(-56, 44, 56, 44, 70, 82, -70, 82), () => {
+      for (let i = 0; i < 8; i++) fill(g, poly(-80 + i * 20, 82, -60 + i * 20, 82, -70 + i * 20, 66), i % 2 ? C.white : C.lemon);
+    });
+    bulbs(g, line(9, -52, 54, 52, 54), 3.4, this.t);
     const glass = new Path2D();
     glass.arc(0, -6, 66, 0, TAU);
     neon(g, glass, C.cyan, 4.4, '#3b4aa0');
@@ -443,6 +543,14 @@ export class SnowGlobe extends Boss {
     g.clip(glass);
     neon(g, poly(-80, 60, -40, 18, -10, 36, 26, 8, 80, 60), C.white, 2.6, '#a9b4ee');
     neon(g, poly(10, 30, 26, -4, 42, 30), C.mint, 2.4);
+    neon(g, poly(14, 12, 26, -18, 38, 12), C.mint, 2.2);
+    studs(g, [20, 22, 31, 24, 26, 6], 2.6, C.red);
+    // A cottage with its lights on, and a snowman.
+    neon(g, poly(-52, 40, -52, 24, -30, 24, -30, 40), C.peach, 2);
+    neon(g, poly(-57, 25, -41, 10, -25, 25), C.red, 2);
+    fill(g, poly(-45, 38, -45, 30, -37, 30, -37, 38), C.lemon);
+    studs(g, [2, 38], 8, C.white);
+    studs(g, [2, 27], 5.5, C.white);
     g.fillStyle = C.white;
     for (let i = 0; i < 16; i++) {
       const v = this.shaken ? 130 : 22;
@@ -461,6 +569,7 @@ export class SnowGlobe extends Boss {
     g.stroke();
     g.globalAlpha = 1;
     g.translate(-16, -14);
+    setRich(false); // a pale face, on dark glass
     face(g, 28, this.dying ? 'wow' : this.shaken ? 'grin' : 'cross', this.t, -1);
   }
 }
@@ -468,9 +577,10 @@ export class SnowGlobe extends Boss {
 // --- Stage 9: the Claw Machine -----------------------------------------------------------
 export class ClawMachine extends Boss {
   readonly name = 'THE CLAW MACHINE';
+  protected readonly encore = 'rows';
   readonly bonus = 80000;
   protected home = 165;
-  private cd = 1.2;
+  protected cd = 1.2;
   private n = 0;
   /** One or two claws: where they hang, and how far through a grab they are. */
   private claws = [{ x: W / 2, t: 0, wait: 2.5 }, { x: W / 2, t: 0, wait: 1e9 }];
@@ -584,7 +694,17 @@ export class ClawMachine extends Boss {
       g.restore();
     });
     neon(g, poly(-66, -62, 66, -62, 72, 62, -72, 62), C.violet, 4.6);
+    studs(g, [-60, -56, 60, -56, -65, 55, 65, 55], 3.4, C.lemon);
+    bulbs(g, [...line(7, -61, -40, -66, 32), ...line(7, 61, -40, 66, 32)], 3, this.t);
     neon(g, poly(-54, -34, 54, -34, 54, 30, -54, 30), C.cyan, 3, '#2f2f78');
+    fill(g, poly(-54, -34, -18, -34, -44, 30, -54, 30), C.white, 0.12);
+    // Marquee, and a control panel.
+    neon(g, poly(-52, -62, -40, -88, 40, -88, 52, -62), C.magenta, 3);
+    rosette(g, 0, -75, 10, C.lemon, C.white, this.t);
+    studs(g, [-28, -75, 28, -75], 4, C.cyan);
+    neon(g, poly(-50, 42, -36, 42, -36, 48, -50, 48), C.white, 1.8);
+    studs(g, [-43, 38], 4.5, C.red);
+    studs(g, [40, 46, 52, 46], 4, C.lemon);
     for (let i = 0; i < 9; i++) {
       g.save();
       g.translate(-44 + ((i * 23) % 90), 20 - (i % 3) * 11);
@@ -596,7 +716,9 @@ export class ClawMachine extends Boss {
       g.fillRect(-57 + i * 17, -53, 10, 9);
     }
     neon(g, poly(-24, 40, 24, 40, 24, 54, -24, 54), C.magenta, 2.6);
+    fill(g, poly(-19, 44, 19, 44, 19, 54, -19, 54), INK, 0.8);
     g.translate(0, -8);
+    setRich(false); // a pale face, on dark glass
     face(g, 30, this.dying ? 'wow' : this.rage > 0.5 ? 'cross' : 'grin', this.t);
   }
 }
@@ -604,12 +726,14 @@ export class ClawMachine extends Boss {
 // --- Stage 10: the Grand Music Box -----------------------------------------------------------
 export class GrandMusicBox extends Boss {
   readonly name = 'THE GRAND MUSIC BOX';
+  protected readonly encore = 'spiral';
   readonly bonus = 150000;
   protected berth = W - 145;
+  protected encoreAt = 0.8;
   protected angerAt = 9; // it announces its own movements
   private phase = 0;
-  private cd = 1.2;
-  private cd2 = 2.4;
+  protected cd = 1.2;
+  protected cd2 = 2.4;
   private n = 0;
   private spin = 0;
   protected fight(dt: number, w: World) {
@@ -694,6 +818,8 @@ export class GrandMusicBox extends Boss {
     g.translate(66, -4);
     g.rotate(open);
     neon(g, poly(-132, -8, 0, -8, 0, 8, -132, 8), C.magenta, 3.6);
+    neon(g, poly(-122, 8, -10, 8, -10, 14, -122, 14), C.cyan, 2);
+    studs(g, line(8, -122, 0, -12, 0), 3.4, C.lemon);
     g.restore();
     // The dancer on her spring.
     g.save();
@@ -709,9 +835,19 @@ export class GrandMusicBox extends Boss {
     neon(g, poly(-3, -12, 3, -12, s * 24 + 3, -46, s * 24 - 3, -46), C.white, 2.2);
     g.translate(0, -26);
     neon(g, reg(12, 13), C.white, 2.8, '#8a6a9a');
+    neon(g, poly(-9, -9, -10, -20, -3, -13, 0, -23, 3, -13, 10, -20, 9, -9), C.lemon, 2);
     g.restore();
     // The box, its comb, and the winding key.
     neon(g, poly(-74, -6, 74, -6, 66, 70, -66, 70), C.violet, 4.6);
+    const chest = poly(-74, -6, 74, -6, 66, 70, -66, 70);
+    within(g, chest, () => {
+      for (const y of [16, 62]) fill(g, poly(-80, y, 80, y, 80, y + 5, -80, y + 5), C.lemon);
+      for (const k of [-1, 1]) fill(g, poly(k * 74, 70, k * 74, 46, k * 48, 70), C.magenta);
+    });
+    studs(g, line(9, -68, 64, 68, 64), 2.6, C.white);
+    rosette(g, -52, 40, 10, C.magenta, C.lemon, this.t);
+    rosette(g, 46, 40, 10, C.magenta, C.lemon, -this.t);
+    for (const x of [-58, 58]) neon(g, poly(x - 9, 70, x + 9, 70, x + 6, 82, x - 6, 82), C.lemon, 2.2);
     for (let i = 0; i < 9; i++) inner(g, poly(-56 + i * 14, 2, -56 + i * 14, 12 + (Math.sin(this.t * 9 + i) > 0.6 ? 6 : 0)), C.lemon, 0.9, 3);
     g.save();
     g.translate(80, 34);

@@ -1,8 +1,10 @@
 import { audio } from './audio';
-import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, setTint, type G } from './draw';
+import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, setRich, setTint, type G } from './draw';
+import { INK, bulbs, fill, line, ring, rosette, shine, stitch, studs } from './trims';
 import { TUNING } from './config';
 import { W, chargeRing, drawCracks, fmt, heat, woundOf, woundTint, type World } from './entities';
 import { buzz } from './haptics';
+import { ENCORES, type Encore } from './moves';
 
 /** 0 = missed, 1 = hurt it, 2 = bounced off. */
 export type Hit = 0 | 1 | 2;
@@ -24,6 +26,16 @@ export abstract class Boss {
   readonly mini: boolean = false;
   /** Seconds spent gliding in. */
   protected intro = 1.8;
+  /** Seconds until its next attacks; a last stand holds both back. */
+  protected cd = 1;
+  protected cd2 = 0;
+  /** What it does when nearly beaten, and how much health it loses first. */
+  protected readonly encore: Encore = 'rows';
+  protected encoreAt = 0.6;
+  /** Beat of the last stand under way, or -1; and the wait for the next beat or stand. */
+  private beat = -1;
+  private wait = 0;
+  private stood = false;
   private helped = false;
   private boomIn = 0;
   /** Seconds left on the "new phase" flare. */
@@ -78,9 +90,10 @@ export abstract class Boss {
   hitTest(x: number, y: number): Hit {
     return this.dying || this.y < 0 || this.x > W + 20 ? 0 : this.shape(x, y);
   }
-  damage(n: number, w: World) {
+  /** `raw` damage ignores how well armed you are. */
+  damage(n: number, w: World, raw = false) {
     if (!this.fighting) return;
-    this.hp -= n;
+    this.hp -= raw ? n : n / w.toughness;
     this.flash = 0.05;
     audio.bossHit();
     if (this.hp > 0) return;
@@ -124,6 +137,7 @@ export abstract class Boss {
       return;
     }
     this.fight(dt, w);
+    if (this.rage > this.encoreAt) this.lastStand(dt, w);
     this.flare -= dt;
     if (!this.enraged && this.rage > this.angerAt) {
       this.enraged = true;
@@ -136,6 +150,28 @@ export abstract class Boss {
     }
     const p = w.player;
     if (p.dead <= 0 && p.inv <= 0 && p.over[4] <= 0 && (this.shape(p.cx, p.cy) !== 0 || this.touches(p.cx, p.cy, p.core))) w.hurt();
+  }
+  /** Its usual attacks pause while it throws everything it has left. */
+  private lastStand(dt: number, w: World) {
+    this.wait -= dt;
+    if (this.beat < 0) {
+      if (this.wait > 0 || this.occupied || w.player.dead > 0) return;
+      if (!this.stood) this.alarm(w, 'LAST STAND!');
+      this.stood = true;
+      this.beat = 0;
+      this.wait = 1.3; // time for its last ordinary shots to clear
+    }
+    this.cd = Math.max(this.cd, 1.1);
+    this.cd2 = Math.max(this.cd2, 1.1);
+    if (this.wait > 0) return;
+    this.wait = ENCORES[this.encore](this, w, this.beat++, this.max + this.t);
+    if (this.wait > 0) return;
+    this.beat = -1;
+    this.wait = TUNING.encore[this.mini ? 'mini' : 'boss'];
+  }
+  /** Busy with something a last stand must not interrupt. */
+  protected get occupied() {
+    return false;
   }
   /** A mid-boss goes out in a single bang, with no pause in the action. */
   private finish(w: World) {
@@ -191,7 +227,9 @@ export abstract class Boss {
     const wound = this.dying ? 0 : woundOf(this.hp / this.max);
     if (wound) heat(woundTint(wound, this.t) * 0.7);
     g.save();
+    setRich(true);
     this.paint(g, w);
+    setRich(false);
     g.restore();
     setTint('', 0);
     setFlash(0);
@@ -230,10 +268,11 @@ HANDLE.lineTo(-64, 28);
 
 export class DiscoTeapot extends Boss {
   readonly name = 'THE DISCO TEAPOT';
+  protected readonly encore = 'rows';
   readonly bonus = 20000;
   private act = 0;
   private actT = 0;
-  private cd = 1;
+  protected cd = 1;
   private n = 0;
   private lid = 0;
 
@@ -323,15 +362,23 @@ export class DiscoTeapot extends Boss {
       }
     }
     g.restore();
+    stitch(g, poly(-49, -36, 49, -36), C.white);
+    studs(g, line(9, -50, 42, 50, 42), 3, C.lemon);
+    bulbs(g, line(8, -46, -40, 46, -40), 3.2, t);
+    studs(g, [62, 0, -62, 0], 4, C.magenta);
+    shine(g, 0, 4, 60, -2.75, -2.3);
+    stitch(g, HANDLE, C.white);
     const l = Math.sin(this.lid * Math.PI) * 24;
     g.save();
     g.translate(0, -46 - l);
     g.rotate(l * 0.008);
     neon(g, poly(-44, 0, -28, -18, 28, -18, 44, 0), C.tangerine, 3.5);
+    studs(g, [-24, -8, -8, -8, 8, -8, 24, -8], 3.4, C.lemon);
     g.translate(0, -27);
     neon(g, reg(8, 9), C.lemon, 3);
     g.restore();
     g.translate(0, 2);
+    setRich(false); // a pale face, on dark glass
     face(g, 34, this.dying ? 'wow' : this.rage > 0.5 ? 'cross' : 'grin', t);
   }
 }
@@ -343,13 +390,14 @@ const GEAR = reg(12, 52, 0, 0.84);
 
 export class ClockworkPinwheel extends Boss {
   readonly name = 'THE CLOCKWORK PINWHEEL';
+  protected readonly encore = 'fans';
   readonly bonus = 40000;
   protected home = 205;
   private cyc = 0;
   private spin = 0;
   private goal = 0;
   private open = 0;
-  private cd = 1;
+  protected cd = 1;
   private n = 0;
   private reach = 300;
   private static readonly CLOSED = 3;
@@ -458,24 +506,28 @@ export class ClockworkPinwheel extends Boss {
         g.globalAlpha = 0.35;
         g.fillStyle = C.white;
         g.fill(PETAL_FOLD);
+        g.globalAlpha = 1;
+        stitch(g, PETAL_FOLD, mix(col, '#5a2a6a', 0.6), 1.6);
         g.restore();
       });
     if (this.open > 0.6) drawPetals();
     g.save();
     g.rotate(-this.spin * 1.5);
     neon(g, GEAR, C.mint, 3.5);
+    studs(g, ring(8, 41), 3, C.lemon);
     g.restore();
     const hot = this.open > 0.6;
     const beat = 1 + Math.sin(this.t * 10) * 0.05 * this.open;
     g.save();
     g.scale(beat, beat);
     neon(g, reg(8, 34, Math.PI / 8), hot ? C.magenta : C.violet, 3.5);
+    inner(g, reg(8, 28, Math.PI / 8), C.white, 0.5);
     face(g, 24, this.dying ? 'wow' : hot ? 'wow' : 'cross', this.t);
     g.restore();
     if (this.open <= 0.6) {
       drawPetals();
       neon(g, reg(8, 15), C.mint, 3);
-      inner(g, reg(8, 7), C.white, 0.8);
+      rosette(g, 0, 0, 12, C.violet, C.lemon, -this.spin);
     }
   }
 }
@@ -483,12 +535,13 @@ export class ClockworkPinwheel extends Boss {
 // --- Stage 3: the Grand Poly-Chandelier --------------------------------------------
 export class PolyChandelier extends Boss {
   readonly name = 'THE GRAND POLY-CHANDELIER';
+  protected readonly encore = 'snake';
   readonly bonus = 80000;
   protected home = 185;
   private phase = 0;
   private pt = 0;
-  private cd = 1.2;
-  private cd2 = 3;
+  protected cd = 1.2;
+  protected cd2 = 3;
   private n = 0;
   private turn = 0;
   /** Shot count when the current phase began. */
@@ -524,6 +577,7 @@ export class PolyChandelier extends Boss {
       this.beams(w, 2, 5);
     }
   }
+  protected encoreAt = 0.8;
   protected angerAt = 9; // it announces its own phases
   protected charging() {
     const at = { x: this.x, y: this.y + 40, r: 40, left: this.cd };
@@ -581,6 +635,7 @@ export class PolyChandelier extends Boss {
       { r: 118, y: 12, n: 8, dir: 1, col: C.magenta, s: 1 },
       { r: 74, y: -38, n: 6, dir: -1, col: C.cyan, s: 0.8 },
     ];
+    studs(g, line(3, -11, -60, 11, -60), 3, C.magenta);
     const arms = tiers.flatMap((k) =>
       Array.from({ length: k.n }, (_, i) => {
         const a = this.turn * k.dir + (i / k.n) * TAU;
@@ -612,6 +667,13 @@ export class PolyChandelier extends Boss {
     neon(g, poly(-34, -46, 34, -46, 62, -4, 0, 66, -62, -4), heat, 4, mix(heat, '#3a1a6a', 0.5));
     inner(g, poly(-34, -46, 0, -4, 34, -46), C.white, 0.35);
     inner(g, poly(-62, -4, 0, -4, 0, 66), C.white, 0.25);
+    // Cut-glass facets, a beaded collar and a jewel on the end.
+    fill(g, poly(-34, -46, 0, -46, 0, -4), C.white, 0.2);
+    fill(g, poly(34, -46, 62, -4, 0, -4), C.white, 0.1);
+    fill(g, poly(0, -4, 62, -4, 0, 66), INK, 0.16);
+    bulbs(g, line(7, -31, -44, 31, -44), 3, t);
+    studs(g, [-46, 4, -31, 22, -16, 40, 46, 4, 31, 22, 16, 40], 2.8, C.lemon);
+    neon(g, poly(0, 58, 9, 70, 0, 90, -9, 70), C.cyan, 2.4);
     g.save();
     g.translate(0, -6);
     face(g, 32, this.dying ? 'wow' : (['smile', 'grin', 'cross'] as const)[this.phase], t);

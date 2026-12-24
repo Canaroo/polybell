@@ -51,7 +51,19 @@ export const TUNING = {
    * `volley`-th single aimed shot comes as a fan of three.
    * `bosses` is how much faster than normal every boss moves and attacks.
    */
-  difficulty: { bullets: 1.36, perStage: 0.045, pace: 1.12, reload: 0.4, volley: 2, bosses: 1.15 },
+  difficulty: { bullets: 1.42, perStage: 0.045, pace: 1.12, reload: 0.4, volley: 2, bosses: 1.15 },
+  /**
+   * Keeping up with a powered-up ship. Your firepower against a fresh ship's,
+   * to the power of `bosses`, is what a boss divides your damage by: 0 ignores
+   * upgrades, 1 cancels them out. `mercy` is the same for a weakened ship.
+   * `enemies` is the extra health sturdy enemies get per extra ship's worth of
+   * guns, and `burst` caps a Star Burst at this share of a boss.
+   */
+  match: { bosses: 0.7, mercy: 0.5, enemies: 0.3, burst: 0.2 },
+  /** Gates: width of the gap on the first stage, how much it narrows each stage, and its least. */
+  gates: { width: 142, narrows: 5, least: 104 },
+  /** Seconds between a wounded boss's last-stand attacks. */
+  encore: { mini: 4.5, boss: 6 },
   /** Kill chain: every `step` kills adds x1, until `timer` runs out. */
   chain: { timer: 4.5, step: 6, max: 8 },
   /**
@@ -83,8 +95,8 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [400, 280, 180, 310, 560, 410, 390, 520, 510, 720],
-  midBoss: { hp: [58, 46, 56, 58, 85, 70, 95, 72, 100, 80], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
+  bossHp: [350, 270, 180, 280, 490, 500, 390, 540, 510, 720],
+  midBoss: { hp: [52, 62, 56, 80, 80, 96, 95, 92, 125, 92], loopGrowth: 0.08, bonus: 10000, leavesAfter: 26 },
 
   /** Milliseconds of vibration; 0 turns one off. */
   haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },
