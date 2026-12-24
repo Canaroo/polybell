@@ -38,6 +38,8 @@ export const TUNING = {
     rapid: 0.066, blast: 120, blastDamage: 8,
   },
   /** Side-view stages: scroll speed, and how far above the edge the ground sits. */
+  /** Width of the dark edge around everything alive, so it never sinks into the scenery. */
+  outline: { ship: 7, air: 7, ground: 4, boss: 6 },
   side: { speed: 72, ground: 88 },
   /** The falling bomb. Visual only: flight time and aim are unchanged. */
   bomb: { scaleFrom: 1.2, scaleTo: 0.5, shadowX: 30, shadowY: 44, scorch: 2.6 },

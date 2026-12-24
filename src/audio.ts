@@ -326,6 +326,8 @@ class Synth {
     });
   }
   fanfare() { this.play('fanfare', 0.5, (t, b) => ([[0, 0], [4, 0.12], [7, 0.24], [12, 0.36], [11, 0.6], [12, 0.72], [16, 0.84]] as const).forEach(([s, d]) => { this.chime(b, hz(67 + s), 0.7, 0.16, t + d, 2, 1.5); this.tone(b, 'triangle', hz(55 + s), hz(55 + s), 0.3, 0.1, t + d); })); }
+  /** Off across the map: a rising run of bells. */
+  voyage() { this.play('voyage', 0.5, (t, b) => [0, 4, 7, 9, 12, 16, 19, 24].forEach((s, i) => this.chime(b, hz(60 + s), 0.6, 0.12, t + 0.5 + i * 0.22, 2, 1.4))); }
   over() { this.play('over', 0.5, (t, b) => [12, 9, 5, 4, 0].forEach((s, i) => this.chime(b, hz(60 + s), 0.9, 0.15, t + i * 0.2, 2, 1.2))); }
 
   // --- music ----------------------------------------------------------------

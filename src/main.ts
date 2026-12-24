@@ -5,17 +5,19 @@ import { drawShip } from './ship';
 import { C, THREAT, clamp, rand, reg, type G } from './draw';
 import { BELLS, DEFS, TOP, W, World, bellIcon, drawBell, fmt } from './entities';
 import { text, textWidth } from './font';
+import { TRIP, drawJourney, iris, ribbon } from './journey';
 import { Input } from './input';
 import { place } from './moves';
 import { StageRunner } from './stages';
 import { persist, save } from './storage';
 import { UI } from './ui';
 
-type State = 'title' | 'playing' | 'boss' | 'clear' | 'gameover';
+type State = 'title' | 'travel' | 'playing' | 'boss' | 'clear' | 'gameover';
 
 const STEP = 1 / 120;
 /** Height of the HUD band, in game units. */
 const BAND = 64;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const cabinet = document.getElementById('cabinet')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const g = canvas.getContext('2d', { alpha: false })!;
@@ -176,6 +178,19 @@ function newGame(stage: number) {
   world.newGame(stage);
   startStage(stage, 0);
 }
+/** Across the map to the next stage; a tap skips ahead. */
+let next = 0;
+function travel(stage: number, loop: number) {
+  if (calm.matches || stage === 0) return startStage(stage, loop);
+  next = stage;
+  state = 'travel';
+  stateT = 0;
+  ui.close();
+  input.release();
+  audio.voyage();
+}
+const arrive = () => startStage(next, world.loop);
+const skip = () => state === 'travel' && stateT > 0.5 && (stateT = Math.max(stateT, TRIP - 0.5));
 function startStage(stage: number, loop: number, checkpoint = false) {
   state = 'playing';
   stateT = stageT = 0;
@@ -184,6 +199,7 @@ function startStage(stage: number, loop: number, checkpoint = false) {
   world.beginStage(stage, loop);
   world.quiet = false;
   runner = new StageRunner(stage, loop, rush, checkpoint);
+  world.route(runner.flight.seconds, runner.flight.from);
   fromCheckpoint = checkpoint;
   input.release();
   ui.close();
@@ -211,7 +227,7 @@ function showClear() {
     rows,
     stars: { points, goals, had, checkpoint: fromCheckpoint },
     next: last ? `START LOOP+${loop + 1}` : 'NEXT STAGE',
-    go: () => startStage(last ? 0 : stage + 1, last ? loop + 1 : loop),
+    go: () => travel(last ? 0 : stage + 1, last ? loop + 1 : loop),
   });
 }
 function togglePause() {
@@ -238,12 +254,17 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('blur', () => inPlay() && togglePause());
 for (const type of ['pointerup', 'keydown']) addEventListener(type, () => audio.unlock());
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, skip);
 
 // --- simulation ------------------------------------------------------------------
 function step(dt: number) {
   stateT += dt;
   if (rush && inPlay() && !world.boss?.dying) rushTime += dt;
   toast.t += dt;
+  if (state === 'travel') {
+    if (stateT >= TRIP) arrive();
+    return;
+  }
   world.update(dt, input);
   if (state === 'playing') {
     stageT += dt;
@@ -287,12 +308,37 @@ const mini = (x: number, y: number) => {
  * Everything lives in one slim band along the top edge. The ship can't fly up
  * there, so the HUD never covers a place where a bullet could hit you.
  */
+const awning = { y: -1, p: new Path2D() };
 function hud() {
   const y = world.safeTop;
-  g.fillStyle = 'rgba(16,9,40,0.66)';
-  g.fillRect(0, 0, W, y + BAND);
-  g.fillStyle = 'rgba(207,195,255,0.28)';
-  g.fillRect(0, y + BAND - 1, W, 1);
+  // A strip of card along the top, scalloped and stitched like the rest of the set.
+  if (awning.y !== y) {
+    const p = new Path2D(), n = 20, w = W / n;
+    p.moveTo(-20, -20);
+    p.lineTo(-20, y + BAND - 6);
+    for (let i = -1; i <= n; i++) p.ellipse((i + 0.5) * w, y + BAND - 6, w / 2, 7, 0, Math.PI, 0, true);
+    p.lineTo(W + 20, -20);
+    awning.y = y;
+    awning.p = p;
+  }
+  g.save();
+  g.translate(0, 5);
+  g.fillStyle = 'rgba(10,3,30,0.32)';
+  g.fill(awning.p);
+  g.restore();
+  g.fillStyle = '#2b1c5e';
+  g.fill(awning.p);
+  g.strokeStyle = 'rgba(255,240,216,0.42)';
+  g.lineWidth = 1.5;
+  g.stroke(awning.p);
+  g.setLineDash([6, 6]);
+  g.globalAlpha = 0.35;
+  g.beginPath();
+  g.moveTo(0, y + BAND - 4.5);
+  g.lineTo(W, y + BAND - 4.5);
+  g.stroke();
+  g.setLineDash([]);
+  g.globalAlpha = 1;
 
   // Left: score, ships, multiplier.
   // The counter jumps and turns gold with every bonus, and says how much it was.
@@ -397,15 +443,12 @@ function nameCard() {
   g.save();
   g.translate(x, noticeY);
   g.globalAlpha = alpha;
-  g.fillStyle = 'rgba(16,9,40,0.74)';
-  g.fillRect(-60, 0, W + 120, 78);
-  g.fillStyle = THREAT.rim;
-  g.fillRect(-60, 76, W + 120, 2);
-  world.portrait(g, c.kind, 48, 40);
-  text(g, 'NEW', 96, 12, 12, THREAT.rim, { edge: 'none', alpha, weight: 1.3 });
-  text(g, c.name, 106 + textWidth('NEW', 12) * 1.1, 10, 18, C.lemon, { edge: 'none', alpha, weight: 1.2 });
-  const size = Math.min(15, (15 * (W - 116)) / textWidth(c.tip, 15));
-  text(g, c.tip, 96, 46, size, C.white, { edge: 'none', alpha });
+  ribbon(g, W / 2, 43, W - 48, 70, '#3a2670');
+  world.portrait(g, c.kind, 62, 43);
+  text(g, 'NEW', 102, 18, 12, THREAT.rim, { edge: 'none', alpha, weight: 1.3 });
+  text(g, c.name, 112 + textWidth('NEW', 12) * 1.1, 16, 18, C.lemon, { edge: 'none', alpha, weight: 1.2 });
+  const size = Math.min(15, (15 * (W - 152)) / textWidth(c.tip, 15));
+  text(g, c.tip, 102, 48, size, C.white, { edge: 'none', alpha });
   g.restore();
 }
 /** Flashing arrowheads under the band, where something big is about to enter. */
@@ -482,15 +525,15 @@ function captions() {
   if (!rush && state === 'playing' && stageT < 2.8) {
     const a = clamp(Math.min(stageT * 4, (2.8 - stageT) * 3), 0, 1);
     const s = COURSE[world.stage].name, size = Math.min(34, (34 * (W - 60)) / textWidth(s, 34));
+    ribbon(g, W / 2, H * 0.36 + 34, Math.max(320, textWidth(s, size) + 40), 104, '#4a3494', a);
     text(g, fromCheckpoint ? `${label()} · CHECKPOINT` : label(), W / 2, H * 0.36, 18, C.lemon, { align: 'center', alpha: a });
     text(g, s, W / 2, H * 0.36 + 36, size, C.white, { align: 'center', alpha: a, weight: 1.2 });
-    if (world.side) text(g, 'FLY RIGHT!', W / 2, H * 0.36 + 88, 16, C.mint, { align: 'center', alpha: a });
+    if (world.side) text(g, 'FLY RIGHT!', W / 2, H * 0.36 + 108, 16, C.mint, { align: 'center', alpha: a });
   }
   if (runner && runner.warning >= 0 && !world.boss && state === 'playing') {
     const a = 0.55 + 0.45 * Math.sin(runner.warning * 13);
-    g.fillStyle = 'rgba(255,111,208,0.16)';
-    g.fillRect(0, H * 0.36 - 26, W, 90);
-    text(g, 'A BOSS APPROACHES!', W / 2, H * 0.36, 32, C.magenta, { align: 'center', alpha: a, weight: 1.25 });
+    ribbon(g, W / 2, H * 0.36 + 17, 540, 84, '#8a2f78', 0.92);
+    text(g, 'A BOSS APPROACHES!', W / 2, H * 0.36, 32, C.white, { align: 'center', alpha: a, weight: 1.25 });
   }
   if (state === 'playing' && teaching && !fromCheckpoint && !world.card) {
     const hints: [number, number, string, string][] = [
@@ -503,10 +546,9 @@ function captions() {
     for (const [from, to, a, b] of hints) {
       if (stageT < from || stageT > to) continue;
       const alpha = clamp(Math.min((stageT - from) * 3, (to - stageT) * 3), 0, 1);
-      g.fillStyle = `rgba(16,9,40,${0.66 * alpha})`;
-      g.fillRect(0, noticeY, W, 62);
-      text(g, a, W / 2, noticeY + 12, 15, C.white, { align: 'center', alpha });
-      text(g, b, W / 2, noticeY + 38, 13, C.mint, { align: 'center', alpha });
+      ribbon(g, W / 2, noticeY + 37, W - 60, 60, '#3a2670', alpha);
+      text(g, a, W / 2, noticeY + 19, 15, C.white, { align: 'center', alpha });
+      text(g, b, W / 2, noticeY + 45, 13, C.mint, { align: 'center', alpha });
     }
   }
   if (toast.t < 1.3) text(g, toast.s, W / 2, noticeY + 14, 15, C.mint, { align: 'center', alpha: clamp((1.3 - toast.t) * 3, 0, 1) });
@@ -525,10 +567,33 @@ function logo(g: G) {
   g.scale(2.7, 2.7);
   drawBell(g, Math.floor(world.time / 1.4) % 5, 0);
   g.restore();
+  g.strokeStyle = '#fff0d8';
+  g.lineWidth = 2.4;
+  g.beginPath();
+  for (let x = -10; x <= W + 10; x += 10) g.lineTo(x, y0 - 25 + Math.sin(((x - 20) / 560) * Math.PI) * 9);
+  g.stroke();
   [...s].forEach((ch, i) => {
     const t = world.time * 2.6 - i * 0.45, y = y0 - Math.max(0, Math.sin(t)) ** 2 * 13;
-    text(g, ch, x0 + i * adv, y + 3, size, '#1c0c3a', { edge: 'none', weight: 2.3 });
-    text(g, ch, x0 + i * adv + 3, y + 6, size, '#4a2f8a', { edge: 'none', weight: 1.55 });
+    // Each letter glows on its own card, pegged to a washing line.
+    const cx = x0 + i * adv + size / 3, line = y0 - 25 + Math.sin(((cx - 20) / 560) * Math.PI) * 9;
+    g.save();
+    g.translate(cx, line);
+    g.rotate(Math.sin(world.time * 1.7 + i * 0.8) * 0.045);
+    const drop = y - line;
+    g.fillStyle = 'rgba(10,3,30,0.4)';
+    g.fillRect(-29, drop - 13, 64, size + 32);
+    g.fillStyle = i % 2 ? '#3a2478' : '#2e1c66';
+    g.fillRect(-32, drop - 18, 64, size + 34);
+    g.strokeStyle = 'rgba(255,240,216,0.5)';
+    g.lineWidth = 1.6;
+    g.strokeRect(-32, drop - 18, 64, size + 34);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, drop - 14);
+    g.stroke();
+    g.fillStyle = '#f0c890';
+    g.fillRect(-4, drop - 25, 8, 16);
+    g.restore();
     text(g, ch, x0 + i * adv, y, size, cols[i], { edge: 'glow', weight: 1.3 });
     text(g, ch, x0 + i * adv, y, size, C.white, { edge: 'none', weight: 0.32, alpha: 0.85 });
   });
@@ -538,6 +603,11 @@ function logo(g: G) {
 function render() {
   const k = canvas.width / W;
   g.setTransform(k, 0, 0, k, 0, 0);
+  if (state === 'travel') {
+    drawJourney(g, k, world.H, next, world.loop, stateT, world.safeTop);
+    ui.hud(false, false, false, world.charge, false);
+    return;
+  }
   world.draw(g);
   if (state === 'title') {
     if (!document.querySelector('.menu.help')) logo(g);
@@ -548,6 +618,7 @@ function render() {
     captions();
     nameCard();
   }
+  if (state === 'playing' && !calm.matches) iris(g, world.player.x, world.player.y, clamp(stageT * 1.7, 0, 1), world.H);
   const p = world.player;
   ui.hud(inPlay(), input.touch && !save.autoBomb, p.x > W - 180 && p.y > world.H - 200, world.charge, p.x < 180 && p.y > world.H - 200);
 }

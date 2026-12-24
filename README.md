@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.4.0 --no-git-tag-version` before building.
+`npm version 1.5.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -125,8 +125,10 @@ floats out as a bell you can win back.
 | `src/minibosses.ts` | The three top-down mid-bosses |
 | `src/stages.ts` | Stage timelines and the wave spawner |
 | `src/moves.ts` | Formation routes, gates, and the bosses' last stands |
-| `src/scenery.ts` | Draws each stage's scenery once, then scrolls it |
-| `src/lands.ts`, `src/sets.ts` | The landscapes seen from above, and the sideways stage sets |
+| `src/scenery.ts` | Builds each stage's scenery just ahead of the flight, lights it, then scrolls it |
+| `src/lands.ts`, `src/sets.ts` | The landscapes seen from above, and the sideways stage sets: three areas per stage |
+| `src/journey.ts` | The map the ship crosses between stages, and the paper ribbons |
+| `src/wear.ts` | The small hats enemies wear to match each stage |
 | `src/paper.ts` | Cut-paper drawing tools the scenery is made with |
 | `src/trims.ts` | Studs, stitches and bulbs that decorate the bosses |
 | `src/ship.ts` | The ship and its wingmen |
@@ -144,6 +146,8 @@ floats out as a bell you can win back.
 - **Hot rim, bright core means danger.** The `THREAT` colours in `src/draw.ts` are reserved for enemy fire, lasers and attack warnings.
 - **Shape backs up colour.** Enemy fire is round, player fire is a thin streak or chevron, your hitbox is a cyan diamond, and ground targets sit on square pads.
 - **Paper is scenery, neon is alive.** Everything behind the fight is matt cut paper; ships, enemies and pick-ups glow and have a dark edge. Scenery never copies the shape of an enemy or pick-up from its own stage.
+- **Everything alive has a thick dark outline.** Widths are in `outline` in `src/config.ts`. Scenery never gets one, and a light wash keeps it calmer than the fight, most of all in the middle of the screen.
+- **Busy edges, calm middle.** Large scenery keeps to the sides, where fewer shots need reading.
 - **Layers are strict.** `World.draw` in `src/entities.ts` lists them back to front. Enemy fire is on top of everything except your hitbox.
 - **Shadows show height.** Flyers cast a soft offset shadow, and bells cast a wider one the higher they bounce. Ground targets sit flat, smaller and cooler.
 - **Shots from the ground climb first.** Small and dim, they can't hurt you; at full size they can.

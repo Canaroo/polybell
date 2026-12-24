@@ -68,7 +68,47 @@ export const puffs = (s: number) => {
 /** A pair of scissors: draws paper onto one canvas, at one distance. */
 export class Cut {
   /** `haze` and `far` fade things toward the air colour; `k` is canvas pixels per unit. */
-  constructor(readonly g: G, readonly k: number, readonly r: Rand, private loop = 0, private haze = '#000000', private far = 0) {}
+  constructor(readonly g: G, readonly k: number, public r: Rand, private loop = 0, private haze = '#000000', private far = 0, private lamps: G | null = null) {}
+  /** Work put off, so a big picture can be drawn a little at a time. */
+  private jobs: (() => void)[] | null = null;
+  /** Areas of the previous, current and next tile, for the sideways stages. */
+  zones: [number, number, number] = [0, 0, 0];
+  /** Collects everything `draw` would do as separate jobs. */
+  plan(draw: () => void) {
+    this.jobs = [];
+    draw();
+    const jobs = this.jobs;
+    this.jobs = null;
+    return jobs;
+  }
+  do(fn: () => void) {
+    if (this.jobs) this.jobs.push(fn);
+    else fn();
+  }
+  /** Has any lamp been lit on this sheet? Tells the engine whether it needs drawing at all. */
+  lit = false;
+  /** Light on the lamp sheet, which fades in as evening comes. */
+  glow(x: number, y: number, r: number, col = CARD.lemon, a = 0.5) {
+    const { g, lamps } = this;
+    if (!lamps) return;
+    this.lit = true;
+    const m = g.getTransform(), q = lamps.canvas.width / g.canvas.width;
+    lamps.setTransform(m.a * q, m.b * q, m.c * q, m.d * q, m.e * q, m.f * q);
+    const c = this.ink(col), l = lamps.createRadialGradient(x, y, 0, x, y, r);
+    l.addColorStop(0, `${c}${Math.round(a * 255).toString(16).padStart(2, '0')}`);
+    l.addColorStop(1, `${c}00`);
+    lamps.fillStyle = l;
+    lamps.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  /** A window: dull by day, lit in the evening. */
+  pane(x: number, y: number, w: number, h: number, r = 1, on = true) {
+    this.dab(box(x, y, w, h, r), on ? CARD.lemon : CARD.night, 0.95);
+    if (!on) return;
+    this.glow(x + w / 2, y + h / 2, Math.max(w, h) * 2.1, '#ffb850', 0.38);
+    if (!this.lamps) return;
+    this.lamps.fillStyle = '#ffe9a0';
+    this.lamps.fillRect(x, y, w, h);
+  }
   /** Later loops turn the colours, away from the reds that enemy fire owns. */
   ink(col: string) {
     const c = this.far ? mix(col, this.haze, this.far) : col;
@@ -133,6 +173,8 @@ export class Cut {
   bulb(x: number, y: number, r: number, col = CARD.lemon) {
     this.dab(disc(x, y, r * 2.6), col, 0.22);
     this.dab(disc(x, y, r), mix(col, '#ffffff', 0.35));
+    this.glow(x, y, r * 5.5, col, 0.55);
+    this.glow(x, y, r * 1.6, '#fff6d0', 0.9);
   }
   /** Seen from above: the same outline stacked `up` units high, with the cast shadow that proves it. */
   stand(p: Path2D, up: number, col: string, half?: number) {
@@ -225,12 +267,22 @@ export function flower(c: Cut, x: number, y: number, r: number, col: string) {
 export function house(c: Cut, x: number, y: number, w: number, d: number, up: number, wall: string, roof: string) {
   c.at(x, y, 1, () => {
     c.stand(box(-w / 2, -d / 2, w, d, 2), up, wall);
-    for (let i = 0; i < Math.floor(w / 15); i++) c.dab(box(-w / 2 + 6 + i * 15, d / 2 - up * 0.72, 7, up * 0.42, 1), i % 3 === 1 ? CARD.night : CARD.lemon, 0.95);
+    const n = Math.floor(w / 15), door = n >> 1;
+    for (let i = 0; i < n; i++) {
+      const at = -w / 2 + 6 + i * 15;
+      if (i === door) c.dab(box(at - 1, d / 2 - up * 0.8, 9, up * 0.8, 2), mix(roof, SHADE, 0.35));
+      else c.pane(at, d / 2 - up * 0.72, 7, up * 0.42, 1, i % 3 !== 1);
+    }
     c.at(0, -up, 1, () => {
       const e = 5;
       c.put(poly(-w / 2 - e, 0, w / 2 + e, 0, w / 2 + e, d / 2 + e, -w / 2 - e, d / 2 + e), roof);
       c.put(poly(-w / 2 - e, -d / 2 - e, w / 2 + e, -d / 2 - e, w / 2 + e, 0, -w / 2 - e, 0), mix(roof, '#ffffff', 0.2), undefined, 0);
-      for (let i = 1; i < 4; i++) c.dab(box(-w / 2 - e, (i * d) / 7, w + e * 2, 1.4), SHADE, 0.16);
+      for (let i = 1; i < 4; i++) {
+        c.dab(box(-w / 2 - e, (i * d) / 7, w + e * 2, 1.4), SHADE, 0.16);
+        for (let q = (i % 2) * 5; q < w + e * 2; q += 10) c.dab(box(-w / 2 - e + q, ((i - 1) * d) / 7 + 1, 1.2, d / 7), SHADE, 0.13);
+      }
+      c.dab(box(-w / 2 - e, -1.5, w + e * 2, 3, 1), '#ffffff', 0.28);
+      if (w > 57) c.at(-w * 0.2, d * 0.24, 1, () => { c.put(box(-7, -7, 14, 12, 2), wall, undefined, 0.5); c.pane(-4, -4, 8, 7); });
       c.at(w * 0.24, -d * 0.18, 1, () => c.stand(box(-5, -5, 10, 10, 1), 10, CARD.cream));
     });
   });
@@ -244,4 +296,36 @@ export function block(c: Cut, x: number, y: number, s: number, up: number, col: 
       c.put(mark > 5 ? reg(5, s * 0.3, 0, 0.5) : mark > 4 ? disc(0, 0, s * 0.24) : reg(3 + (mark % 3), s * 0.28), mix(col, SHADE, 0.4), undefined, 0);
     });
   });
+}
+
+/** Paper steps, seen from above: planks across a walkway. */
+export function deck(c: Cut, x: number, y: number, w: number, h: number, up = 8, col = '#c98a6a') {
+  c.at(x, y, 1, () => {
+    c.stand(box(-w / 2, -h / 2, w, h, 2), up, col);
+    const long = w > h, n = Math.floor((long ? w : h) / 11);
+    for (let i = 1; i < n; i++) c.dab(long ? box(-w / 2 + (i * w) / n, -h / 2 - up, 1.6, h) : box(-w / 2, -h / 2 - up + (i * h) / n, w, 1.6), SHADE, 0.22);
+    for (const s of [-1, 1]) for (let i = 0; i <= 3; i++) c.at(long ? (i / 3 - 0.5) * (w - 8) : s * (w / 2 - 3), long ? s * (h / 2 - 3) : (i / 3 - 0.5) * (h - 8), 1, () => c.stand(disc(0, 0, 3.4), up + 7, CARD.cream));
+  });
+}
+/** A gateway over the road where one area ends and the next begins. */
+export function arch(c: Cut, x: number, y: number, w: number, a: string, b: string) {
+  c.at(x, y, 1, () => {
+    for (const s of [-1, 1]) c.at((s * w) / 2, 0, 1, () => { c.stand(box(-12, -12, 24, 24, 4), 40, a); c.at(0, -40, 1, () => c.stand(disc(0, 0, 8), 7, b)); });
+    c.at(0, -40, 1, () => {
+      c.stand(box(-w / 2 - 4, -7, w + 8, 14, 5), 9, b);
+      for (let i = 0; i < Math.floor(w / 17); i++) c.bulb(-w / 2 + 14 + i * 17, -9, 3, i % 2 ? CARD.lemon : CARD.cream);
+    });
+  });
+}
+/** A flat round lily pad, notch and all. */
+export function pad(c: Cut, x: number, y: number, r: number, col: string, bloom = '') {
+  c.at(x, y, 1, () => {
+    const p = new Path2D();
+    p.moveTo(0, 0);
+    p.arc(0, 0, r, 0.35, TAU - 0.2);
+    p.closePath();
+    c.put(p, col, undefined, 0.6);
+    for (let i = 1; i < 6; i++) c.line(poly(0, 0, Math.cos(i * 1.02) * r * 0.8, Math.sin(i * 1.02) * r * 0.8), '#ffffff', 1.4, 0.25);
+    if (bloom) { c.put(petals(7, r * 0.5), bloom, undefined, 0.6); c.put(petals(5, r * 0.28), CARD.cream, undefined, 0.4); }
+  }, c.r() * 6);
 }

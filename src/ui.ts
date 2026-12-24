@@ -109,7 +109,10 @@ export class UI {
   }
   private show(cls: string, ...els: HTMLElement[]) {
     this.menu.className = `menu open ${cls}`;
-    this.menu.replaceChildren(...els);
+    // Panels are a stack of loose sheets with everything pasted on the top one.
+    const card = Object.assign(document.createElement('div'), { className: 'card' });
+    card.append(...els);
+    this.menu.replaceChildren(...(cls.startsWith('panel') ? [card] : els));
     this.menu.querySelector<HTMLButtonElement>('.btn.main')?.focus({ preventScroll: true });
   }
   close() {

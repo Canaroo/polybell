@@ -105,14 +105,19 @@ export function setTint(color: string, amount: number, lineScale = 1) {
   thin = lineScale;
 }
 
-/** A glowing outlined shape: tinted fill, soft halo, crisp line. */
 /**
  * Rich shapes are for the big characters: a dark outline, and a solid body lit
  * from above, so they hold their own in front of the paper scenery.
  */
-let rich = false, edged = false;
-/** Everyone else just gets the dark edge. */
-export const setEdge = (on: boolean) => (edged = on);
+let rich = false;
+/**
+ * While this is set, shapes leave only a fat dark silhouette. Drawing a whole
+ * character once like this and once normally puts one clean edge around all of
+ * it, which is what lifts everything alive off the paper scenery.
+ */
+let cast = 0;
+export const setCast = (width: number) => (cast = width);
+const CAST = '#0d0524';
 export const setRich = (on: boolean) => (rich = on);
 function lit(g: G, color: string, fill: string, dull: boolean): CanvasGradient {
   const wash = (c: string) => (flash ? mix(c, C.white, flash) : c);
@@ -130,11 +135,18 @@ export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null
     if (fill && fill[0] === '#') fill = mix(fill, tint, tintBy);
   }
   lw *= thin;
+  if (cast) {
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = CAST;
+    g.lineWidth = lw + cast * 2;
+    g.stroke(p);
+    return;
+  }
   g.lineJoin = g.lineCap = 'round';
-  if (rich || edged) {
+  if (rich) {
     g.strokeStyle = '#1c0c3a';
-    g.lineWidth = lw + (rich ? 6 : 4.5);
-    g.globalAlpha = a * (rich ? 0.8 : 0.6);
+    g.lineWidth = lw + 6;
+    g.globalAlpha = a * 0.8;
     g.stroke(p);
     g.globalAlpha = a;
   }
@@ -156,6 +168,7 @@ export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null
 
 /** Faint inner layer that gives flat primitives a second, folded surface. */
 export function inner(g: G, p: Path2D, color: string, alpha = 0.55, lw = 1.6) {
+  if (cast) return;
   const a = g.globalAlpha;
   g.globalAlpha = a * alpha;
   g.strokeStyle = color;
@@ -167,6 +180,7 @@ export function inner(g: G, p: Path2D, color: string, alpha = 0.55, lw = 1.6) {
 export type Mood = 'smile' | 'grin' | 'cross' | 'sleepy' | 'wow';
 /** The face that makes a polygon a character. `s` is roughly half its width. */
 export function face(g: G, s: number, mood: Mood, t: number, lookX = 0) {
+  if (cast) return;
   const ex = s * 0.42, dx = lookX * s * 0.09;
   g.lineCap = 'round';
   g.lineJoin = 'round';

@@ -3,7 +3,7 @@ import type { Boss } from './bosses';
 import { TUNING } from './config';
 import { COURSE } from './course';
 import {
-  C, CONFETTI, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setEdge, setFlash, setTint, shade, stamp,
+  C, CONFETTI, SPR, TAU, THREAT, clamp, face, inner, lerp, mix, neon, palette, pick, poly, rand, reg, setCast, setFlash, setTint, shade, stamp,
   type G, type Palette,
 } from './draw';
 import { text, textWidth } from './font';
@@ -13,6 +13,7 @@ import { addGate, blocked, drawGates, follow, updateGates, type Gate, type March
 import { buzz } from './haptics';
 import type { Input } from './input';
 import { Scenery } from './scenery';
+import { wear } from './wear';
 import { SHIP_SHADE, drawShip, drawWingman, wingSlot } from './ship';
 
 export const W = 600;
@@ -1242,13 +1243,19 @@ export class Player {
       g.save();
       g.translate(...this.turn(ox, oy));
       if (this.side) g.rotate(Math.PI / 2);
-      drawWingman(g);
+      for (const edge of [TUNING.outline.ship - 2, 0]) {
+        setCast(edge);
+        drawWingman(g);
+      }
       g.restore();
     }
     g.save();
     g.translate(this.x, this.y);
     if (this.inv > 0 && Math.sin(w.time * 34) > 0.1) g.globalAlpha = 0.35;
-    drawShip(g, w.time, this.tilt, this.sq, this.speed, this.spread, this.side);
+    for (const edge of [TUNING.outline.ship, 0]) {
+      setCast(edge);
+      drawShip(g, w.time, this.tilt, this.sq, this.speed, this.spread, this.side);
+    }
     g.globalAlpha = 1;
     // Any overdrive wraps the ship in gold, and an unbreakable shield is solid gold.
     const hot = Math.max(...this.over);
@@ -1422,6 +1429,10 @@ export class World {
     this.shipsLost = this.bellPoints = this.stars = this.maxed = 0;
     this.scoreFrom = this.score;
     this.player.reset(this);
+  }
+  /** Tells the scenery how long the flight to the boss is, and how much of it is already behind. */
+  route(seconds: number, from: number) {
+    this.scenery.route(seconds * this.scrollSpeed, from);
   }
   clear() {
     this.shots.clear();
@@ -2194,6 +2205,11 @@ export class World {
     this.drawBombs(g);
     this.drawOrbs(g, true);
     //    ...then the flying enemies those effects must not cover
+    if (this.boss && this.boss.dying < 0.01) {
+      setCast(TUNING.outline.boss);
+      this.boss.draw(g, this);
+      setCast(0);
+    }
     this.boss?.draw(g, this);
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
     this.drawGuard(g);
@@ -2515,11 +2531,15 @@ export class World {
     const wound = d.hp >= 4 ? woundOf(e.hp / e.max) : 0;
     if (wound) setTint(HEAT, woundTint(wound, e.t), d.ground ? 0.8 : 1);
     else if (d.ground && !this.side) setTint(SLATE, groundMute, 0.8);
-    g.save();
-    setEdge(!d.ground);
-    d.draw(g, e, this);
-    setEdge(false);
-    g.restore();
+    const solid = d.solid?.(e) ?? true;
+    for (const edge of [d.ground ? TUNING.outline.ground : TUNING.outline.air, 0]) {
+      if (edge && !solid) continue; // what can't touch you stays faint
+      setCast(edge);
+      g.save();
+      d.draw(g, e, this);
+      g.restore();
+      if (solid) wear(g, e.kind, e.kind !== 'cater' || !e.a, this.look, e.t);
+    }
     setTint('', 0);
     setFlash(0);
     if (wound) drawCracks(g, d.r, wound);
@@ -2530,6 +2550,9 @@ export class World {
     g.translate(c.x, c.y);
     const b = Math.sin(c.t * 3) * 0.05;
     g.scale(1 + b, 1 - b);
+    setCast(TUNING.outline.air - 1);
+    neon(g, CLOUD, C.white);
+    setCast(0);
     neon(g, CLOUD, C.white, 3, '#8f86cf');
     inner(g, reg(6, 20), C.cyan, 0.45);
     // The tell-tale bell inside.

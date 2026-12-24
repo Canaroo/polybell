@@ -826,6 +826,11 @@ export class StageRunner {
     }
     if (rush) this.warning = 0.8;
   }
+  /** Roughly how long it takes to reach the boss, in seconds, and how much of that a restart skips. */
+  get flight() {
+    const last = this.cues.at(-1), pace = TUNING.difficulty.pace * (1 + Math.min(this.loop, 4) * 0.14);
+    return last ? { seconds: last.t / pace + 24, from: this.t / last.t } : { seconds: 180, from: 0.86 };
+  }
   /** The mid-boss has come and gone, so a retry can start from there. */
   passedMid(w: World) {
     return this.mid >= 0 && this.i > this.mid && !w.boss?.mini;

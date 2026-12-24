@@ -93,10 +93,50 @@ canvas#game {
   gap: calc(14 * var(--u));
 }
 .menu.panel {
-  background: rgba(24, 14, 54, 0.74);
+  background: rgba(24, 14, 54, 0.5);
 }
-.menu.help {
-  gap: calc(14 * var(--u));
+.card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(18 * var(--u));
+  min-width: calc(532 * var(--u));
+  padding: calc(34 * var(--u)) calc(26 * var(--u)) calc(38 * var(--u));
+}
+/* The top sheet, stitched round the edge, and two more peeping out from under it. */
+.card::before,
+.card::after,
+.card > :first-child::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: calc(10 * var(--u));
+}
+.card::before {
+  z-index: -3;
+  background: #d8607c;
+  transform: rotate(-1.4deg);
+  box-shadow: 0 calc(12 * var(--u)) calc(30 * var(--u)) rgba(10, 3, 30, 0.55);
+}
+.card::after {
+  z-index: -2;
+  background: #5fb8b0;
+  transform: rotate(0.9deg);
+  box-shadow: 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(10, 3, 30, 0.45);
+}
+.card > :first-child::before {
+  background: repeating-linear-gradient(3deg, #ffffff07 0 1px, transparent 1px 5px), #33216e;
+  box-shadow: 0 calc(3 * var(--u)) calc(9 * var(--u)) rgba(10, 3, 30, 0.45), inset 0 0 0 1.5px rgba(255, 240, 216, 0.4);
+  outline: 1.5px dashed rgba(255, 240, 216, 0.28);
+  outline-offset: calc(-10 * var(--u));
+}
+.menu.help .card {
+  gap: calc(11 * var(--u));
+  padding-block: calc(24 * var(--u)) calc(28 * var(--u));
 }
 .menu.open > * {
   animation: arrive 0.32s cubic-bezier(0.2, 1.5, 0.5, 1) backwards;
@@ -117,7 +157,11 @@ canvas#game {
 .line.head {
   --h: 38;
   margin-bottom: calc(14 * var(--u));
-  filter: drop-shadow(0 0 calc(8 * var(--u)) var(--cyan));
+  text-align: center;
+}
+.line.head .vt {
+  filter: drop-shadow(0 calc(3 * var(--u)) 0 #1c0f45);
+  stroke-width: 1.3;
 }
 .line.big {
   --h: 34;
@@ -155,8 +199,8 @@ canvas#game {
   padding: calc(17 * var(--u)) calc(38 * var(--u));
   color: var(--plum);
   background: var(--mint);
-  border-radius: calc(16 * var(--u));
-  box-shadow: 0 calc(6 * var(--u)) 0 #3fae88, 0 0 calc(26 * var(--u)) #7dffc066;
+  border-radius: calc(12 * var(--u));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 calc(6 * var(--u)) 0 #3fae88, 0 calc(12 * var(--u)) calc(14 * var(--u)) rgba(10, 3, 30, 0.4);
   transition: transform 0.12s cubic-bezier(0.2, 1.8, 0.5, 1), box-shadow 0.12s;
 }
 #ui .btn .vt {
@@ -166,12 +210,12 @@ canvas#game {
   --h: 15;
   padding: calc(14 * var(--u)) calc(20 * var(--u));
   color: var(--white);
-  background: #46388a;
-  box-shadow: 0 calc(5 * var(--u)) 0 #2c2160;
+  background: #5a45a4;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 240, 216, 0.32), 0 calc(5 * var(--u)) 0 #21154e, 0 calc(9 * var(--u)) calc(10 * var(--u)) rgba(10, 3, 30, 0.35);
 }
 #ui .btn.toggle {
-  color: #b3a7e0;
-  background: #2c2160;
+  color: #c9bdf5;
+  background: #2a1a5e;
 }
 #ui .btn.toggle.lit {
   color: var(--plum);
@@ -322,8 +366,9 @@ canvas#game {
   width: var(--size);
   height: var(--size);
   color: var(--white);
-  background: rgba(70, 56, 138, 0.55);
-  border-radius: calc(12 * var(--u));
+  background: #4a3890;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 240, 216, 0.35), 0 3px 6px rgba(10, 3, 30, 0.4);
+  border-radius: calc(10 * var(--u));
   transition: transform 0.1s, background 0.1s;
 }
 #ui .icon:active {
@@ -382,6 +427,9 @@ canvas#game {
   /* Half tinted: stands out from the scenery, while bullets underneath still show. */
   background: rgba(24, 12, 58, 0.5);
   border: 2.5px solid currentColor;
+  /* A stitched ring inside the rim, like the other cards. */
+  outline: 1.5px dashed rgba(255, 240, 216, 0.4);
+  outline-offset: -8px;
   border-radius: 50%;
   opacity: 0.8;
   transition: opacity 0.15s, transform 0.1s, background 0.1s;
