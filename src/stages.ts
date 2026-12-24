@@ -1,9 +1,10 @@
 import { audio } from './audio';
 import { TUNING } from './config';
 import { midBoss, stageBoss } from './roster';
+import type { Foe } from './foes';
 import { W, type Enemy, type Kind, type World } from './entities';
 
-interface Cue { t: number; run(w: World): void; heavy?: { x: number; ground: boolean } }
+interface Cue { t: number; run(w: World): void; mid?: boolean; heavy?: { x: number; ground: boolean } }
 /** Enemies dangerous enough to be announced before they arrive. */
 const HEAVY = new Set<Kind>(['factory', 'guard', 'cater', 'heart']);
 const NOTICE = 1.2;
@@ -12,12 +13,29 @@ type Tweak = (e: Enemy, i: number) => void;
 /** A tiny scheduling language: each call adds spawns to the stage's timeline. */
 class Timeline {
   readonly cues: Cue[] = [];
+  private base = 0;
+  /** Everything after this is timed from `t`, so a stage reads as a few acts. */
+  from(t: number) {
+    this.base = t;
+    return this;
+  }
+  /** The stage's new enemy, by itself, with its name card. */
+  debut(t: number, kind: Foe, x = 0.5) {
+    this.cues.push({
+      t: this.base + t,
+      run: (w) => {
+        w.debut(kind, x * W).wave = true;
+        w.waveSize++;
+      },
+    });
+    return this;
+  }
   /** n enemies, `gap` seconds apart, spread from x0 to x1 (0-1 across the screen). */
   wave(t: number, kind: Kind, n: number, gap: number, x0: number, x1 = x0, tweak?: Tweak) {
     for (let i = 0; i < n; i++) {
       const x = (n > 1 ? x0 + ((x1 - x0) * i) / (n - 1) : x0) * W;
       this.cues.push({
-        t: t + i * gap,
+        t: this.base + t + i * gap,
         heavy: HEAVY.has(kind) && (i === 0 || gap > 0) ? { x, ground: kind === 'factory' } : undefined,
         run: (w) => {
           const e = w.enter(kind, x);
@@ -30,12 +48,12 @@ class Timeline {
     return this;
   }
   clouds(...at: [t: number, x: number][]) {
-    for (const [t, x] of at) this.cues.push({ t, run: (w) => w.addCloud(x * W) });
+    for (const [t, x] of at) this.cues.push({ t: this.base + t, run: (w) => w.addCloud(x * W) });
     return this;
   }
   /** A fixed upgrade: 5 rapid fire, 6 big bombs, 7 gem magnet. */
   charm(t: number, kind: number, x: number) {
-    this.cues.push({ t, run: (w) => w.addCharm(kind, x * W) });
+    this.cues.push({ t: this.base + t, run: (w) => w.addCharm(kind, x * W) });
     return this;
   }
   // Side view: positions run from the top of the sky (0) to the ground (1).
@@ -60,7 +78,14 @@ class Timeline {
   }
   /** The clock stops while a mid-boss is on screen, so nothing piles up behind it. */
   midBoss(t: number) {
-    this.cues.push({ t, run: (w) => (w.boss = midBoss(w.stage, w.loop)) });
+    this.cues.push({
+      t: this.base + t,
+      mid: true,
+      run: (w) => {
+        w.boss = midBoss(w.stage, w.loop);
+        audio.warn();
+      },
+    });
     return this;
   }
   caterpillar(t: number, x: number, swing: number, n = 6) {
@@ -76,7 +101,7 @@ class Timeline {
 
 function playground() {
   return new Timeline()
-    .clouds([2.4, 0.5], [16, 0.3], [30, 0.7], [52, 0.4])
+    .clouds([2.4, 0.5], [36, 0.3], [79, 0.7], [112, 0.4])
     .darts(6.5, 5, 0.2, 1)
     .darts(10, 6, 0.8, -1)
     .tanks(13.5, 2, 0.35, 0.65)
@@ -90,28 +115,59 @@ function playground() {
     .wave(33, 'puff', 2, 0.6, 0.25, 0.75)
     .darts(35.5, 6, 0.5, -1, 2)
     .wave(39, 'factory', 1, 0, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'yoyo', 0.5)
+    .darts(6.5, 6, 0.2, 1, 3)
+    .wave(9.5, 'yoyo', 2, 1.2, 0.3, 0.7)
+    .tanks(13, 3, 0.2, 0.8)
+    .wave(15, 'puff', 2, 0.5, 0.3, 0.7)
+    .darts(18, 7, 0.85, -1, 2)
+    .wave(21, 'yoyo', 2, 0.6, 0.25, 0.75)
+    .wave(24, 'tile', 3, 0.6, 0.2, 0.8)
+    .darts(26, 7, 0.15, 1, 2)
+    .midBoss(30)
+    .from(30.5)
     .wave(44, 'puff', 2, 0.5, 0.3, 0.7)
     .darts(48, 8, 0.15, 1, 2, 180)
     .darts(50, 8, 0.85, -1, 2, 180)
     .wave(53, 'factory', 1, 0, 0.25)
     .wave(54, 'tank', 2, 0.6, 0.6, 0.8, (e) => (e.vx = -30))
     .wave(56, 'puff', 2, 0.6, 0.7, 0.3)
+    .from(96)
+    .darts(1, 8, 0.5, 1, 2, 190)
+    .wave(4, 'yoyo', 3, 0.8, 0.2, 0.8)
+    .tanks(8, 3, 0.2, 0.8, 40)
+    .wave(11, 'puff', 3, 0.5, 0.2, 0.8)
+    .darts(15, 8, 0.1, 1, 2, 200)
+    .darts(16, 8, 0.9, -1, 2, 200)
+    .wave(20, 'factory', 1, 0, 0.6)
+    .wave(22, 'yoyo', 2, 0.5, 0.3, 0.7)
+    .wave(26, 'tile', 4, 0.5, 0.2, 0.8)
+    .wave(29, 'puff', 2, 0.4, 0.3, 0.7)
+    .darts(32, 10, 0.5, -1, 2, 220)
+    .wave(35, 'yoyo', 3, 0.5, 0.25, 0.75)
+    .darts(38, 8, 0.2, 1, 2, 220)
+    .from(139)
+    .wave(1, 'yoyo', 2, 0.4, 0.3, 0.7)
+    .darts(4, 9, 0.1, 1, 2, 220)
+    .darts(4.5, 9, 0.9, -1, 2, 220)
+    .tanks(8, 4, 0.2, 0.8, 45)
+    .wave(11, 'puff', 3, 0.4, 0.25, 0.75)
+    .wave(14, 'yoyo', 3, 0.4, 0.2, 0.8)
     .done();
 }
 
 function skyway() {
   return new Timeline()
-    .clouds([6, 0.5], [20, 0.3], [34, 0.7], [54, 0.4])
-    .planes(3, 5, 0.12)
-    .planes(5.5, 5, 0.88)
+    .clouds([6, 0.5], [36, 0.3], [79, 0.7], [112, 0.4])
+    .planes(3, 4, 0.12, 0.45)
+    .planes(6, 4, 0.88, 0.45)
     .wave(8, 'turret', 2, 1.2, 0.3, 0.7)
     .wave(11, 'star', 2, 0.9, 0.3, 0.7)
     .planes(15, 6, 0.3)
-    .planes(15.6, 6, 0.7)
     .tanks(19, 3, 0.2, 0.8, 40)
     .wave(24.5, 'puff', 1, 0, 0.5)
-    .wave(22, 'star', 3, 0.8, 0.2, 0.8)
+    .wave(22, 'star', 2, 0.8, 0.25, 0.75)
     .wave(27, 'turret', 3, 0.7, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1 : 1))
     .planes(29, 7, 0.08)
     .planes(32, 7, 0.92)
@@ -119,19 +175,50 @@ function skyway() {
     .wave(35, 'puff', 2, 0.4, 0.25, 0.75)
     .wave(37, 'tile', 3, 0.6, 0.25, 0.75)
     .wave(41, 'factory', 1, 0, 0.6)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'pinwheel', 0.1)
+    .planes(6.5, 6, 0.85)
+    .wave(9, 'pinwheel', 2, 1.6, 0.9, 0.1)
+    .wave(12.5, 'turret', 2, 0.8, 0.3, 0.7, (e, i) => (e.b = i ? -1 : 1))
+    .wave(15, 'yoyo', 2, 0.7, 0.3, 0.7)
+    .planes(18.5, 7, 0.12)
+    .wave(20, 'star', 3, 0.6, 0.25, 0.75)
+    .wave(23.5, 'pinwheel', 2, 1.2, 0.1, 0.9)
+    .tanks(26, 3, 0.2, 0.8, 45)
+    .midBoss(30)
+    .from(30.5)
     .wave(47, 'puff', 3, 0.5, 0.2, 0.8)
     .planes(49, 8, 0.1, 0.24)
     .planes(52, 8, 0.9, 0.24)
     .wave(52, 'factory', 1, 0, 0.35)
     .tanks(55, 3, 0.3, 0.8, 45)
     .wave(59, 'star', 3, 0.5, 0.25, 0.75)
+    .from(96)
+    .planes(0.5, 8, 0.15, 0.24)
+    .wave(3, 'pinwheel', 2, 1, 0.1, 0.9)
+    .wave(6, 'yoyo', 3, 0.7, 0.2, 0.8)
+    .wave(10, 'turret', 3, 0.7, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1 : 1))
+    .wave(13, 'star', 3, 0.5, 0.25, 0.75)
+    .wave(16.5, 'puff', 3, 0.4, 0.2, 0.8)
+    .wave(24, 'factory', 1, 0, 0.4)
+    .wave(26, 'pinwheel', 3, 1, 0.9, 0.1)
+    .wave(32, 'yoyo', 2, 0.5, 0.3, 0.7)
+    .wave(36, 'star', 3, 0.6, 0.2, 0.8)
+    .planes(39, 9, 0.5, 0.24)
+    .from(139)
+    .wave(1, 'pinwheel', 3, 0.7, 0.1, 0.9)
+    .wave(6, 'yoyo', 3, 0.5, 0.2, 0.8)
+    .planes(10, 9, 0.1, 0.22)
+    .wave(14, 'puff', 2, 0.4, 0.3, 0.7)
+    .wave(17, 'factory', 1, 0, 0.55)
+    .wave(21, 'puff', 3, 0.4, 0.2, 0.8)
+    .wave(27, 'pinwheel', 3, 0.9, 0.9, 0.1)
     .done();
 }
 
 function factory() {
   return new Timeline()
-    .clouds([5, 0.6], [20, 0.35], [35, 0.65], [56, 0.5])
+    .clouds([5, 0.6], [36, 0.35], [79, 0.65], [112, 0.5])
     .caterpillar(3, 0.5, 170)
     .wave(7, 'turret', 2, 0.6, 0.25, 0.75, (e, i) => (e.b = i ? -1 : 1))
     .wave(9, 'heart', 3, 0.9, 0.2, 0.8)
@@ -147,7 +234,18 @@ function factory() {
     .wave(36, 'tile', 4, 0.5, 0.2, 0.8)
     .planes(38, 7, 0.1, 0.26)
     .planes(39, 7, 0.9, 0.26)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'jaw', 0.4)
+    .planes(7, 7, 0.88, 0.28)
+    .wave(9.5, 'jaw', 2, 1.4, 0.25, 0.75)
+    .tanks(13, 3, 0.2, 0.8, 50)
+    .wave(15.5, 'pinwheel', 2, 1, 0.1, 0.9)
+    .wave(19, 'heart', 4, 0.5, 0.2, 0.8)
+    .caterpillar(22, 0.5, 150, 8)
+    .wave(25, 'jaw', 2, 0.8, 0.7, 0.3)
+    .wave(27, 'turret', 2, 0.6, 0.25, 0.75, (e, i) => (e.b = i ? -1 : 1))
+    .midBoss(30)
+    .from(30.5)
     .wave(44, 'guard', 2, 0.4, 0.25, 0.75)
     .wave(45, 'puff', 2, 0.4, 0.4, 0.6)
     .wave(50, 'factory', 2, 1.2, 0.25, 0.72)
@@ -156,13 +254,33 @@ function factory() {
     .caterpillar(58, 0.7, -130, 7)
     .wave(63, 'heart', 4, 0.5, 0.2, 0.8)
     .wave(65, 'guard', 1, 0, 0.5)
+    .from(96)
+    .wave(1, 'yoyo', 3, 0.5, 0.2, 0.8)
+    .wave(5, 'jaw', 2, 0.8, 0.3, 0.7)
+    .wave(9, 'tile', 4, 0.4, 0.2, 0.8)
+    .planes(11.5, 8, 0.1, 0.24)
+    .planes(12.3, 8, 0.9, 0.24)
+    .wave(16, 'guard', 2, 0.4, 0.3, 0.7)
+    .wave(19, 'pinwheel', 3, 0.9, 0.1, 0.9)
+    .wave(22.5, 'factory', 2, 1, 0.28, 0.72)
+    .caterpillar(25, 0.35, 140, 8)
+    .wave(28.5, 'jaw', 3, 0.7, 0.2, 0.8)
+    .wave(33, 'heart', 5, 0.4, 0.85, 0.15)
+    .darts(36, 10, 0.5, 1, 2, 240)
+    .wave(39, 'yoyo', 2, 0.4, 0.3, 0.7)
+    .from(139)
+    .wave(1, 'jaw', 3, 0.5, 0.25, 0.75)
+    .wave(5, 'heart', 5, 0.35, 0.15, 0.85)
+    .wave(8, 'pinwheel', 3, 0.7, 0.1, 0.9)
+    .wave(11, 'guard', 2, 0.4, 0.3, 0.7)
+    .caterpillar(13, 0.5, 150, 9)
     .done();
 }
 
 /** Side view. Fish and brollies take a spot along the ground or sky; the rest take a height. */
 function bay() {
   return new Timeline()
-    .clouds([3, 0.4], [17, 0.3], [32, 0.6], [53, 0.35])
+    .clouds([3, 0.4], [36, 0.3], [79, 0.6], [112, 0.35])
     .gulls(3, 5, 0.3)
     .gulls(6, 5, 0.7)
     .wave(9, 'crab', 2, 1.4, 0.5)
@@ -177,7 +295,18 @@ function bay() {
     .gulls(33, 6, 0.25, 3)
     .wave(35, 'crab', 3, 1, 0.5)
     .wave(39, 'factory', 1, 0, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'urchin', 0.45)
+    .gulls(6, 7, 0.3, 3)
+    .wave(9, 'urchin', 2, 0.8, 0.3, 0.7)
+    .wave(12, 'crab', 3, 0.9, 0.5)
+    .wave(14, 'fish', 4, 0.6, 0.9, 0.5)
+    .wave(18, 'balloon', 2, 0.6, 0.25, 0.6)
+    .wave(21, 'urchin', 3, 0.7, 0.2, 0.8)
+    .gulls(24.5, 7, 0.55, 2)
+    .wave(26, 'popper', 2, 1.2, 0.5)
+    .midBoss(30)
+    .from(30.5)
     .gulls(44.5, 7, 0.2, 3)
     .gulls(46, 7, 0.75, 3)
     .wave(49, 'fish', 4, 0.7, 0.92, 0.45)
@@ -186,12 +315,32 @@ function bay() {
     .wave(54, 'balloon', 2, 0.6, 0.65, 0.25)
     .wave(58, 'crab', 2, 1, 0.5)
     .gulls(58, 7, 0.45, 2)
+    .from(96)
+    .gulls(0.5, 7, 0.25, 2)
+    .wave(3, 'urchin', 3, 0.6, 0.8, 0.2)
+    .wave(7, 'fish', 4, 0.5, 0.9, 0.4)
+    .wave(9.5, 'crab', 3, 0.8, 0.5)
+    .wave(12, 'balloon', 3, 0.6, 0.15, 0.7)
+    .gulls(16, 8, 0.7, 2)
+    .wave(18, 'factory', 1, 0, 0.5)
+    .wave(20.5, 'urchin', 3, 0.5, 0.3, 0.7)
+    .wave(25, 'popper', 3, 1, 0.5)
+    .gulls(27, 8, 0.3, 2)
+    .wave(30, 'fish', 5, 0.45, 0.92, 0.4)
+    .wave(33, 'balloon', 2, 0.5, 0.25, 0.6)
+    .wave(36, 'urchin', 4, 0.5, 0.15, 0.85)
+    .gulls(39, 8, 0.5, 2)
+    .from(139)
+    .wave(1, 'crab', 3, 0.7, 0.5)
+    .gulls(3, 9, 0.35, 2)
+    .wave(5, 'urchin', 4, 0.4, 0.2, 0.8)
+    .wave(8, 'fish', 5, 0.4, 0.92, 0.4)
     .done();
 }
 
 function carnival() {
   return new Timeline()
-    .clouds([5, 0.4], [19, 0.6], [34, 0.3], [55, 0.5])
+    .clouds([5, 0.4], [36, 0.6], [79, 0.3], [112, 0.5])
     .wave(3, 'kite', 4, 0.5, 0.45)
     .wave(7, 'brolly', 3, 0.7, 0.5, 0.9)
     .wave(10, 'popper', 2, 1.5, 0.5)
@@ -206,7 +355,18 @@ function carnival() {
     .wave(33, 'fish', 3, 0.7, 0.9, 0.55)
     .wave(36, 'kite', 6, 0.4, 0.4)
     .wave(39, 'popper', 2, 1.2, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'hat')
+    .wave(7, 'kite', 5, 0.42, 0.5)
+    .wave(10, 'brolly', 4, 0.5, 0.5, 0.95)
+    .wave(13, 'hat', 1, 0, 0.5)
+    .wave(15, 'crab', 3, 0.8, 0.5)
+    .wave(18, 'urchin', 3, 0.6, 0.2, 0.8)
+    .wave(21.5, 'kite', 6, 0.38, 0.4)
+    .wave(24, 'balloon', 2, 0.6, 0.2, 0.65)
+    .wave(26, 'hat', 1, 0, 0.5)
+    .midBoss(30)
+    .from(30.5)
     .wave(44.5, 'brolly', 4, 0.5, 0.5, 0.95)
     .wave(48, 'balloon', 3, 0.6, 0.15, 0.7)
     .charm(50, 7, 0.4)
@@ -214,12 +374,32 @@ function carnival() {
     .wave(54, 'popper', 3, 1, 0.5)
     .wave(57, 'kite', 7, 0.36, 0.5)
     .wave(60, 'crab', 3, 0.8, 0.5)
+    .from(96)
+    .wave(1, 'kite', 7, 0.36, 0.45)
+    .wave(4, 'hat', 2, 1.2, 0.5)
+    .wave(8, 'brolly', 5, 0.4, 0.95, 0.45)
+    .wave(11, 'popper', 3, 0.9, 0.5)
+    .wave(14, 'urchin', 3, 0.5, 0.25, 0.75)
+    .wave(17.5, 'heart', 4, 0.5, 0.15, 0.85)
+    .wave(20, 'factory', 1, 0, 0.5)
+    .wave(22, 'balloon', 3, 0.5, 0.15, 0.7)
+    .wave(26, 'hat', 2, 0.8, 0.5)
+    .wave(29, 'crab', 3, 0.8, 0.5)
+    .wave(31, 'kite', 8, 0.32, 0.5)
+    .wave(35, 'brolly', 5, 0.35, 0.5, 0.95)
+    .wave(38, 'urchin', 4, 0.45, 0.2, 0.8)
+    .from(139)
+    .wave(1, 'hat', 2, 0.6, 0.5)
+    .wave(4, 'kite', 8, 0.32, 0.4)
+    .wave(7, 'popper', 3, 0.7, 0.5)
+    .wave(9, 'balloon', 4, 0.4, 0.15, 0.7)
+    .wave(13, 'heart', 4, 0.4, 0.2, 0.8)
     .done();
 }
 
 function reef() {
   return new Timeline()
-    .clouds([5, 0.4], [21, 0.6], [35, 0.3], [55, 0.5])
+    .clouds([5, 0.4], [36, 0.6], [79, 0.3], [112, 0.5])
     .wave(2.5, 'jelly', 3, 0.9, 0.25, 0.75)
     .wave(7, 'fish', 3, 0.6, 0.85, 0.5)
     .gulls(9.5, 6, 0.3, 3)
@@ -235,7 +415,18 @@ function reef() {
     .gulls(35, 7, 0.4, 2)
     .wave(38, 'fish', 3, 0.5, 0.8, 0.4)
     .wave(39, 'crab', 2, 0.9, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'sub', 0.5)
+    .wave(7.5, 'jelly', 4, 0.5, 0.2, 0.8)
+    .wave(10.5, 'fish', 4, 0.5, 0.9, 0.4)
+    .wave(13, 'sub', 1, 0, 0.3)
+    .wave(15, 'crab', 3, 0.8, 0.5)
+    .wave(18, 'urchin', 4, 0.5, 0.2, 0.8)
+    .gulls(21.5, 8, 0.5, 2)
+    .wave(24, 'sub', 1, 0, 0.7)
+    .wave(26, 'jelly', 3, 0.5, 0.75, 0.3)
+    .midBoss(30)
+    .from(30.5)
     .wave(44.5, 'jelly', 4, 0.5, 0.75, 0.2)
     .gulls(48, 8, 0.6, 2)
     .wave(50, 'popper', 2, 1.1, 0.5)
@@ -244,12 +435,33 @@ function reef() {
     .wave(56, 'fish', 5, 0.45, 0.92, 0.4)
     .wave(58, 'jelly', 3, 0.5, 0.3, 0.7)
     .wave(60, 'crab', 3, 0.8, 0.5)
+    .from(96)
+    .gulls(0.5, 8, 0.3, 2)
+    .wave(3, 'sub', 2, 1.5, 0.25, 0.75)
+    .wave(7, 'jelly', 5, 0.45, 0.8, 0.2)
+    .wave(10.5, 'popper', 3, 0.9, 0.5)
+    .wave(13, 'fish', 5, 0.45, 0.92, 0.4)
+    .wave(16, 'urchin', 4, 0.45, 0.2, 0.8)
+    .wave(19, 'factory', 1, 0, 0.5)
+    .wave(21, 'hat', 1, 0, 0.5)
+    .wave(24, 'balloon', 3, 0.5, 0.15, 0.7)
+    .wave(27.5, 'sub', 2, 1, 0.7, 0.3)
+    .wave(31, 'crab', 4, 0.7, 0.5)
+    .gulls(33, 9, 0.6, 2)
+    .wave(36, 'jelly', 5, 0.4, 0.2, 0.8)
+    .wave(39, 'urchin', 3, 0.4, 0.3, 0.7)
+    .from(139)
+    .wave(1, 'sub', 2, 0.9, 0.3, 0.7)
+    .wave(4, 'fish', 6, 0.38, 0.92, 0.38)
+    .wave(7, 'jelly', 5, 0.35, 0.8, 0.2)
+    .wave(10, 'hat', 1, 0, 0.5)
+    .gulls(12, 9, 0.5, 2)
     .done();
 }
 
 function garden() {
   return new Timeline()
-    .clouds([5, 0.5], [21, 0.3], [35, 0.7], [56, 0.45])
+    .clouds([5, 0.5], [36, 0.3], [79, 0.7], [112, 0.45])
     .wave(2.5, 'bee', 3, 0.7, 0.25, 0.75)
     .caterpillar(6, 0.4, 150, 7)
     .tanks(8.5, 3, 0.2, 0.8, 45)
@@ -266,7 +478,18 @@ function garden() {
     .planes(35, 7, 0.1, 0.28)
     .planes(36, 7, 0.9, 0.28)
     .wave(39, 'turret', 3, 0.7, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1 : 1))
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'dragonfly', 0.5)
+    .wave(7, 'bee', 5, 0.45, 0.8, 0.2)
+    .wave(10, 'dragonfly', 2, 0.9, 0.3, 0.7)
+    .tanks(13.5, 3, 0.2, 0.8, 50)
+    .wave(15.5, 'jaw', 2, 0.8, 0.3, 0.7)
+    .caterpillar(19, 0.5, 150, 8)
+    .wave(22, 'pinwheel', 2, 0.9, 0.1, 0.9)
+    .wave(25, 'dragonfly', 2, 0.6, 0.25, 0.75)
+    .wave(27, 'tile', 3, 0.4, 0.2, 0.8)
+    .midBoss(30)
+    .from(30.5)
     .wave(44.5, 'bee', 5, 0.4, 0.85, 0.15)
     .caterpillar(48, 0.3, 130, 8)
     .caterpillar(49, 0.7, -130, 8)
@@ -275,12 +498,32 @@ function garden() {
     .tanks(57, 3, 0.25, 0.75, 55)
     .wave(59, 'bee', 6, 0.4, 0.2, 0.8)
     .wave(62, 'star', 3, 0.5, 0.75, 0.25)
+    .from(96)
+    .wave(1, 'yoyo', 3, 0.5, 0.25, 0.75)
+    .wave(4.5, 'dragonfly', 2, 0.6, 0.3, 0.7)
+    .wave(8, 'bee', 6, 0.38, 0.15, 0.85)
+    .caterpillar(11.5, 0.3, 135, 8)
+    .caterpillar(12.5, 0.7, -135, 8)
+    .wave(16, 'jaw', 2, 0.6, 0.25, 0.75)
+    .wave(19.5, 'factory', 1, 0, 0.4)
+    .wave(21, 'guard', 2, 0.4, 0.3, 0.7)
+    .wave(24.5, 'dragonfly', 3, 0.5, 0.2, 0.8)
+    .wave(28.5, 'star', 4, 0.45, 0.2, 0.8)
+    .wave(32, 'pinwheel', 3, 0.8, 0.9, 0.1)
+    .wave(35, 'bee', 7, 0.34, 0.85, 0.15)
+    .wave(38.5, 'turret', 3, 0.6, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1 : 1))
+    .from(139)
+    .wave(1, 'dragonfly', 3, 0.4, 0.2, 0.8)
+    .wave(5, 'jaw', 2, 0.5, 0.3, 0.7)
+    .tanks(7, 4, 0.2, 0.8, 55)
+    .wave(9, 'bee', 7, 0.3, 0.15, 0.85)
+    .wave(13, 'yoyo', 3, 0.4, 0.2, 0.8)
     .done();
 }
 
 function peaks() {
   return new Timeline()
-    .clouds([5, 0.5], [20, 0.3], [35, 0.6], [55, 0.4])
+    .clouds([5, 0.5], [36, 0.3], [79, 0.6], [112, 0.4])
     .wave(2.5, 'kite', 5, 0.4, 0.4)
     .wave(5.5, 'flake', 2, 0.9, 0.25, 0.7)
     .wave(9, 'crab', 3, 0.9, 0.5)
@@ -296,7 +539,18 @@ function peaks() {
     .wave(34, 'flake', 3, 0.6, 0.15, 0.8)
     .wave(37.5, 'brolly', 5, 0.4, 0.95, 0.45)
     .wave(39, 'crab', 2, 0.8, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'snowman')
+    .wave(7, 'kite', 6, 0.36, 0.5)
+    .wave(9.5, 'snowman', 2, 1.3, 0.5)
+    .wave(13, 'flake', 3, 0.5, 0.2, 0.75)
+    .wave(16.5, 'sub', 1, 0, 0.5)
+    .wave(18.5, 'brolly', 5, 0.4, 0.5, 0.95)
+    .wave(22, 'snowman', 2, 1, 0.5)
+    .wave(24, 'hat', 1, 0, 0.5)
+    .wave(27, 'heart', 4, 0.45, 0.2, 0.8)
+    .midBoss(30)
+    .from(30.5)
     .wave(44.5, 'kite', 7, 0.34, 0.5)
     .wave(47.5, 'heart', 4, 0.45, 0.8, 0.15)
     .wave(50, 'flake', 3, 0.5, 0.75, 0.2)
@@ -305,6 +559,26 @@ function peaks() {
     .wave(56, 'gull', 8, 0.34, 0.3, 0.3, (e, i) => (e.cd = i % 2 ? 99 : 0.8))
     .wave(58.5, 'brolly', 4, 0.4, 0.5, 0.9)
     .wave(60, 'flake', 2, 0.5, 0.3, 0.65)
+    .from(96)
+    .wave(1, 'flake', 3, 0.5, 0.75, 0.2)
+    .wave(4.5, 'snowman', 3, 1, 0.5)
+    .wave(8, 'kite', 8, 0.32, 0.45)
+    .wave(11.5, 'sub', 2, 1.2, 0.3, 0.7)
+    .wave(15.5, 'fish', 5, 0.42, 0.92, 0.4)
+    .wave(18.5, 'urchin', 4, 0.4, 0.2, 0.8)
+    .wave(22, 'factory', 1, 0, 0.5)
+    .wave(23.5, 'brolly', 6, 0.34, 0.95, 0.42)
+    .wave(27, 'hat', 2, 0.7, 0.5)
+    .wave(30.5, 'snowman', 3, 0.9, 0.5)
+    .wave(33, 'flake', 4, 0.45, 0.15, 0.8)
+    .wave(37.5, 'heart', 5, 0.38, 0.85, 0.15)
+    .wave(40, 'kite', 7, 0.32, 0.55)
+    .from(139)
+    .wave(1, 'snowman', 3, 0.7, 0.5)
+    .wave(3, 'sub', 2, 0.9, 0.7, 0.3)
+    .wave(7, 'flake', 4, 0.4, 0.2, 0.8)
+    .wave(11, 'kite', 9, 0.3, 0.5)
+    .wave(13, 'hat', 2, 0.6, 0.5)
     .done();
 }
 
@@ -318,7 +592,7 @@ function arcade() {
     return l;
   };
   const l = new Timeline()
-    .clouds([6, 0.5], [21, 0.7], [35, 0.3], [56, 0.5])
+    .clouds([6, 0.5], [36, 0.7], [79, 0.3], [112, 0.5])
     .wave(8, 'turret', 2, 0.6, 0.25, 0.75, (e, i) => (e.b = i ? -1 : 1))
     .darts(10, 8, 0.15, 1, 2, 210)
     .wave(13, 'guard', 2, 0.4, 0.3, 0.7)
@@ -331,24 +605,58 @@ function arcade() {
     .wave(34, 'bee', 5, 0.4, 0.2, 0.8)
     .darts(37, 9, 0.85, -1, 2, 230)
     .tanks(39, 3, 0.2, 0.8, 55)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'ghost', 0.5)
+    .darts(7, 9, 0.15, 1, 2, 220)
+    .wave(10, 'ghost', 2, 0.8, 0.3, 0.7)
+    .tanks(13.5, 3, 0.2, 0.8, 55)
+    .wave(16, 'yoyo', 3, 0.5, 0.2, 0.8)
+    .wave(20, 'dragonfly', 2, 0.6, 0.3, 0.7)
+    .wave(24, 'ghost', 2, 0.5, 0.7, 0.3)
+    .wave(26.5, 'tile', 4, 0.4, 0.2, 0.8)
+    .midBoss(30)
+    .from(30.5)
     .wave(49, 'guard', 2, 0.4, 0.25, 0.75)
     .wave(51, 'turret', 3, 0.6, 0.2, 0.8, (e, i) => (e.b = i % 2 ? -1 : 1))
     .charm(53, 6, 0.4)
     .wave(53, 'star', 3, 0.5, 0.2, 0.8)
     .planes(56, 8, 0.1, 0.24)
     .planes(56.6, 8, 0.9, 0.24)
-    .wave(59, 'heart', 4, 0.4, 0.15, 0.85);
+    .wave(59, 'heart', 4, 0.4, 0.15, 0.85)
+    .from(96)
+    .wave(1, 'pinwheel', 3, 0.8, 0.1, 0.9)
+    .wave(5, 'ghost', 2, 0.5, 0.25, 0.75)
+    .planes(8.5, 9, 0.1, 0.22)
+    .planes(9.2, 9, 0.9, 0.22)
+    .wave(12.5, 'jaw', 3, 0.6, 0.2, 0.8)
+    .wave(20, 'factory', 2, 0.8, 0.28, 0.72)
+    .wave(22, 'dragonfly', 3, 0.5, 0.2, 0.8)
+    .wave(26, 'bee', 7, 0.34, 0.15, 0.85)
+    .wave(29.5, 'ghost', 3, 0.5, 0.2, 0.8)
+    .wave(34, 'guard', 2, 0.4, 0.3, 0.7)
+    .darts(39, 11, 0.5, -1, 2, 240)
+    .from(139)
+    .wave(1, 'ghost', 3, 0.4, 0.8, 0.2)
+    .wave(5, 'pinwheel', 3, 0.6, 0.1, 0.9)
+    .wave(8, 'yoyo', 3, 0.4, 0.25, 0.75)
+    .wave(11, 'dragonfly', 3, 0.4, 0.2, 0.8)
+    .planes(14, 9, 0.12, 0.22)
+    .planes(14.6, 9, 0.88, 0.22)
+    .from(0);
   block(l, 2.5, 5, 2, 0.25, 0.75);
   block(l, 23, 6, 2, 0.2, 0.8);
+  l.from(30.5);
   block(l, 45, 5, 3, 0.25, 0.75);
   block(l, 62, 6, 2, 0.2, 0.8);
+  l.from(96);
+  block(l, 16, 6, 3, 0.2, 0.8);
+  block(l, 36.5, 6, 2, 0.2, 0.8);
   return l.done();
 }
 
 function musicBox() {
   return new Timeline()
-    .clouds([5, 0.4], [20, 0.6], [35, 0.3], [57, 0.5])
+    .clouds([5, 0.4], [36, 0.6], [79, 0.3], [112, 0.5])
     .wave(2.5, 'note', 3, 0.7, 0.2, 0.8)
     .wave(6, 'kite', 6, 0.36, 0.5)
     .wave(9, 'popper', 3, 0.9, 0.5)
@@ -364,7 +672,19 @@ function musicBox() {
     .wave(34, 'balloon', 3, 0.4, 0.7, 0.15)
     .wave(37, 'fish', 5, 0.4, 0.9, 0.4)
     .wave(39.5, 'popper', 2, 0.8, 0.5)
-    .midBoss(43.5)
+    .from(44)
+    .debut(1, 'maestro', 0.45)
+    .wave(2.6, 'kite', 3, 0.4, 0.45)
+    .wave(8, 'note', 4, 0.45, 0.2, 0.8)
+    .wave(11.5, 'maestro', 1, 0, 0.35)
+    .wave(12, 'jelly', 4, 0.4, 0.2, 0.7)
+    .wave(16, 'snowman', 2, 1, 0.5)
+    .wave(18.5, 'sub', 1, 0, 0.6)
+    .wave(21, 'brolly', 5, 0.36, 0.5, 0.95)
+    .wave(24, 'maestro', 1, 0, 0.6)
+    .wave(24.6, 'flake', 3, 0.4, 0.3, 0.8)
+    .midBoss(30)
+    .from(30.5)
     .wave(44.5, 'note', 5, 0.4, 0.8, 0.15)
     .gulls(48, 9, 0.3, 2)
     .wave(50, 'flake', 3, 0.5, 0.2, 0.75)
@@ -374,6 +694,28 @@ function musicBox() {
     .wave(58, 'kite', 8, 0.32, 0.5)
     .wave(61, 'note', 4, 0.4, 0.2, 0.8)
     .wave(63, 'jelly', 3, 0.5, 0.75, 0.3)
+    .from(96)
+    .gulls(0.5, 9, 0.35, 2)
+    .wave(3, 'maestro', 1, 0, 0.4)
+    .wave(3.6, 'note', 5, 0.36, 0.15, 0.8)
+    .wave(8, 'hat', 2, 0.7, 0.5)
+    .wave(11.5, 'urchin', 5, 0.4, 0.15, 0.85)
+    .wave(15, 'snowman', 3, 0.8, 0.5)
+    .wave(17.5, 'sub', 2, 1, 0.3, 0.7)
+    .wave(21.5, 'factory', 1, 0, 0.5)
+    .wave(23, 'heart', 5, 0.36, 0.2, 0.8)
+    .wave(26.5, 'maestro', 2, 0.6, 0.25, 0.75)
+    .wave(27.5, 'flake', 4, 0.4, 0.2, 0.8)
+    .wave(33, 'kite', 9, 0.3, 0.5)
+    .wave(36, 'popper', 3, 0.7, 0.5)
+    .wave(38, 'note', 6, 0.32, 0.85, 0.15)
+    .from(139)
+    .wave(1, 'maestro', 1, 0, 0.5)
+    .wave(1.6, 'note', 6, 0.3, 0.15, 0.85)
+    .wave(6, 'snowman', 3, 0.7, 0.5)
+    .wave(8, 'hat', 2, 0.5, 0.5)
+    .wave(11, 'heart', 5, 0.32, 0.8, 0.2)
+    .wave(13, 'jelly', 5, 0.35, 0.2, 0.8)
     .done();
 }
 
@@ -386,12 +728,22 @@ export class StageRunner {
   warning = -1;
   private i = 0;
   private quietFor = 0;
+  private readonly mid: number;
   private readonly cues: Cue[];
 
   /** Boss Rush skips the waves and shortens the alarm. */
-  constructor(private stage: number, private loop: number, rush = false) {
+  constructor(private stage: number, private loop: number, rush = false, checkpoint = false) {
     this.cues = rush ? [] : STAGES[stage]();
+    this.mid = this.cues.findIndex((c) => c.mid);
+    if (checkpoint) {
+      this.i = this.mid + 1;
+      this.t = this.cues[this.mid].t - 1.5;
+    }
     if (rush) this.warning = 0.8;
+  }
+  /** The mid-boss has come and gone, so a retry can start from there. */
+  passedMid(w: World) {
+    return this.mid >= 0 && this.i > this.mid && !w.boss?.mini;
   }
   /** Heavy arrivals in the next moment: where, and how close (1 = far off, 0 = now). */
   incoming(): { x: number; ground: boolean; k: number }[] {

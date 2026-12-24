@@ -253,35 +253,64 @@ canvas#game {
 .pips svg.won {
   fill: var(--lemon);
 }
-.stars {
-  display: flex;
-  gap: calc(18 * var(--u));
+.starbar {
+  position: relative;
+  width: calc(400 * var(--u));
+  height: calc(20 * var(--u));
+  margin: calc(34 * var(--u)) 0 calc(48 * var(--u));
+  background: rgba(16, 9, 40, 0.6);
+  border-radius: calc(10 * var(--u));
 }
-.stars > div {
+.starbar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--cyan), var(--lemon));
+  border-radius: inherit;
+  animation: fill 0.9s 0.35s ease-out backwards;
+}
+@keyframes fill {
+  from {
+    width: 0;
+  }
+}
+.starbar > div {
+  position: absolute;
+  top: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(8 * var(--u));
-  width: calc(170 * var(--u));
+  gap: calc(6 * var(--u));
+  width: calc(110 * var(--u));
+  margin-left: calc(-55 * var(--u));
+  transform: translateY(calc(-27 * var(--u)));
   color: #c9bdf5;
 }
-.stars > div > svg {
-  width: calc(64 * var(--u));
-  fill: rgba(16, 9, 40, 0.5);
+.starbar > div > svg {
+  width: calc(54 * var(--u));
+  fill: #2c2160;
   stroke: #7a6bb8;
-  stroke-width: 1.6;
+  stroke-width: 1.8;
   stroke-linejoin: round;
 }
-.stars > .had > svg {
+.starbar > .had > svg {
   stroke: var(--lemon);
 }
-.stars .won {
+.starbar > .won {
   color: var(--white);
 }
-.stars > .won > svg {
+.starbar > .won > svg {
   fill: var(--lemon);
   stroke: #fff;
   filter: drop-shadow(0 0 calc(10 * var(--u)) var(--lemon));
+  animation: win 0.4s cubic-bezier(0.2, 1.8, 0.5, 1) backwards;
+}
+@keyframes win {
+  from {
+    fill: #2c2160;
+    stroke: #7a6bb8;
+    filter: none;
+    transform: scale(0.4);
+  }
 }
 
 /* The two corner buttons: at least 44px on touch, with a gap between and to the edge. */
@@ -465,6 +494,8 @@ canvas#game {
 }
 @media (prefers-reduced-motion: reduce) {
   .menu.open > *,
+  .starbar i,
+  .starbar svg,
   #ui .burst {
     animation: none;
   }

@@ -403,9 +403,9 @@ export class SnowGlobe extends Boss {
       w.fire(rand(W - 60, 20), -14, Math.PI / 2 + 0.12, rand(120, 78), 1, rand(6, 0.1));
       if (this.n % 9 === 8) w.aim({ x: this.x - 50, y: this.y }, 3, 0.26, 150);
       this.shaken = 0.3;
-      this.next(mad ? 40 : 30, mad ? 0.13 : 0.17);
+      this.next(mad ? 34 : 28, mad ? 0.16 : 0.19);
     } else if (mode === 1) {
-      const n = mad ? 22 : 18;
+      const n = mad ? 20 : 17;
       w.ring(this.x, this.y, n, this.n * 0.17, 122, Math.round(n * (0.5 + Math.sin(this.n * 1.3) * 0.13)), 3);
       audio.shatter(2);
       this.next(4, mad ? 0.85 : 1.05);
@@ -423,7 +423,8 @@ export class SnowGlobe extends Boss {
     if (++this.n % times) return;
     this.n = 0;
     this.act++;
-    this.cd = 1.2;
+    // Long enough for the last of one attack to clear before the next begins.
+    this.cd = 2.1;
   }
   protected shape(x: number, y: number): Hit {
     return Math.hypot(x - this.x, y - this.y + 6) < 66 ? 1 : 0;

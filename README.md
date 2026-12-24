@@ -47,12 +47,12 @@ unlocks. Only the small glowing core of your ship can be hurt.
 | Bell | Effect |
 | --- | --- |
 | Yellow | Bonus: 500 up to 10,000 while you never drop a bell |
-| Blue | Speed, up to 3 |
-| White | Twin, then spread shot |
-| Green | Wingman, up to 2 |
+| Blue | Speed |
+| White | Wider shot |
+| Green | Wingmen |
 | Red | Shield that absorbs 3 hits |
 
-Badges with a white rim bounce like bells but never change. Each has two levels, and
+Badges with a white rim bounce like bells but never change, and
 they last for the whole run.
 
 | Badge | Effect |
@@ -61,11 +61,18 @@ they last for the whole run.
 | Lime | Bigger, stronger bombs |
 | Pink | Gems fly to you from further away |
 
+### Levels and overdrive
+
+Every power has three levels, shown as three steps under its icon at the top of the screen.
+Full ones turn gold. Catching a power that is already full starts an **overdrive**: about ten
+seconds of something stronger (six for the shield, which makes you untouchable), with a countdown
+under the icon, plus 5,000 points that grow to 25,000 for each further one in the stage.
+
 ## Gems and the Star Burst
 
 Gems do one thing: fill the star at the bottom left. Tougher enemies drop them, a caught gem
 flies into the star, and 24 fill it. The full star wipes enemy fire and hits everything on
-screen. Points come from what you shoot, yellow bells and stage bonuses, never from gems.
+screen, and pays 50 points for every shot it wipes out.
 
 ## Stages
 
@@ -82,11 +89,16 @@ Ten stages alternate between flying up and flying sideways, and get harder as th
 9. Midnight Arcade
 10. The Grand Music Box (sideways)
 
-Each has a mid-boss and a boss. Any stage you have reached can be started from the title
+Each has a mid-boss, a boss, and one new enemy that arrives alone with its name and a tip, then
+returns in tougher company: Yo-Yo, Sea Urchin, Pinwheel, Magic Hat, Jawbreaker, Submarine,
+Dragonfly, Snowman, Ghost and Maestro. Any stage you have reached can be started from the title
 screen. Boss Rush opens after stage 5, and finishing stage 10 starts a faster loop.
 
-Each stage awards up to three stars, which the title screen remembers: no ship lost, no Star
-Burst used, and 90% of enemies defeated (75% in sideways stages).
+Each stage has three score targets, one star each, and the title screen remembers your best.
+Everything adds up: enemies, bells, overdrives, Star Bursts, ships left, and losing none.
+
+Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
+score, or restart the whole stage.
 
 You start with 3 ships and earn more by score. When you're hit you lose one power level, which
 floats out as a bell you can win back.
@@ -98,6 +110,7 @@ floats out as a bell you can win back.
 | `src/config.ts` | **Every balance number worth tweaking after a playtest** |
 | `src/course.ts` | The running order: each stage's name, direction, look and music |
 | `src/main.ts` | Loop (fixed 120 Hz step), state machine, HUD, layout |
+| `src/foes.ts` | The ten headline enemies and their name cards |
 | `src/entities.ts` | World, player, bells, clouds, enemies, particles, collisions |
 | `src/bosses.ts` | The boss life cycle, and the three top-down bosses |
 | `src/sidebosses.ts` | Bosses and mid-bosses of the sideways stages |
@@ -129,12 +142,12 @@ floats out as a bell you can win back.
 
 ### Tuning
 
-Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace
-and how often enemies fire; gems, boss health, star targets, extra ships, bells, upgrades and
+Start with `src/config.ts`. `difficulty` sets bullet speed, how much each stage adds, wave pace,
+how often enemies fire, how often they fire fans and how fast bosses are; gems, boss health, star targets, extra ships, bells, upgrades and
 haptics are there too. Beyond that:
 
 - **Waves:** each stage is a list of timed calls in `src/stages.ts`.
-- **Enemy health and score:** `DEFS` in `src/entities.ts`.
+- **Enemy health and score:** `DEFS` in `src/entities.ts` and `FOES` in `src/foes.ts`.
 - **Starting ships:** `START_LIVES` in `src/entities.ts`.
 
 In development, `window.polybell` exposes the world and a `step(dt)` function, so

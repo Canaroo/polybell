@@ -1,7 +1,7 @@
 import { audio } from './audio';
 import { C, CONFETTI, TAU, THREAT, clamp, face, inner, lerp, mix, neon, pick, poly, rand, reg, setFlash, setTint, type G } from './draw';
 import { TUNING } from './config';
-import { W, chargeRing, drawCracks, heat, woundOf, woundTint, type World } from './entities';
+import { W, chargeRing, drawCracks, fmt, heat, woundOf, woundTint, type World } from './entities';
 import { buzz } from './haptics';
 
 /** 0 = missed, 1 = hurt it, 2 = bounced off. */
@@ -47,6 +47,7 @@ export abstract class Boss {
   protected alarm(w: World, message: string) {
     this.flare = 1.4;
     w.pop(this.x, this.y + 104, message, C.lemon, 20);
+    audio.rage();
     buzz(TUNING.haptics.phase);
   }
   /** Muzzles about to fire: position, size and seconds left. */
@@ -81,7 +82,7 @@ export abstract class Boss {
     if (!this.fighting) return;
     this.hp -= n;
     this.flash = 0.05;
-    audio.tink();
+    audio.bossHit();
     if (this.hp > 0) return;
     this.hp = 0;
     this.dying = 0.001;
@@ -134,7 +135,7 @@ export abstract class Boss {
       w.addCloud(Math.random() < 0.5 ? rand(130, 60) : rand(W - 60, W - 130));
     }
     const p = w.player;
-    if (p.dead <= 0 && p.inv <= 0 && (this.shape(p.cx, p.cy) !== 0 || this.touches(p.cx, p.cy, p.core))) w.hurt();
+    if (p.dead <= 0 && p.inv <= 0 && p.over[4] <= 0 && (this.shape(p.cx, p.cy) !== 0 || this.touches(p.cx, p.cy, p.core))) w.hurt();
   }
   /** A mid-boss goes out in a single bang, with no pause in the action. */
   private finish(w: World) {
@@ -145,7 +146,7 @@ export abstract class Boss {
     w.burst(this.x, this.y, C.white, 40, 480);
     w.jolt(9);
     w.addScore(this.bonus);
-    w.pop(this.x, this.y, String(this.bonus), C.lemon, 24);
+    w.pop(this.x, this.y, fmt(this.bonus), C.lemon, 24);
     for (let i = 0; i < TUNING.gem.midBoss; i++) w.dropGem(this.x, this.y, 1.8);
     w.cloudAt(this.x, this.y);
     audio.shatter(5);
@@ -175,7 +176,7 @@ export abstract class Boss {
       w.jolt(20);
       w.freeze = 0.1;
       w.addScore(this.bonus);
-      w.pop(this.x, this.y, String(this.bonus), C.lemon, 26);
+      w.pop(this.x, this.y, fmt(this.bonus), C.lemon, 26);
       audio.bomb();
       audio.shatter(5);
     }

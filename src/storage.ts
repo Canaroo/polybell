@@ -8,16 +8,18 @@ export interface Save {
   autoShot: boolean;
   autoBomb: boolean;
   haptics: boolean;
-  /** Skill stars won on each stage, as bits: see `STARS` in main.ts. */
+  /** Best result on each stage as bits: 1, 3 or 7 for one, two or three stars. */
   stars: number[];
   /** How many stages the game had when this was written. */
   course: number;
+  /** Goes up when stars or boss times stop being comparable with older ones. */
+  rules: number;
   /** Best Boss Rush time in seconds; 0 = never finished. */
   rush: number;
 }
 
-const KEY = 'polybell.save.v1', COURSE = 10;
-const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rush: 0 };
+const KEY = 'polybell.save.v1', COURSE = 10, RULES = 2;
+const DEFAULTS: Save = { hi: 0, unlocked: 1, music: true, sfx: true, autoShot: true, autoBomb: true, haptics: true, stars: [], course: COURSE, rules: RULES, rush: 0 };
 
 function load(): Save {
   const s: Save = { ...DEFAULTS, stars: Array(COURSE).fill(0) };
@@ -33,8 +35,10 @@ function load(): Save {
       // gems no longer score, there are more bosses, and auto-fire is now on by default.
       if (raw.course === COURSE) {
         s.hi = whole(raw.hi, 0, 1e12);
-        if (Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
         for (const k of ['autoShot', 'autoBomb'] as const) if (typeof raw[k] === 'boolean') s[k] = raw[k];
+        // Stars are for points now, and the bosses are tougher, so both start afresh.
+        if (raw.rules !== RULES) return s;
+        if (Number.isFinite(raw.rush)) s.rush = Math.max(0, raw.rush!);
         if (Array.isArray(raw.stars)) s.stars = s.stars.map((_, i) => whole(raw.stars![i], 0, 7));
       }
     }

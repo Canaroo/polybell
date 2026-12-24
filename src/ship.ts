@@ -39,7 +39,7 @@ export function drawShip(g: G, t: number, tilt: number, sq: number, speed: numbe
 }
 export const drawWingman = (g: G) => neon(g, MINI, C.mint, 2.4);
 /** Where wingman i circles, relative to the ship. */
-export function wingSlot(i: number, t: number): [x: number, y: number] {
-  const a = t * 2.6 + i * Math.PI;
+export function wingSlot(i: number, t: number, of = 2): [x: number, y: number] {
+  const a = t * 2.6 + (i / Math.max(2, of)) * TAU;
   return [Math.cos(a) * 48, 4 + Math.sin(a) * 20];
 }

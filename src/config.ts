@@ -24,10 +24,18 @@ export const TUNING = {
   /** Fixed upgrades, by level (0 = not collected yet). They last for the whole run. */
   charms: {
     /** Seconds between cannon shots. */
-    rapid: [0.12, 0.103, 0.09],
-    blast: [40, 58, 76],
-    blastDamage: [2, 3, 4],
-    magnet: [120, 210, 330],
+    rapid: [0.12, 0.107, 0.097, 0.088],
+    blast: [40, 52, 64, 76],
+    blastDamage: [2, 3, 3, 4],
+    magnet: [120, 190, 260, 340],
+  },
+  /**
+   * Catching a power that is already at level 3 sends it into overdrive for
+   * `time` seconds, and pays `points`, growing with each one up to `grow` times.
+   */
+  overdrive: {
+    time: 10, shieldTime: 6, points: 5000, grow: 5,
+    rapid: 0.066, blast: 120, blastDamage: 8,
   },
   /** Side-view stages: scroll speed, and how far above the edge the ground sits. */
   side: { speed: 72, ground: 88 },
@@ -39,9 +47,11 @@ export const TUNING = {
   /**
    * How hard the game pushes. Bullets start at `bullets` of full speed and gain
    * `perStage` each stage; `pace` is how fast the waves are read out; `reload`
-   * scales the wait between an enemy's shots (lower is fiercer).
+   * scales the wait between an enemy's shots (lower is fiercer); every
+   * `volley`-th single aimed shot comes as a fan of three.
+   * `bosses` is how much faster than normal every boss moves and attacks.
    */
-  difficulty: { bullets: 1.08, perStage: 0.05, pace: 1.1, reload: 0.75 },
+  difficulty: { bullets: 1.36, perStage: 0.045, pace: 1.12, reload: 0.4, volley: 2, bosses: 1.15 },
   /** Kill chain: every `step` kills adds x1, until `timer` runs out. */
   chain: { timer: 4.5, step: 6, max: 8 },
   /**
@@ -51,10 +61,17 @@ export const TUNING = {
   gem: { fill: 24, from: 200, midBoss: 5, flight: 0.45 },
   /** The panic button. */
   starBurst: { damage: 8, bossDamage: 28, safeTime: 1.2 },
-  /** Share of a stage's enemies to defeat for the Sharpshooter star. */
-  sharpshooter: { up: 0.9, sideways: 0.75 },
+  /** Points on each stage for one, two and three stars. */
+  stars: [
+    [135, 225, 335], [100, 165, 250], [150, 250, 370], [145, 245, 365], [225, 375, 560],
+    [150, 250, 370], [220, 370, 555], [190, 320, 475], [250, 420, 620], [225, 375, 560],
+  ].map((s) => s.map((n) => n * 1000)),
+  /** Points for finishing a stage: each ship still flying, and never losing one. */
+  finish: { ship: 5000, noLoss: 25000 },
+  /** Points for each enemy shot a Star Burst wipes out. */
+  sweep: 50,
   /** Score needed for each extra ship, then one more every `every`. */
-  extends: { at: [150000, 450000, 900000, 1500000], every: 800000 },
+  extends: { at: [250000, 750000, 1500000, 2500000], every: 1500000 },
 
   /** What a hit costs, and the help that follows. */
   recovery: {
@@ -66,9 +83,9 @@ export const TUNING = {
   /** Seconds into a boss fight when its one cloud drifts in. */
   bossCloud: 8,
   /** Hit points of each stage's boss on the first loop. */
-  bossHp: [300, 240, 200, 260, 480, 350, 340, 420, 430, 620],
-  midBoss: { hp: [58, 46, 72, 58, 85, 70, 95, 72, 100, 80], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
+  bossHp: [400, 280, 180, 310, 560, 410, 390, 520, 510, 720],
+  midBoss: { hp: [58, 46, 56, 58, 85, 70, 95, 72, 100, 80], loopGrowth: 0.08, bonus: 10000, leavesAfter: 20 },
 
   /** Milliseconds of vibration; 0 turns one off. */
-  haptics: { bell: 12, phase: 15, bomb: 30, hurt: 50 },
+  haptics: { bell: 12, phase: 15, bomb: 30, burst: 50, shield: [70, 40, 40], hurt: [130, 50, 220] },
 };

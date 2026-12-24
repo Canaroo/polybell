@@ -73,9 +73,9 @@ class PaperCrane extends MidBoss {
     this.y = this.home + w.safeTop + Math.sin(this.t * 1.5) * 26;
   }
   protected attack(w: World) {
-    this.cd = 0.95;
+    this.cd = 1.15;
     if (this.n++ % 3 === 2) return w.aim({ x: this.x, y: this.y + 20 }, 5, 0.26, 140);
-    for (const k of [-1, 1]) for (let i = 0; i < 3; i++) w.fire(this.x + k * (26 + i * 18), this.y + 24 - i * 13, Math.PI / 2 - k * 0.1 * i, 118);
+    for (const k of [-1, 1]) for (let i = 0; i < 2; i++) w.fire(this.x + k * (26 + i * 18), this.y + 24 - i * 13, Math.PI / 2 - k * 0.1 * i, 118);
   }
   protected paint(g: G) {
     const flap = Math.sin(this.t * 6) * 18;

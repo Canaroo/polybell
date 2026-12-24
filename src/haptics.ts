@@ -5,9 +5,11 @@ export const canBuzz = typeof navigator.vibrate === 'function' && matchMedia('(p
 
 let quietUntil = 0;
 /** A short tap. Rapid repeats are dropped so auto-fire never becomes a drone. */
-export function buzz(ms: number) {
+export function buzz(ms: number | number[]) {
   const now = performance.now();
-  if (!canBuzz || !save.haptics || !ms || now < quietUntil) return;
-  quietUntil = now + ms + 180;
+  // Patterns mean you were hit: those always get through.
+  const hit = Array.isArray(ms);
+  if (!canBuzz || !save.haptics || !ms || (!hit && now < quietUntil)) return;
+  quietUntil = now + (hit ? 600 : ms + 180);
   navigator.vibrate(ms);
 }

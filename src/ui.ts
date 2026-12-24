@@ -1,6 +1,6 @@
 import { audio } from './audio';
 import { COURSE } from './course';
-import { BELLS, COLORS, drawBell, drawCrystal } from './entities';
+import { BELLS, COLORS, drawBell, drawCrystal, fmt } from './entities';
 import { svgText } from './font';
 import { canBuzz } from './haptics';
 import { persist, save } from './storage';
@@ -157,7 +157,7 @@ export class UI {
     if (save.unlocked > 5) more.append(this.button('BOSS RUSH', o.rush, 'small'));
     more.append(this.button('HOW TO PLAY', () => this.help(again), 'small'));
     els.push(more);
-    if (save.hi) els.push(this.line(`BEST ${save.hi}`, 'gold'));
+    if (save.hi) els.push(this.line(`BEST ${fmt(save.hi)}`, 'gold'));
     els.push(this.version());
     this.show(`title${save.unlocked > 5 ? ' tall' : ''}`, ...els);
   }
@@ -207,8 +207,9 @@ export class UI {
       this.line('SHOOT CLOUDS TO FREE A BELL. EACH SHOT', ''),
       this.line('CHANGES ITS POWER. FLY CLOSE TO LOCK IT.', ''),
       legend,
-      this.line('BADGES ARE UPGRADES FOR THE WHOLE RUN', ''),
       fixed,
+      this.line('EVERY POWER HAS 3 LEVELS. ONE MORE STARTS', ''),
+      this.line('AN OVERDRIVE AND PAYS BONUS POINTS.', 'gold'),
       gems,
       table,
       this.button('GOT IT', back, 'main'),
@@ -236,31 +237,43 @@ export class UI {
     );
   }
 
-  clear(o: { title: string; rows: [string, string][]; stars?: { name: string; won: boolean; had: boolean }[]; next: string; go: Act; quit?: Act }) {
+  clear(o: { title: string; rows: [string, string][]; stars?: { points: number; goals: number[]; had: number; checkpoint: boolean }; next: string; go: Act; quit?: Act }) {
     const table = document.createElement('div');
     table.className = 'keys';
-    for (const [a, b] of o.rows) table.append(this.line(a, 'dim'), this.line(b, 'gold'));
-    const stars = document.createElement('div');
-    stars.className = 'stars';
-    for (const s of o.stars ?? []) {
+    for (const [a, b] of o.rows) table.append(this.line(a, 'dim'), this.line(b, ''));
+    this.show('panel', this.line(o.title, 'head'), ...(o.stars ? this.starBar(o.stars) : []), table, this.button(o.next, o.go, 'main'), ...(o.quit ? [this.button('TITLE', o.quit, 'small')] : []));
+  }
+  /** The stage's points filling a bar, past the marks where each star is won. */
+  private starBar({ points, goals, had, checkpoint }: { points: number; goals: number[]; had: number; checkpoint: boolean }) {
+    const top = goals[2], won = goals.filter((n) => points >= n).length;
+    const bar = document.createElement('div');
+    bar.className = 'starbar';
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `${won} of 3 stars, ${fmt(points)} points`);
+    const fill = document.createElement('i'), share = Math.min(1, points / top);
+    fill.style.width = `${share * 100}%`;
+    bar.append(fill);
+    goals.forEach((n, i) => {
       const d = document.createElement('div');
-      d.className = s.won ? 'won' : s.had ? 'had' : '';
-      d.setAttribute('role', 'img');
-      d.setAttribute('aria-label', `${s.name.toLowerCase()}: ${s.won ? 'star won' : s.had ? 'won before' : 'not yet'}`);
+      d.className = points >= n ? 'won' : had & (1 << i) ? 'had' : '';
+      d.style.left = `${(n / top) * 100}%`;
       d.innerHTML = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="${STAR}"/></svg>`;
-      d.append(this.line(s.name, 'tiny'));
-      stars.append(d);
-    }
-    this.show('panel', this.line(o.title, 'head'), ...(o.stars ? [stars] : []), table, this.button(o.next, o.go, 'main'), ...(o.quit ? [this.button('TITLE', o.quit, 'small')] : []));
+      (d.firstElementChild as SVGElement).style.animationDelay = `${0.35 + (n / top) * 0.9}s`;
+      d.append(this.line(fmt(n), 'tiny'));
+      bar.append(d);
+      if (points >= n) setTimeout(() => bar.isConnected && audio.star(i + 1), 350 + (n / top) * 900);
+    });
+    const more = won < 3 ? `${fmt(goals[won] - points)} MORE FOR STAR ${won + 1}` : 'ALL 3 STARS!';
+    return [this.line(`${fmt(points)} POINTS`, 'gold big'), bar, this.line(checkpoint && won < 3 ? `${more}. TRY THE WHOLE STAGE` : more, 'dim')];
   }
 
-  over(o: { score: number; best: boolean; stage: string; rush: boolean; retry: Act; quit: Act }) {
+  over(o: { score: number; best: boolean; stage: string; rush: boolean; checkpoint: boolean; retry: (checkpoint: boolean) => void; quit: Act }) {
     this.show(
       'panel',
       this.line('GAME OVER', 'head'),
-      this.line(String(o.score), 'gold big'),
-      ...(o.rush ? [] : [this.line(o.best ? 'NEW BEST SCORE!' : `BEST ${save.hi}`, 'dim')]),
-      this.button(`RETRY ${o.stage}`, o.retry, 'main'),
+      this.line(fmt(o.score), 'gold big'),
+      ...(o.rush ? [] : [this.line(o.best ? 'NEW BEST SCORE!' : `BEST ${fmt(save.hi)}`, 'dim')]),
+      ...(o.checkpoint ? [this.button('RETRY FROM CHECKPOINT', () => o.retry(true), 'main'), this.button(`RESTART ${o.stage}`, () => o.retry(false), 'small')] : [this.button(`RETRY ${o.stage}`, () => o.retry(false), 'main')]),
       this.button('TITLE', o.quit, 'small'),
     );
   }
