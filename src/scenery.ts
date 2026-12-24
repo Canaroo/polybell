@@ -119,7 +119,7 @@ export class Scenery {
   private turned = 0;
   /** The mid-boss is beaten; the second half's pictures are being got ready, a few a frame. */
   private due = false;
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Set once a frame has brought one sheet's light up to date: the rest wait their turn. */
   private busy = false;
   private clouds: { img: HTMLCanvasElement; x: number; y: number; s: number }[] = [];
@@ -214,6 +214,11 @@ export class Scenery {
     live.move(g, this.time);
     g.drawImage(img, -live.reach, -live.reach, live.reach * 2, live.reach * 2);
     g.restore();
+  }
+  /** How far the scenery stands back: see `calm` in `config.ts`. */
+  private calm(k = 1) {
+    const { up, side, busy } = TUNING.calm;
+    return (this.side ? side : busy[this.look] ?? up) * k;
   }
   /** Spends the rest of its allowance on sheets that aren't on screen yet. */
   private work(sheets: Iterable<Sheet>) {
@@ -324,7 +329,7 @@ export class Scenery {
     this.half = 0;
     if (waiting) return;
     this.due = false;
-    this.turned = this.calm.matches ? 1 : 0.001;
+    this.turned = this.still.matches ? 1 : 0.001;
   }
 
   /** One wash over everything paper: strongest where the fighting is, lighter at the edges. */
@@ -453,7 +458,7 @@ export class Scenery {
     const l = SETS[this.look].layers[i], at = (m: number) => this.zone((m * TILE - 150) / l.speed);
     const zones: [number, number, number] = [at(n - 1), at(n), at(n + 1)], key = zones.join(''), have = this.tiles[i].get(key);
     if (have) return have;
-    const [s, c] = this.sheet(TILE, l.h, k, seeded(this.look * 31 + i), l.haze, l.far);
+    const [s, c] = this.sheet(TILE, l.h, k, seeded(this.look * 31 + i), l.haze, l.far + (1 - l.far) * this.calm());
     c.zones = zones;
     s.jobs = c.plan(() => l.draw(c));
     s.jobs.push(() => fibre(c.g));
@@ -523,7 +528,7 @@ export class Scenery {
       const at = n * TILE + live.x - x;
       if (at + live.reach < -SPARE || at - live.reach > W + SPARE || !this.seen(at, live.reach + (live.roam ?? 0) + 40)) continue;
       if (live.in && !live.in.includes(this.zone((n * TILE - 150) / l.speed))) continue;
-      const img = this.actor(live, k, live.haze ?? l.haze, live.far ?? l.far);
+      const img = this.actor(live, k, live.haze ?? l.haze, (live.far ?? l.far) + (1 - (live.far ?? l.far)) * this.calm());
       this.act(g, live, front ? img : this.shaded(img, m), at, base + live.y);
     }
   }
@@ -572,6 +577,9 @@ export class Scenery {
       }
     });
     for (const p of props) s.jobs.push(() => {
+      // Everything stands back toward the ground it is on, so nothing in the scenery is as bold as what flies over it.
+      c.haze = land.ground[zoneAt(Math.floor(-p.y / SECTION))];
+      c.far = this.calm(p.layer < 2 ? 0.7 : 1);
       const kept = c.r;
       c.r = seeded(p.seed);
       g.save();
@@ -579,6 +587,7 @@ export class Scenery {
       p.draw(c);
       g.restore();
       c.r = kept;
+      c.far = 0;
     });
     s.jobs.push(() => fibre(g));
     this.strips.set(n, s);
@@ -609,7 +618,7 @@ export class Scenery {
       for (let i = i0; i <= i1; i++) {
         const Y = i * r.gap + slip + r.gap * (r.shift ?? 0), at = Y + down;
         if (Y > 0 || !shown(at, r.reach) || !r.in.includes(this.zone((Math.floor(-Y / SECTION) + 0.4) * SECTION))) continue;
-        const turn = Math.atan2(land.path!(Y - 6) - land.path!(Y + 6), 12) + (r.speed > 0 ? Math.PI : 0), img = this.shaded(this.actor(r, k), m);
+        const turn = Math.atan2(land.path!(Y - 6) - land.path!(Y + 6), 12) + (r.speed > 0 ? Math.PI : 0), img = this.shaded(this.actor(r, k, LANDS[this.look].ground[r.in[0]], this.calm()), m);
         g.save();
         g.translate(land.path!(Y) + r.lane, at);
         g.rotate(turn);
@@ -619,7 +628,7 @@ export class Scenery {
     }
     for (let s = Math.max(0, Math.floor((this.travel - 200) / SECTION)); s <= Math.floor((this.travel + H + 200) / SECTION); s++) for (const live of this.section(s).live) {
       const at = live.y + down;
-      if (shown(at, live.reach + (live.roam ?? 0))) this.act(g, live, this.shaded(this.actor(live.as ?? live, k), m), live.x, at);
+      if (shown(at, live.reach + (live.roam ?? 0))) this.act(g, live, this.shaded(this.actor(live.as ?? live, k, land.ground[this.zone((s + 0.4) * SECTION)], this.calm()), m), live.x, at);
     }
     this.drawCat(g, k, m, (i) => { const q = this.haunts.get(i); return q && shown(q[1] + down, 120) ? [q[0], q[1] + down] : null; });
   }

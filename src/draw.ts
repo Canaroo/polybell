@@ -120,15 +120,20 @@ export function setTint(color: string, amount: number, lineScale = 1) {
  * from above, so they hold their own in front of the paper scenery.
  */
 let rich = false;
+const CAST = '#0d0524';
+/** The thin bright line outside that dark edge. Only what is live has one: on dark scenery it does the work the dark edge does on pale scenery. */
+export const RIM = '#fff3dc';
 /**
  * While this is set, shapes leave only a fat dark silhouette. Drawing a whole
  * character once like this and once normally puts one clean edge around all of
  * it, which is what lifts everything alive off the paper scenery.
  */
-let cast = 0;
-export const setCast = (width: number) => (cast = width);
+let cast = 0, castIn = '';
+export const setCast = (width: number, color = CAST) => {
+  cast = width;
+  castIn = color;
+};
 export const casting = () => cast > 0;
-const CAST = '#0d0524';
 export const setRich = (on: boolean) => (rich = on);
 function lit(g: G, color: string, fill: string, dull: boolean): CanvasGradient {
   const wash = (c: string) => (flash ? mix(c, C.white, flash) : c);
@@ -148,7 +153,7 @@ export function neon(g: G, p: Path2D, color: string, lw = 3, fill: string | null
   lw *= thin;
   if (cast) {
     g.lineJoin = g.lineCap = 'round';
-    g.strokeStyle = CAST;
+    g.strokeStyle = castIn;
     g.lineWidth = lw + cast * 2;
     g.stroke(p);
     return;
