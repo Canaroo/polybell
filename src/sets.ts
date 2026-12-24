@@ -1,6 +1,5 @@
 import { TAU, mix, poly, reg, type G } from './draw';
 import { CARD as P, Cut, box, bunting, cog, disc, dome, hung, lamp, peg, petals, seeded, tent, tree } from './paper';
-import type { Mood } from './scenery';
 
 /** Toy-theatre sets for the sideways stages: a sky, flats at several distances, and a floor. */
 export const TILE = 900;
@@ -14,8 +13,6 @@ export interface Live {
 }
 export interface Flat { h: number; speed: number; haze: string; far: number; drop?: number; top?: boolean; draw(c: Cut): void; live?: Live[] }
 export interface Stage { soil: string;
-  /** Sky and light in each of the three areas. */
-  mood: Mood[];
   /** Lamps stay at full strength after dark. */
   bright?: boolean;
   /** How far the sun or moon moves down over the stage; negative means it climbs. */
@@ -134,11 +131,6 @@ function boat(c: Cut, sail: string, hull: string) {
 }
 const bay: Stage = {
   soil: '#4a3f86', cloud: '#e9c8dc', sink: 150,
-  mood: [
-    { tint: '#1c2a70', wash: 0.2, lamps: 0.1, sky: ['#3f78c8', '#6fa0dc', '#a8c4e4', '#ffd8a8'] },
-    { tint: '#2a1a5c', wash: 0.22, lamps: 0.3, sky: ['#3f62b8', '#7d7fd0', '#e59ab0', '#ffc58f'] },
-    { tint: '#2a104c', wash: 0.32, lamps: 0.9, sky: ['#34429a', '#6a5cb4', '#c8709c', '#f79a78'] },
-  ],
   heaven(c, H) {
     c.at(420, H - 330, 1, () => {
       for (let i = 0; i < 16; i++) if (i % 2) c.dab(poly(0, 0, Math.cos((i / 16) * TAU) * 2200, Math.sin((i / 16) * TAU) * 2200, Math.cos(((i + 1) / 16) * TAU) * 2200, Math.sin(((i + 1) / 16) * TAU) * 2200), '#fff0d8', 0.07);
@@ -266,11 +258,6 @@ const bay: Stage = {
 const WHEEL = 150;
 const carnival: Stage = {
   soil: '#3a2a74', cloud: '#c79ad0', sink: -170,
-  mood: [
-    { tint: '#241058', wash: 0.2, lamps: 0.6, sky: ['#3a3488', '#7a54b0', '#d8809c', '#ffb088'] },
-    { tint: '#1a0c50', wash: 0.24, lamps: 1, sky: ['#2b2470', '#6a4aa8', '#c77ab0', '#f7a894'] },
-    { tint: '#160848', wash: 0.28, lamps: 1, sky: ['#1c1a5c', '#43348c', '#7a4aa0', '#c86aa0'] },
-  ],
   heaven(c, H) {
     stars(c, 90, H * 0.6);
     c.at(440, H - 640, 1, () => {
@@ -389,6 +376,8 @@ const carnival: Stage = {
 };
 
 const coral = (c: Cut, kind: number, tall: number, col: string) => {
+  // Living coral lights itself once the water goes dark.
+  c.glow(0, -tall * 0.6, tall * 0.95, col, 0.5);
   if (kind === 0) { // tube sponge
     for (const [x, k] of [[-22, 0.62], [22, 0.78], [0, 1]]) { c.put(box(x - 12, -tall * k, 24, tall * k + 20, 12), col, x + 3); c.dab(disc(x, -tall * k + 9, 7, 4.5), P.night, 0.75); }
   } else if (kind === 1) { // fan
@@ -424,11 +413,6 @@ const bubbles = (x: number, y: number, r: number, by: number): Live => ({
 });
 const reef: Stage = {
   soil: '#2a5f86', cloud: '', sink: 0,
-  mood: [
-    { tint: '#0c3a70', wash: 0.18, lamps: 0, sky: ['#5ab4e0', '#4ab4d4', '#4ab8c4', '#74ccb4'] },
-    { tint: '#0c2c64', wash: 0.24, lamps: 0.2, sky: ['#3a86c8', '#2f9ac0', '#34a8ae', '#5cc0a4'] },
-    { tint: '#0a2450', wash: 0.3, lamps: 0.7, sky: ['#2c6a9c', '#267a94', '#2a8478', '#4a9a68'] },
-  ],
   heaven(c, H) {
     for (let i = 0; i < 7; i++) { const x = i * 105 - 20; c.dab(poly(x, -20, x + 56, -20, x - 30, H, x - 150, H), '#ffffff', 0.09); }
     for (let i = 0; i < 40; i++) c.dab(disc(c.num(0, 600), c.num(0, H), c.num(1, 3)), '#ffffff', 0.35);
@@ -553,11 +537,6 @@ const cane = (c: Cut, tall: number) => {
 };
 const peaks: Stage = {
   soil: '#7a5a9c', cloud: '#ece0f6', sink: 130,
-  mood: [
-    { tint: '#1c2a70', wash: 0.22, lamps: 0.15, sky: ['#5a86d4', '#86a8e8', '#b8c4f0', '#f4dce8'] },
-    { tint: '#281a64', wash: 0.24, lamps: 0.4, sky: ['#5a6cc8', '#8f8ee0', '#dba6dc', '#ffc9c0'] },
-    { tint: '#160c4c', wash: 0.36, lamps: 1, sky: ['#23246c', '#4a3f9c', '#7a5cb8', '#5fb8c4'] },
-  ],
   heaven(c, H) {
     c.at(150, H - 700, 1, () => { for (const [r, a] of [[130, 0.1], [96, 0.14]]) c.dab(disc(0, 0, r), P.cream, a); c.put(disc(0, 0, 62), P.pink); c.put(disc(0, 0, 46), '#ffd0e0', undefined, 0.5); for (let i = 0; i < 14; i++) c.at(Math.cos(i * 0.45 * TAU) * (14 + i * 2.2), Math.sin(i * 0.45 * TAU) * (14 + i * 2.2), 1, () => c.dab(box(-5, -1.6, 10, 3.2, 1.6), [P.lemon, P.sky, P.mint, P.coral][i % 4]), i); c.dab(disc(0, 0, 14), '#8f8ee0'); });
     spots(c, 70, H * 0.8, '#ffffff');
@@ -668,11 +647,6 @@ const dancer = (col: string): Pick<Live, 'reach' | 'draw'> => ({
 });
 const theatre: Stage = {
   soil: '#4a2048', cloud: '#d88a94', sink: 0,
-  mood: [
-    { tint: '#240a40', wash: 0.22, lamps: 0.8, sky: ['#5a2a6c', '#8a4a80', '#b86a80', '#e0a080'] },
-    { tint: '#240a40', wash: 0.24, lamps: 0.8, sky: ['#4a1f56', '#8a3564', '#c8606a', '#f0a070'] },
-    { tint: '#160844', wash: 0.32, lamps: 1, sky: ['#1c1a54', '#3a2c78', '#74448c', '#c8708c'] },
-  ],
   heaven(c, H) {
     c.at(300, H * 0.42, 1, () => { for (let i = 0; i < 20; i++) if (i % 2) c.dab(poly(0, 0, Math.cos((i / 20) * TAU) * 1100, Math.sin((i / 20) * TAU) * 1100, Math.cos(((i + 1) / 20) * TAU) * 1100, Math.sin(((i + 1) / 20) * TAU) * 1100), P.lemon, 0.08); });
     for (let y = 60; y < H; y += 74) for (let x = (y / 74) % 2 < 1 ? 20 : 57; x < 620; x += 74) c.at(x, y, 1, () => { c.dab(petals(4, 9), P.lemon, 0.2); });

@@ -151,11 +151,6 @@ const washing = (x: number, col: string, i: number): Live => ({
 
 export const newyork: Stage = {
   soil: '#5c5868', cloud: '#e8e4ea', sink: 380, bright: true,
-  mood: [
-    { tint: '#2a2c5c', wash: 0.14, lamps: 0.12, sky: ['#5f7fae', '#86a0c4', '#b8c0cc', '#f0d8b4'] },
-    { tint: '#3c2450', wash: 0.24, lamps: 0.5, sky: ['#4a5a94', '#7f7aa8', '#c89494', '#ffc880'] },
-    { tint: '#161a48', wash: 0.4, lamps: 1, sky: ['#141c4a', '#2a3670', '#4f5488', '#b0808a'] },
-  ],
   heaven(c, H) {
     spots(c, 50, H * 0.45);
     c.at(150, H - 700, 1, () => { c.dab(disc(0, 0, 150), '#fff0c8', 0.13); c.put(disc(0, 0, 74), '#ffd88a'); c.put(disc(0, 0, 55), '#ffe8b4', undefined, 0.5); });

@@ -208,11 +208,6 @@ const lantern = (x: number, y: number, col: string): Live => ({
 
 export const paso: Stage = {
   soil: '#9a6248', cloud: '#f4d4c8', sink: 420, bright: true,
-  mood: [
-    { tint: '#3a2a78', wash: 0.12, lamps: 0.06, sky: ['#3f8fd0', '#74b8dc', '#b4d8dc', '#ffe0ae'] },
-    { tint: '#4a1c5c', wash: 0.22, lamps: 0.5, sky: ['#4a56b0', '#8a72c0', '#d98ca4', '#ffb878'] },
-    { tint: '#1c1450', wash: 0.42, lamps: 1, sky: ['#1c1f5c', '#3a3482', '#74509a', '#d07a80'] },
-  ],
   heaven(c, H) {
     spots(c, 70, H * 0.5);
     c.at(438, H - 760, 1, () => {

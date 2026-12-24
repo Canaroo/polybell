@@ -59,11 +59,6 @@ const flame = (x: number, y: number, i: number): Live => ({ x, y, reach: 22, in:
 
 export const cartridge: Stage = {
   soil: '#5a4a86', cloud: '', sink: 200, bright: true,
-  mood: [
-    { tint: '#2a3a8c', wash: 0.08, lamps: 0.1, sky: ['#5a8ae0', '#7fb4f0', '#a8d8f4', '#d8f0e8'] },
-    { tint: '#241456', wash: 0.2, lamps: 0.95, sky: ['#2c2460', '#443478', '#6a4488', '#a86888'] },
-    { tint: '#180e4c', wash: 0.16, lamps: 1, sky: ['#141048', '#2c1c74', '#5a30a0', '#a058b8'] },
-  ],
   heaven(c, H) {
     for (let i = 0; i < 90; i++) { const s = c.pick(3, 3, 4, 6); c.dab(box(c.num(0, 600), c.num(0, H * 0.7), s, s), c.pick('#ffffff', '#ffe08a', '#a8e4f8'), c.num(0.25, 0.8)); }
   },

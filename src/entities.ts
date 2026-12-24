@@ -1557,6 +1557,10 @@ export class World {
   route(seconds: number, from: number) {
     this.scenery.route(seconds * this.scrollSpeed, from);
   }
+  /** Past the turn in the middle of the stage, when day has become night. */
+  get second() {
+    return this.scenery.second;
+  }
   clear() {
     this.spirit = null;
     this.player.flow = 0;
@@ -2091,7 +2095,10 @@ export class World {
     if (this.boss?.gone) {
       const { mini } = this.boss;
       this.boss = null;
-      if (mini) this.hooks.midDown();
+      if (mini) {
+        this.scenery.nightfall();
+        this.hooks.midDown();
+      }
       else this.hooks.bossDown();
     }
     updateGates(this, dt);

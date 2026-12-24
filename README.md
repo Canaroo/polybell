@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.11.0 --no-git-tag-version` before building.
+`npm version 1.12.0 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -148,6 +148,12 @@ last round adds another. Later bosses take longer than early ones.
 Bosses match your power: a loaded ship still beats them sooner, but no burst of shots can skip a round. If a fight drags on
 well past its usual length, the boss tires and takes more damage.
 
+Beating the mid-boss turns the stage: the light has been warming towards evening, and now night is drawn across the screen
+like a torn sheet of paper, with lamps, windows and stars coming on behind it. Each stage has its own version (the lights go
+out in the arcade, the reef glows, the northern lights come up over the peaks), and the two that open in the dark, the
+carnival and the holiday mash-up, end at daybreak. The drums soften until the boss arrives. A retry from the checkpoint
+starts after the turn.
+
 Beating the mid-boss sets a checkpoint. After a game over you can retry from there with a fresh
 score, or restart the whole stage.
 
@@ -216,6 +222,7 @@ and watched again from the Screening Room on the title screen.
 | `src/lands.ts`, `src/sets.ts` | The landscapes seen from above, and the sideways stage sets: three areas per stage |
 | `src/journey.ts` | The map the ship crosses between stages, and the paper ribbons |
 | `src/wear.ts` | The small hats enemies wear to match each stage |
+| `src/nightfall.ts` | The light of each stage before and after its mid-boss, and what hangs in the sky afterwards |
 | `src/paper.ts` | Cut-paper drawing tools the scenery is made with |
 | `src/trims.ts` | Studs, stitches and bulbs that decorate the bosses |
 | `src/ship.ts` | The ship and its wingmen |

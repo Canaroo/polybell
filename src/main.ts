@@ -72,6 +72,8 @@ const world = new World({
     mark(true);
     world.banner('CHECKPOINT', 'RETRY FROM HERE', C.mint);
     audio.checkpoint();
+    audio.turn();
+    audio.evening(true);
   },
   bossDown() {
     if (state === 'gameover') return; // a last stray shot can outlive the ship
@@ -349,6 +351,7 @@ function startStage(stage: number, loop: number, checkpoint = false, from?: Run)
   ui.close();
   audio.duck(false);
   audio.music(COURSE[stage].music);
+  audio.evening(world.second);
 }
 function showClear() {
   const { stage, loop } = world;

@@ -55,7 +55,6 @@ const stroke = (l: Plot, y: number, i: number) => { // one broad sweep of a very
 };
 const gallery: Land = {
   ground: ['#c8946c', '#b8a8c4', '#6f9cc8'], cloud: '#ffffff',
-  mood: [{ tint: '#4a2050', wash: 0.16, lamps: 0.2 }, { tint: '#2c1c5c', wash: 0.2, lamps: 0.8 }, { tint: '#20205c', wash: 0.14, lamps: 0.3 }],
   path: wave(300, 58, 1500, 18, 600), wide: 48,
   road: [['#6fa8e0', '#5088c8'], ['#b85c84', P.brass], ['#ffd966', '#f0b050']],
   gate: [[P.brass, P.cream], [P.violet, P.lemon]],
@@ -133,7 +132,6 @@ const lantern = (c: Cut, i: number) => { c.dab(disc(8, 22, 10), '#1c0c40', 0.25)
 const trolley = (i: number) => (c: Cut) => { c.dab(box(-13, -17, 32, 44, 5), '#1c0c40', 0.28); c.put(box(-16, -22, 32, 44, 5), CHROME, undefined, 0.5); c.put(box(-13, -19, 26, 38, 3), '#e8eef6', undefined, 0); for (const y of [-9, 9]) c.at(0, y, 1, () => plate(c, i + y, 9)); };
 const diner: Land = {
   ground: ['#88b8c0', '#8c9cb4', '#54568c'], cloud: '#f4f4fc',
-  mood: [{ tint: '#24285c', wash: 0.18, lamps: 0.3 }, { tint: '#20245c', wash: 0.18, lamps: 0.6 }, { tint: '#180e44', wash: 0.3, lamps: 1 }],
   path: wave(300, 40, 1700, 12, 640), wide: 58,
   road: [['#5a7ca8', CHROME, P.cream], ['#6c7c98', '#a8b4c8'], ['#4a4a74', '#7c78a4', P.lemon]],
   gate: [[CHROME, KETCH], [P.coral, P.lemon]],
@@ -204,7 +202,6 @@ const SPARKS = [0, 1, 2, 3].map(spark);
 const wagon = (col: string, i: number) => (c: Cut) => { c.dab(box(-10, -18, 26, 44, 6), '#1c0c40', 0.28); c.put(box(-13, -22, 26, 44, 7), col, undefined, 0.5); c.put(box(-10, -18, 20, 36, 4), P.brown, undefined, 0); for (let k = 0; k < 4; k++) c.at((k % 2) * 9 - 4.5, -10 + (k >> 1) * 17, 0.42, () => (i === 0 ? pumpkin(c, 17, false) : i === 1 ? present(c, k + 1, 14) : egg(c, k, 0.8))); };
 const holiday: Land = {
   ground: ['#5c4c80', '#c8d4ec', '#6fae8c'], cloud: '#f0e8fc',
-  mood: [{ tint: '#1c0c48', wash: 0.3, lamps: 1 }, { tint: '#1c2060', wash: 0.28, lamps: 1 }, { tint: '#24145c', wash: 0.32, lamps: 0.9 }],
   path: wave(300, 54, 1550, 16, 560), wide: 50,
   road: [['#7c6484', '#a88c94', GOURD], ['#8c9cc4', SNOW], ['#d8b48c', P.cream, P.pink]],
   gate: [[SNOW, '#6fb08c'], [P.pink, P.lemon]],
