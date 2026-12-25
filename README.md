@@ -19,7 +19,7 @@ npm run preview   # serve dist/, including the service worker
 and playing offline require HTTPS (or `localhost`).
 
 The version shown on the title and pause screens comes from `package.json`. To change it, run
-`npm version 1.14.0 --no-git-tag-version` before building.
+`npm version 1.14.1 --no-git-tag-version` before building.
 
 ## Controls
 
@@ -73,7 +73,7 @@ on its badge, plus 5,000 points that grow to 25,000 for each further one in the 
 
 ## Hearts and the Flow State
 
-Neon blue hearts do one thing: fill the Flow State meter at the bottom left. Each one you catch arcs over to it on a ribbon and lands with a pop. Tougher enemies drop
+Neon blue hearts do one thing: fill the Flow State meter at the bottom left. The moment you catch one it bursts at your ship, and only a few pale sparks run down to the meter: anything still blue and heart-shaped is still yours to catch. Tougher enemies drop
 them, and 16 fill it. The first time it is ready, the game slows a little and a paper tag points at the button; after
 that it never interrupts. Use it at once or save it. It clears the screen, paying 50 points for every shot it wipes out, and then for
 5.75 seconds nothing can hurt you and anything your glow touches pops. A folded paper frame pulses with your

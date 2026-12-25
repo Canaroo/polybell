@@ -305,6 +305,8 @@ class Synth {
     });
   }
   /** A heart landing in the meter: the note climbs as the meter fills. */
+  /** Its charge arrives: barely a tick, because the catch has already been celebrated. */
+  fed() { this.play('fed', 0.04, (t, b) => this.tone(b, 'sine', 620, 880, 0.07, 0.035, t)); }
   heart(full: number) { this.play('heart', 0.04, (t, b) => this.chime(b, hz(79 + LADDER[Math.round(full * 12)]), 0.22, 0.08, t, 2, 0.8)); }
   /** Stiff paper snapping open: two hard cracks and the flutter after them. */
   private snap(b: GainNode, t: number) {
