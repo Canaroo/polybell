@@ -5,7 +5,7 @@ import { drawShip } from './ship';
 export const FLOW = '#3fa8ff';
 const DARK = '#0d0524';
 
-const HEART = new Path2D('M0 15C-24-1-19-17-9-17-4-17-1-14 0-10 1-14 4-17 9-17 19-17 24-1 0 15Z');
+export const HEART = new Path2D('M0 15C-24-1-19-17-9-17-4-17-1-14 0-10 1-14 4-17 9-17 19-17 24-1 0 15Z');
 /** A neon heart that crackles: these fill the Flow State meter. `t` drives the sparks. */
 export function drawHeart(g: G, t: number, sparks = true) {
   g.save();

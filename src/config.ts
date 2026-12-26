@@ -107,7 +107,7 @@ export const TUNING = {
    * Hearts do one thing: fill the Flow State. Enemies worth `from` points or more
    * drop one, and `fill` of them make a full meter. None drop while it is full.
    */
-  heart: { fill: 16, from: 200, midBoss: 5, flight: 0.62 },
+  heart: { fill: 16, from: 200, midBoss: 5, flight: 0.45 },
   /**
    * The Flow State: a screen clear, then `time` seconds in which nothing hurts
    * and anything within `reach` pops. A boss inside the glow loses `grind` a

@@ -17,7 +17,7 @@ import { buzz } from './haptics';
 import type { Input } from './input';
 import { ladder, type Run } from './run';
 import { Scenery } from './scenery';
-import { FLOW, PINK, ROCKET, drawAura, drawGhostShip, drawHands, drawHeart, drawPiggy, drawRocket, drawSpirit } from './spirit';
+import { FLOW, HEART, PINK, ROCKET, drawAura, drawGhostShip, drawHands, drawHeart, drawPiggy, drawRocket, drawSpirit } from './spirit';
 import { wear } from './wear';
 import { SHIP_SHADE, drawShip, drawWingman, wingSlot } from './ship';
 
@@ -1440,6 +1440,8 @@ export class World {
   meter = { x: 60, y: 740 };
   /** Fades from 1 as a heart lands in the meter. */
   fed = 0;
+  /** A heart has just been caught: 1, fading to 0. */
+  private caught = 0;
   /** This stage's wave enemies: how many came, and how many were defeated. */
   waveSize = 0;
   waveDown = 0;
@@ -2104,6 +2106,7 @@ export class World {
     this.scored.t += dt;
     this.hit = Math.max(0, this.hit - dt * 1.1);
     this.fed = Math.max(0, this.fed - dt * 2.6);
+    this.caught = Math.max(0, this.caught - dt * 3.2);
     if (this.banners.length && (this.banners[0].t += dt) > (this.banners.length > 1 ? 0.95 : 1.7)) this.banners.shift();
     this.shake = Math.max(0, this.shake - dt * 26);
     const scroll = this.scrollSpeed;
@@ -2357,12 +2360,11 @@ export class World {
     this.hearts = this.hearts.filter((m) => {
       m.t += dt;
       if (m.fly) {
-        // Caught: off to the meter, so it is plain what hearts are for.
         m.fly += dt / flight;
         if (m.fly < 1) return true;
         this.addCharge((twice ? 2 : 1) / fill);
         this.fed = 1;
-        audio.heart(this.charge);
+        audio.fed();
         return false;
       }
       const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
@@ -2385,7 +2387,9 @@ export class World {
       if (p.dead <= 0 && d < 34) {
         this.heartCount++;
         m.fly = 0.001;
-        this.bit(m.x, m.y, 0, 0, FLOW, 0.28, 30, 3);
+        this.caught = 1;
+        // It counts from this moment: the note says so, before the sparks have even set off.
+        audio.heart(Math.min(1, this.charge + (this.hearts.filter((h) => h.fly).length * (twice ? 2 : 1)) / fill));
         return true;
       }
       return m.y < this.H + 20 && m.x > -15;
@@ -2531,7 +2535,8 @@ export class World {
     for (const e of this.enemies) if (!DEFS[e.kind].ground) this.drawEnemy(g, e);
     this.drawGuard(g);
     drawGates(g, this);
-    // 4. Hearts, clouds and bells
+    // 4. What is left of caught hearts, then the ones still up for grabs, clouds and bells
+    for (const m of this.hearts) if (m.fly) this.drawDelivery(g, m);
     for (const m of this.hearts) if (!m.fly) this.drawHeart(g, m);
     for (const c of this.clouds) this.drawCloud(g, c);
     for (const b of this.bells) this.drawBellEntity(g, b);
@@ -2544,6 +2549,7 @@ export class World {
     }
     // 5. The player
     this.player.draw(g, this);
+    this.drawCaught(g);
     this.drawTag(g);
     // 6. Everything lethal, then the one point it can hit
     this.drawTells(g);
@@ -2551,7 +2557,6 @@ export class World {
     this.drawOrbs(g, false);
     this.player.drawCore(g, this);
     this.drawFed(g);
-    for (const m of this.hearts) if (m.fly) this.drawHeart(g, m);
     g.restore();
   }
 
@@ -2782,7 +2787,6 @@ export class World {
   /** Crackling blue hearts: cool and never round, so they can't be mistaken for bullets. */
   private drawHeart(g: G, m: Heart) {
     if (!m.fly && m.y > this.H - 90 && !this.quiet && Math.sin(m.t * 26) < -0.4) return;
-    if (m.fly) return this.drawDelivery(g, m);
     g.save();
     g.translate(m.x, m.y);
     // A pulsing glow says "come and get me".
@@ -2797,33 +2801,39 @@ export class World {
     g.restore();
   }
   /**
-   * A caught heart on its way to the meter. It hangs for a beat, then the meter
-   * pulls it in along one clean curve with a bright ribbon behind it, so there
-   * is no doubt about what it is filling.
+   * A caught heart is spent: it bursts at the ship, and only a few pale sparks
+   * run on to the meter. Nothing here is blue, heart-shaped or outlined, because
+   * that is what the ones worth chasing look like.
    */
   private drawDelivery(g: G, m: Heart) {
-    const { x, y } = this.meter, dx = x - m.x, dy = y - m.y, bow = m.x < x + 90 ? 0.3 : -0.3;
-    const cx = m.x + dx * 0.3 - dy * bow, cy = m.y + dy * 0.3 + dx * bow - 50, ease = (f: number) => clamp(f, 0, 1) ** 1.6;
-    const at = (f: number) => { const k = ease(f), q = 1 - k; return [q * q * m.x + 2 * q * k * cx + k * k * x, q * q * m.y + 2 * q * k * cy + k * k * y]; };
+    const { x, y } = this.meter, dx = x - m.x, dy = y - m.y;
+    const cx = m.x + dx * 0.5 - dy * 0.12, cy = m.y + dy * 0.5 + dx * 0.12;
     g.save();
-    g.lineCap = 'round';
-    for (const [col, wide, a] of [['#0d0524', 15, 0.5], [FLOW, 9, 0.9], ['#ffffff', 3.4, 1]] as const) {
-      g.strokeStyle = col;
-      for (let i = 0; i < 9; i++) {
-        const [x0, y0] = at(m.fly - (i + 1) * 0.034), [x1, y1] = at(m.fly - i * 0.034), k = 1 - i / 9;
-        g.globalAlpha = a * k;
-        g.lineWidth = wide * k;
-        g.beginPath();
-        g.moveTo(x0, y0);
-        g.lineTo(x1, y1);
-        g.stroke();
-      }
+    g.fillStyle = '#f4ecff';
+    for (let i = 0; i < 6; i++) {
+      const k = clamp(m.fly * 1.3 - i * 0.06, 0, 1), q = 1 - k;
+      if (k <= 0 || k >= 1) continue;
+      g.globalAlpha = 0.62 * (1 - i / 8);
+      g.beginPath();
+      g.arc(q * q * m.x + 2 * q * k * cx + k * k * x, q * q * m.y + 2 * q * k * cy + k * k * y, 3.6 - i * 0.45, 0, TAU);
+      g.fill();
     }
-    g.globalAlpha = 1;
-    g.translate(...(at(m.fly) as [number, number]));
-    const s = m.fly < 0.3 ? 1 + Math.sin((m.fly / 0.3) * Math.PI) * 0.45 : 1 - (m.fly - 0.3) * 0.3;
+    g.restore();
+  }
+  /** Got it: an empty heart opens out from the ship and is gone. */
+  private drawCaught(g: G) {
+    if (this.caught <= 0 || this.player.dead > 0) return;
+    const k = 1 - this.caught, s = 1.5 + (1 - (1 - k) ** 3) * 1.5;
+    g.save();
+    g.translate(this.player.x, this.player.y);
     g.scale(s, s);
-    drawHeart(g, m.t, false);
+    g.globalAlpha = Math.min(1, this.caught * 1.6);
+    g.lineJoin = 'round';
+    for (const [col, w] of [['#0d0524', 11], [FLOW, 7.5], ['#ffffff', 3.4]] as const) {
+      g.strokeStyle = col;
+      g.lineWidth = (w * (1 - k * 0.5)) / s;
+      g.stroke(HEART);
+    }
     g.restore();
   }
   /** The meter's answer when a heart lands: two rings and eight little rays. */
